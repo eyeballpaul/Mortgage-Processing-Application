@@ -52,7 +52,8 @@ not the namespace-scoped scaler assignment; complete the
 Choose manual GitHub setup on first-time deployment if those prerequisites do
 not yet exist.
 
-It uses `mortgage-demo-env` as the Container Apps environment and deploys
+It uses `mortgage-demo-env` for the public-web Container Apps environment and
+`mortgage-demo-env-internal` for APIs, workers and the bootstrap job. It deploys
 seven apps: `mortgages-web`, `staff-web`, `mortgage-api`, `products-api`,
 `eligibility-api`, `notifications-worker` and the continuously running
 `outbox-publisher`. It also deploys the manual
@@ -106,7 +107,9 @@ for permissions and recreation guidance.
 ## Bicep settings
 
 [main.bicep](main.bicep) defines the infrastructure parameters and calls the
-individual app and bootstrap templates in [apps/](apps/). The create workflow
+individual app and bootstrap templates in [apps/](apps/). The
+`containerAppEnvironmentName` parameter names the public-web environment;
+the internal-services environment uses the `-internal` suffix. The create workflow
 initializes separate deployment stacks for the shared foundation and each app.
 The manual reconciliation workflow updates changed stacks and deletes resources
 removed from their templates, including data and child resources. The foundation
@@ -131,8 +134,10 @@ receives namespace-scoped Service Bus Data Owner; it is unavailable to the
 containers. The publisher receives its Service Bus namespace, queue and
 continuous polling settings from its app template; no Service Bus key is used.
 Push checks and individual releases do not reapply the notification module or
-Mortgage API settings. They cannot upgrade an API-hosted consumer; see the
-[legacy cutover](../docs/azure-advanced-deployment.md#enable-on-an-existing-quickstart-deployment).
+Mortgage API settings. A clean **Create prototype** provisions the current
+publisher and worker directly. The
+[legacy notification procedure](../docs/azure-advanced-deployment.md#legacy-notification-publisher-on-an-existing-deployment)
+is only for retaining an already-running split-layout prototype.
 It requires the constrained group-scoped role-assignment permissions described
 in the [deployment guide](../docs/azure-advanced-deployment.md#one-time-github-deployment-permission).
 

@@ -45,6 +45,7 @@ fi
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-stack-parameters.XXXXXXXX")"
 output_tmp=''
+# Remove temporary template data and incomplete parameter output on exit.
 cleanup() {
   local status=$?
   if [[ -n "$output_tmp" ]]; then rm -f -- "$output_tmp" || status=1; fi
@@ -154,6 +155,7 @@ else
     app_name="$(service_app_name "$STACK_TARGET")"
     available="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
   fi
+  environment_name="$(service_environment_name "$STACK_TARGET")"
   count="$(jq -er --arg name "$app_name" \
     'if type == "array" then [.[] | select(.name == $name)] | length else error("Invalid resource list") end' <<< "$available")"
   if [[ "$count" == 0 ]]; then
@@ -174,13 +176,14 @@ else
     --arg registry "$registry" --arg sql "$sql_fqdn" --arg sb_name "$servicebus_name" \
     --arg sb_fqdn "$servicebus_fqdn" --arg target "$STACK_TARGET" --arg image "$STACK_IMAGE" \
     --arg location "$location" --arg products_fqdn "$products_fqdn" \
-    --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" '
+    --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" \
+    --arg environment "$environment_name" '
     def identity($suffix):
       [ $identities[] | select(.name == ("mortgage-demo-env-" + $suffix)) ] |
       if length == 1 then .[0] elif length == 0 then null else error("Managed identity is ambiguous: " + $suffix) end;
     {
       registryServer:$registry, pullIdentityId:identity("pull").id,
-      environmentId:($group + "/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"),
+      environmentId:($group + "/providers/Microsoft.App/managedEnvironments/" + $environment),
       mortgagesIdentityClientId:identity("mortgages").clientId,
       productsIdentityClientId:identity("products").clientId,
       customerSessionsIdentityClientId:identity("customer-sessions").clientId,

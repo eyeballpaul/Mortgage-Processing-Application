@@ -22,6 +22,16 @@ service_app_name() {
   esac
 }
 
+# Resolve the Container Apps environment according to the service's trust tier.
+service_environment_name() {
+  case "$1" in
+    mortgages-web|staff-web) echo mortgage-demo-env ;;
+    products-api|eligibility-api|mortgage-api|notifications-worker|outbox-publisher|database-bootstrap)
+      echo mortgage-demo-env-internal ;;
+    *) echo "Unknown environment target: $1" >&2; return 1 ;;
+  esac
+}
+
 # Hash only the bootstrap settings that affect the launched job.
 bootstrap_fingerprint() {
   jq -Sc '{id, identity, properties: {
@@ -56,7 +66,7 @@ service_image() {
   esac
 }
 
-# Block Mortgage API image changes until the separate worker cutover is verified.
+# Require the Mortgage API's separate-worker identity and settings before release.
 verify_mortgage_identity() {
   local app="$1" identity identity_id identity_client
   identity="$(az identity show --name mortgage-demo-env-mortgages --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
@@ -67,7 +77,7 @@ verify_mortgage_identity() {
     any(.properties.template.containers[0].env[]?; .name == "AZURE_CLIENT_ID" and .value == $client) and
     any(.properties.template.containers[0].env[]?; .name == "Notifications__WorkerModel" and .value == "separate")
   ' <<< "$app" >/dev/null; then
-    echo "Mortgage API identity or separate-worker configuration is not ready; follow the legacy cutover guide first." >&2
+    echo "Mortgage API identity or separate-worker configuration is not ready; reconcile the application infrastructure before releasing this image." >&2
     return 1
   fi
 }

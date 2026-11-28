@@ -193,9 +193,13 @@ flowchart LR
     subgraph Group["Dedicated prototype resource group"]
         subgraph VNet["VNet 10.42.0.0/16"]
             subgraph AppSubnet["Container Apps subnet 10.42.0.0/24"]
-                subgraph Environment["Container Apps environment"]
+                subgraph WebEnvironment["Public-web Container Apps environment"]
                     Customer[Customer web]
                     Staff[Staff web]
+                end
+            end
+            subgraph ServicesSubnet["Internal-services subnet 10.42.2.0/24"]
+                subgraph ServicesEnvironment["VNet-internal Container Apps environment"]
                     API[Mortgage API]
                     Products[Products API]
                     Eligibility[Eligibility API]
@@ -217,8 +221,8 @@ flowchart LR
         Logs[Log Analytics workspace]
     end
 
-    Customer --> API
-    Staff --> API
+    Customer -->|HTTPS over VNet| API
+    Staff -->|HTTPS over VNet| API
     API --> Products
     API --> Eligibility
     Customer -->|Sessions| SqlEndpoint
@@ -235,22 +239,52 @@ flowchart LR
     Dns -.->|Private name resolution| BlobEndpoint
     Publisher -->|Queue-scoped sender identity| Bus
     Bus -->|Receiver identity| Worker
-    Registry -.->|Images pulled with identity| Environment
-    Environment -.->|Console logs| Logs
+    Registry -.->|Images pulled with identity| WebEnvironment
+    Registry -.->|Images pulled with identity| ServicesEnvironment
+    WebEnvironment -.->|Console logs| Logs
+    ServicesEnvironment -.->|Console logs| Logs
 ```
 
 The arrows show logical connections, not every DNS query or network hop. The
-customer and staff web apps have public ingress; the three API ingress
-endpoints are internal. SQL and Blob are Azure services outside the VNet,
-accessed through the private endpoints inside it; their public network access
-is disabled. The registry and Service Bus namespace are public endpoints,
-with identity-based access. The queue is part of the Service Bus namespace.
+customer and staff web apps have public HTTPS ingress in the public-web
+environment. The APIs run in a separate environment with an internal load
+balancer and no public endpoint. Their app-level ingress permits callers across
+the VNet, including the web apps; it does not make the APIs internet-reachable.
+SQL and Blob are Azure services outside the VNet, accessed through the private
+endpoints inside it; their public network access is disabled. The registry and
+Service Bus namespace are public endpoints, with identity-based access. The
+queue is part of the Service Bus namespace.
 
-The customer and staff web apps have public HTTPS ingress. All three APIs have internal ingress. The Eligibility API has no database and shares a separate secret with Mortgage API. The customer managed identity can access only its session database and customer key container, and is assigned the API application role. The Mortgage API identity can access the mortgage database and document container; the Products API identity has read access to its catalog database. The publisher identity has table-scoped `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` only. The staff identity accesses its own key container and has no SQL or document access. Staff API authorization uses delegated tokens, not the staff app's managed identity. The quickstart assigns the customer API role; the bootstrap job's managed identity provisions SQL users and applies migrations.
+The Eligibility API has no database and shares a separate secret with Mortgage API. The customer managed identity can access only its session database and customer key container, and is assigned the API application role. The Mortgage API identity can access the mortgage database and document container; the Products API identity has read access to its catalog database. The publisher identity has table-scoped `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` only. The staff identity accesses its own key container and has no SQL or document access. Staff API authorization uses delegated tokens, not the staff app's managed identity. The quickstart assigns the customer API role; the bootstrap job's managed identity provisions SQL users and applies migrations.
 
-One VNet (`10.42.0.0/16`) contains a delegated Container Apps subnet (`10.42.0.0/24`) and a private-endpoint subnet (`10.42.1.0/24`). SQL and Blob private endpoints use linked private DNS zones; public network access is disabled for both services. The registry and Service Bus Basic namespace remain publicly reachable with identity-based access. The publisher has queue-scoped sender access; the worker has queue-scoped receiver access and its own SQL identity. A separate scaler identity has namespace-scoped Service Bus Data Owner, as in Microsoft's KEDA example, and is unavailable to application containers (`lifecycle: None`). This is broader than receiver access. Local Service Bus authentication is disabled. The worker has no ingress and is configured for zero to one replicas; scale-from-zero and its permissions still need live validation. The publisher has no ingress and keeps one replica running continuously; this uses compute even while the outbox is idle. Only the two web apps expose external ingress.
+One VNet (`10.42.0.0/16`) contains a public-web Container Apps subnet
+(`10.42.0.0/24`), an internal-services Container Apps subnet
+(`10.42.2.0/24`), and a private-endpoint subnet (`10.42.1.0/24`). Each
+Container Apps environment has its own delegated subnet. SQL and Blob private
+endpoints use linked private DNS zones; public network access is disabled for
+both services. The Basic registry and Basic Service Bus namespace remain
+publicly reachable with identity-based access; Basic is retained for prototype
+cost, not private networking. The publisher has queue-scoped sender access; the
+worker has queue-scoped receiver access and its own SQL identity. A separate
+scaler identity has namespace-scoped Service Bus Data Owner, as in Microsoft's
+KEDA example, and is unavailable to application containers (`lifecycle: None`).
+This is broader than receiver access. Local Service Bus authentication is
+disabled. The worker has no ingress and is configured for zero to one replicas;
+scale-from-zero and its permissions still need live validation. The publisher
+has no ingress and keeps one replica running continuously; this uses compute
+even while the outbox is idle. Only the two web apps have public application
+ingress; the registry and Service Bus are separate public Azure service endpoints.
 
-This is not a production security boundary: staff ingress is public, and the prototype needs further security, privacy, backup and retention review before handling real data. The in-memory staff token cache is lost on restart; staff may be prompted to sign in again. A customer-to-staff journey and simulated notification were observed using the earlier API-hosted consumer; the continuous publisher app, separate worker and scale rule have not yet been tested live. See the [prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md) for create/delete and identity setup, and the [advanced deployment guide](azure-advanced-deployment.md) for cost notes and operational details.
+This is not a production security boundary: staff ingress is public, and the
+Basic registry and Service Bus endpoints are public. The prototype needs
+further security, privacy, backup and retention review before handling real
+data. The in-memory staff token cache is lost on restart; staff may be prompted
+to sign in again. A customer-to-staff journey and simulated notification were
+observed using the earlier API-hosted consumer; the continuous publisher app,
+separate worker and scale rule have not yet been tested live. See the
+[prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md) for create/delete and
+identity setup, and the [advanced deployment guide](azure-advanced-deployment.md)
+for cost notes and operational details.
 
 ### Creation, updates and deletion
 
@@ -260,10 +294,10 @@ flowchart TD
     EntraGitHub --> Script[Configured quickstart]
     Recovery[Local: resource-group recovery or Azure retry] --> Script
     Create[GitHub: Create prototype] -->|OIDC; retained group and identities required| Script
-    Script --> Foundation[Bicep: foundation, network, SQL, Blob and queue]
+    Script --> Foundation[Bicep: VNet, three subnets, two environments, SQL, Blob and queue]
     Foundation --> Images[Build eight images in Container Registry]
-    Images --> Bootstrap[Run private database bootstrap job]
-    Bootstrap --> Apps[Deploy seven Container Apps]
+    Images --> Bootstrap[Run bootstrap job in internal environment]
+    Bootstrap --> Apps[Deploy web apps publicly and APIs/workers internally]
     Apps --> Callbacks[Update Staff Web callbacks in Entra]
     Callbacks --> Ready[Check public readiness]
     Ready --> Finalize[Local finalizer: scoped permissions and deployment stacks]
@@ -304,6 +338,14 @@ removes the current staff callback URIs before deleting recognized resources;
 an error after deletion starts can leave a partially deleted, billable
 environment. It permanently deletes databases, blobs, queue data, images and
 logs. There is no verified whole-environment pause.
+
+The current topology is intended for a clean creation. After **Delete
+prototype resources**, run **Create prototype** directly; no separate subnet
+migration or additional delete-and-recreate step is needed. Deletion
+permanently removes SQL, Blob, queue, image and log data while retaining the
+resource group and managed identities. These deployment scripts do not move
+live Container Apps between environments, so do not use a clean-create workflow
+to preserve an older single-environment deployment.
 
 Push checks do not build images or deploy. The manual workflow verifies a
 successful current-main push build, reconciles the shared stack, builds needed

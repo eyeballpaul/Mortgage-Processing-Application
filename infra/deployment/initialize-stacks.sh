@@ -11,6 +11,7 @@ source infra/deployment/services.sh
 # Keep generated stack parameters private because they contain deployment secrets.
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-init-stacks.XXXXXXXX")"
+# Remove the generated parameter file when initialization finishes or fails.
 cleanup() {
   local status=$?
   rm -f -- "$work/parameters.json" || status=1

@@ -35,8 +35,17 @@ private endpoints, logging, storage and other resources may still incur charges.
 There is no verified pause/resume feature and no guaranteed £20 monthly cost.
 In Azure Cost Management, filter Cost analysis to the resource group and group
 by resource to identify actual charges; check the subscription scope for costs
-outside the group. Six continuously running apps, two private endpoints and the
-Basic registry are important costs to monitor.
+outside the group. Six continuously running apps, two Container Apps
+environments, three subnets, two private endpoints and the Basic registry are
+important costs to monitor.
+
+The VNet has separate delegated subnets for the public-web and internal-services
+Container Apps environments, plus a private-endpoint subnet. Customer and staff
+web apps use the public environment. APIs, workers and the bootstrap job use
+the internal environment, which has no public endpoint. API app-level ingress
+allows calls from the public-web environment over the VNet; it does not expose
+the APIs to the internet. ACR and Service Bus remain Basic and public as a
+prototype cost choice.
 
 ## Submission notifications
 
@@ -76,7 +85,7 @@ the flow.
 1. With the prototype running, submit a fictional application. The Mortgage
    API saves the submission first; the publisher polls every 30 seconds.
    Azure SQL resume or publisher startup can add delay.
-2. In Azure Portal, open the Container Apps environment and select the
+2. In Azure Portal, open the `mortgage-demo-env-internal` Container Apps environment and select the
    `outbox-publisher` app. Inspect its replica and container
    logs for a publish count or error. Then inspect
    `notifications-worker` logs for `Simulated notification recorded`. No
@@ -88,7 +97,14 @@ the flow.
    logs for scaler authentication errors. Do not treat an empty live stream
    by itself as proof that processing failed or succeeded.
 
-### Enable on an existing quickstart deployment
+### Legacy notification publisher on an existing deployment
+
+This procedure is only for an already-running split-layout prototype whose
+API-hosted notification publisher must be replaced while retaining that
+deployment. It is not required after deleting the prototype resources: a clean
+**Create prototype** deploys the separate publisher, worker and permissions
+from scratch. Do not use this procedure to move apps from an older
+single-environment layout.
 
 An older deployment can still have the outbox publisher hosted inside
 `mortgage-api` and may have sender access assigned to that API identity. The
@@ -164,8 +180,8 @@ and actual Cost Management charges; the £20 budget is not a spending cap.
 
 ## Deploy
 
-Use this interactive path for the first deployment or after deleting the
-entire group. For the normal one-click cycle, use
+Use this interactive path for a first deployment or after deleting the
+prototype resources. For the normal one-click cycle, use
 [Run the workflows](../AZURE_PROTOTYPE_GUIDE.md#run-the-workflows) instead.
 
 1. Complete [Before deploying](#before-deploying) and the registration steps in
@@ -334,8 +350,9 @@ separate from an Azure budget.
   credential on the app identified by `AZURE_CLIENT_ID`. This repository uses
   the immutable subject above, not the older name-only subject.
 - If deployment reports a legacy consumer or a missing `notifications-worker`,
-  follow the [legacy cutover](#enable-on-an-existing-quickstart-deployment).
-  Do not delete data you need; a data-preserving cutover is not automated.
+  follow the [legacy notification procedure](#legacy-notification-publisher-on-an-existing-deployment)
+  only if you are retaining an already-running split-layout prototype. A clean
+  creation deploys the worker from scratch.
 - After correcting the configuration, inspect any partial update before retrying.
   Run a fresh preview if infrastructure changed since review. Readiness checks
   do not replace testing staff sign-in and a full journey with fictional data.

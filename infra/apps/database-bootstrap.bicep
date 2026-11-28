@@ -45,7 +45,7 @@ resource databaseBootstrap 'Microsoft.App/jobs@2025-01-01' = {
     }
   }
   properties: {
-    // Use the shared Container Apps environment and its Consumption profile.
+    // Run the job in the internal-services environment on Consumption.
     environmentId: environmentId
     workloadProfileName: 'Consumption'
     configuration: {

@@ -5,10 +5,11 @@ application changes. Replace values in `<angle-brackets>` with your own; do not
 include the brackets. Do not put secret values in this file, Git, chat or logs.
 Keep them in a password manager.
 
-The interactive quickstart has succeeded in one Azure environment. The
-scripted first-time bootstrap, group recovery, separate worker and scale rule,
-and selective incremental deployment have not been independently validated
-against live Azure. Use fictional data only.
+An earlier, single-environment version of the interactive quickstart succeeded
+in Azure. The new split-environment network, scripted first-time bootstrap,
+group recovery, separate worker and scale rule, and selective incremental
+deployment have not been independently validated against live Azure. Use
+fictional data only.
 
 For the separate one-click create and delete workflows, complete
 the [on-demand workflow setup](azure-on-demand-setup.md) after the scripted
@@ -306,9 +307,11 @@ those objects before running bootstrap.
    manually otherwise. The default is **yes**, so do not simply press Enter
    if you need manual setup. On recreation with the prerequisites in place,
    choose **yes** and confirm the repository.
-5. The script deploys the infrastructure, including a public Service Bus Basic
-   namespace and queue, assigns the customer API role, builds
-   eight images, runs the private database bootstrap job and deploys seven apps,
+5. The script deploys the infrastructure, including one VNet with separate
+   public-web, internal-services and private-endpoint subnets; public-web and
+   VNet-internal Container Apps environments; and a public Service Bus Basic
+   namespace and queue. It assigns the customer API role, builds eight images,
+   runs the private database bootstrap job and deploys seven apps,
    including the continuously running outbox publisher. Record the customer and staff
    URLs printed at the end. On failure, inspect
    the error; partial resources remain billable. A retry reapplies the template
@@ -318,6 +321,12 @@ those objects before running bootstrap.
    earlier API-hosted simulation was observed in Azure; the separate worker
    has not yet been tested live. See
    [notification setup and operations](azure-advanced-deployment.md#submission-notifications).
+   The APIs are reachable across the VNet but have no public endpoint. The
+   Basic registry and Service Bus remain public. After deleting the prototype
+   resources, run **Create prototype** directly to deploy this layout; no
+   separate subnet migration or additional delete-and-recreate step is needed.
+   Deletion permanently removes SQL, Blob, queue, image and log data while
+   retaining the resource group and managed identities.
 
 ## 5. Finish Staff Web setup and test
 
@@ -438,8 +447,9 @@ Otherwise follow these manual steps.
    applications, infrastructure or the database. Pull requests never publish images.
 5. To release, follow every step in the
    [release guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype):
-   review infrastructure and migrations, complete the one-time recreation, then
-   run **Deploy prototype changes**. Verify sign-in and the application journey separately.
+   review infrastructure and migrations, complete the initial clean creation
+   if you have not already done so, then run **Deploy prototype changes**.
+   Verify sign-in and the application journey separately.
    The release workflows have not been tested live. Builds and resources cost money.
 6. If login reports a missing client or tenant ID, check the exact repository
    variable names and values. For `AADSTS700213`, compare the login log's

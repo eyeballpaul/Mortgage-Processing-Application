@@ -99,6 +99,7 @@ reset_state() {
       {id:($prefix + "Microsoft.App/jobs/mortgage-demo-env-outbox-publisher"),type:"Microsoft.App/jobs",name:"mortgage-demo-env-outbox-publisher",tags:$tags},
       {id:($prefix + "Microsoft.App/containerApps/staff-web"),type:"Microsoft.App/containerApps",name:"staff-web",tags:$tags},
       {id:($prefix + "Microsoft.App/managedEnvironments/mortgage-demo-env"),type:"Microsoft.App/managedEnvironments",name:"mortgage-demo-env",tags:$tags},
+      {id:($prefix + "Microsoft.App/managedEnvironments/mortgage-demo-env-internal"),type:"Microsoft.App/managedEnvironments",name:"mortgage-demo-env-internal",tags:$tags},
       {id:($prefix + "Microsoft.Network/privateEndpoints/sql-server-private"),type:"Microsoft.Network/privateEndpoints",name:"sql-server-private",tags:$tags},
       {id:($prefix + "Microsoft.Network/networkInterfaces/sql-nic"),type:"Microsoft.Network/networkInterfaces",name:"sql-nic"},
       {id:($prefix + "Microsoft.Sql/servers/sql-server"),type:"Microsoft.Sql/servers",name:"sql-server",tags:$tags},
@@ -106,6 +107,7 @@ reset_state() {
       {id:($prefix + "Microsoft.ServiceBus/namespaces/mortgage-sb-123456789abcd"),type:"Microsoft.ServiceBus/namespaces",name:"mortgage-sb-123456789abcd",tags:$tags},
       {id:($prefix + "Microsoft.ContainerRegistry/registries/registryname"),type:"Microsoft.ContainerRegistry/registries",name:"registryname",tags:$tags},
       {id:($prefix + "Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet"),type:"Microsoft.Network/virtualNetworks",name:"mortgage-demo-env-vnet",tags:$tags},
+      {id:($prefix + "Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet/internal-services"),type:"Microsoft.Network/virtualNetworks/subnets",name:"mortgage-demo-env-vnet/internal-services"},
       {id:($prefix + "Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"),type:"Microsoft.Network/privateDnsZones",name:"privatelink.blob.core.windows.net",tags:$tags},
       {id:($prefix + "Microsoft.Network/privateDnsZones/privatelink.database.windows.net"),type:"Microsoft.Network/privateDnsZones",name:"privatelink.database.windows.net",tags:$tags},
       {id:($prefix + "Microsoft.OperationalInsights/workspaces/mortgage-demo-env-logs"),type:"Microsoft.OperationalInsights/workspaces",name:"mortgage-demo-env-logs",tags:$tags}
@@ -124,7 +126,7 @@ bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
 jq -e 'length == 4 and all(.[]; .type == "Microsoft.ManagedIdentity/userAssignedIdentities")' "$TEST_STATE/resources" >/dev/null
 jq -e '.web.redirectUris == ["https://localhost:7241/signin-oidc"] and .web.homePageUrl == "https://existing.example"' "$TEST_STATE/staff" >/dev/null
 app_line="$(grep -n 'resource delete .*containerApps/mortgage-api' "$TEST_LOG" | cut -d: -f1)"
-environment_line="$(grep -n 'resource delete .*managedEnvironments' "$TEST_LOG" | cut -d: -f1)"
+environment_line="$(grep -n 'resource delete .*managedEnvironments' "$TEST_LOG" | cut -d: -f1 | head -n 1)"
 endpoint_line="$(grep -n 'resource delete .*privateEndpoints' "$TEST_LOG" | cut -d: -f1)"
 network_line="$(grep -n 'resource delete .*virtualNetworks' "$TEST_LOG" | cut -d: -f1)"
 link_line="$(grep -n 'network private-dns link vnet delete .*privatelink.blob.core.windows.net' "$TEST_LOG" | cut -d: -f1)"
@@ -133,6 +135,7 @@ dns_line="$(grep -n 'resource delete .*privateDnsZones/privatelink.blob.core.win
 [[ "$app_line" -lt "$environment_line" && "$environment_line" -lt "$endpoint_line" &&
    "$endpoint_line" -lt "$link_line" && "$link_line" -lt "$network_line" &&
    "$sql_link_line" -lt "$network_line" && "$network_line" -lt "$dns_line" ]]
+[[ "$(grep -c 'resource delete .*managedEnvironments' "$TEST_LOG")" == 2 ]]
 [[ "$(jq length "$TEST_STATE/links")" == 0 ]]
 grep -q 'monitor log-analytics workspace delete .* --force --yes' "$TEST_LOG"
 if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
@@ -177,7 +180,8 @@ if grep -q 'resource delete' "$TEST_LOG"; then echo "Repeated cleanup deleted re
 
 # Missing network resources and already-removed links are handled without deleting unrelated links.
 reset_state
-jq 'map(select(.name != "mortgage-demo-env-vnet"))' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+jq 'map(select(.name != "mortgage-demo-env-vnet" and .name != "mortgage-demo-env-vnet/internal-services"))' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
 mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
 jq 'map(select(.zone != "privatelink.blob.core.windows.net"))' "$TEST_STATE/links" > "$TEST_STATE/links.new"
 mv "$TEST_STATE/links.new" "$TEST_STATE/links"

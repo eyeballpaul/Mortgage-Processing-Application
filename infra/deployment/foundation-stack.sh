@@ -62,12 +62,13 @@ if [[ "$exists" == true ]]; then
     exit 1
   fi
 elif [[ "${ALLOW_CREATE:-false}" != true ]]; then
-  echo "Foundation ownership is not initialized; recreate the disposable prototype first." >&2
+  echo "Foundation stack ownership is not initialized; run Create prototype before reconciling changes." >&2
   exit 1
 fi
 
 # Build and fingerprint normalized template inputs in a private temporary directory.
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-foundation.XXXXXXXX")"
+# Delete generated deployment inputs when this script exits.
 cleanup() {
   local status=$?
   rm -f -- "$work/template.json" "$work/parameters.json" || status=1

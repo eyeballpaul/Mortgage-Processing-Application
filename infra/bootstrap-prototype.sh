@@ -96,6 +96,7 @@ credential_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-federated-credential.XXXXXXX
 chmod 600 "$credential_file"
 setup_config=""
 bootstrap_phase="preparing the Azure and Entra setup"
+# On any exit, remove temporary credentials and explain which setup phase stopped.
 cleanup() {
   local status=$?
   rm -f -- "$credential_file"
@@ -134,12 +135,14 @@ web_staff_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 bootstrap_phase="creating the resource group and Entra applications"
 az group create --name "$resource_group" --location "$location" --output none
 
+# Create an Entra app registration and return only its directory object and client IDs.
 create_app() {
   local display_name="$1" app_json
   app_json="$(az ad app create --display-name "$display_name" --sign-in-audience AzureADMyOrg --output json)"
   jq -er '{objectId:.id,clientId:.appId} | select(.objectId != null and .clientId != null)' <<< "$app_json"
 }
 
+# Wait for Entra to finish creating the service principal after app registration.
 wait_for_service_principal() {
   local client_id="$1" output=""
   for ((attempt=1; attempt<=12; attempt++)); do
@@ -153,6 +156,7 @@ wait_for_service_principal() {
   return 1
 }
 
+# Create the tenant service principal, then wait until Azure can return its ID.
 create_service_principal() {
   local client_id="$1"
   az ad sp create --id "$client_id" --output none
@@ -249,6 +253,7 @@ echo "Granting the staff app's Mortgage.Staff delegated permission. This require
 az ad app permission admin-consent --id "$staff_client_id" --output none
 az ad app owner add --id "$staff_client_id" --owner-object-id "$deployment_sp_id" --output none
 
+# Assign a staff app role only when the user does not already have that assignment.
 assign_staff_role() {
   local resource_sp="$1" role_id="$2" list body
   list="$(az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$resource_sp/appRoleAssignedTo" --output json)"

@@ -24,8 +24,9 @@ param location string = resourceGroup().location
 @maxLength(50)
 param containerRegistryName string
 
-// Names the shared Container Apps environment hosting the services and job.
-@description('Container Apps managed environment name.')
+// Names the public-web environment; the foundation adds "-internal" for the
+// separate environment hosting APIs, workers and the bootstrap job.
+@description('Base name of the public-web Container Apps environment.')
 param containerAppEnvironmentName string
 
 // Names the logical SQL server that contains all four separate databases.
@@ -146,7 +147,8 @@ module foundation './foundation.bicep' = {
   }
 }
 
-// When requested, define a manually triggered job inside the environment.
+// When requested, define a manually triggered job inside the private services
+// environment.
 // It uses the pull identity for its image and the SQL admin identity to create
 // users, migrate all four databases and copy historical simulation records.
 // The deployment script starts and waits for it; declaring the job alone does
@@ -156,7 +158,7 @@ module databaseBootstrap './apps/database-bootstrap.bicep' = if (deployBootstrap
   params: {
     registryServer: foundation.outputs.registryServer
     pullIdentityId: foundation.outputs.imagePullIdentityId
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     mortgagesIdentityClientId: foundation.outputs.mortgagesIdentityClientId
     productsIdentityClientId: foundation.outputs.productsIdentityClientId
     customerSessionsIdentityClientId: foundation.outputs.customerSessionsIdentityClientId
@@ -184,7 +186,7 @@ module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
   params: {
     registryServer: foundation.outputs.registryServer
     pullIdentityId: foundation.outputs.imagePullIdentityId
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     outboxPublisherIdentityClientId: foundation.outputs.outboxPublisherIdentityClientId
     outboxPublisherIdentityId: foundation.outputs.outboxPublisherIdentityId
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
@@ -206,7 +208,7 @@ module notificationsWorker './apps/notifications-worker.bicep' = if (deployApps)
   params: {
     registryServer: foundation.outputs.registryServer
     pullIdentityId: foundation.outputs.imagePullIdentityId
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     notificationsIdentityClientId: foundation.outputs.notificationsIdentityClientId
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
     serviceBusFqdn: foundation.outputs.serviceBusFqdn
@@ -220,15 +222,15 @@ module notificationsWorker './apps/notifications-worker.bicep' = if (deployApps)
   }
 }
 
-// Run the Products API with internal HTTPS ingress, its own SQL identity and
-// the shared Products key. Health probes check readiness and liveness; one to
-// two replicas are configured, so at least one can incur ongoing compute costs.
+// Run the Products API in the internal environment. Its app-level ingress is
+// available across the VNet so the public web environment can call it; the
+// environment itself has no public endpoint.
 module productsApi './apps/products-api.bicep' = if (deployApps) {
   name: 'products-api-deployment'
   params: {
     registryServer: foundation.outputs.registryServer
     pullIdentityId: foundation.outputs.imagePullIdentityId
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     productsIdentityClientId: foundation.outputs.productsIdentityClientId
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
     productsIdentityId: foundation.outputs.productsIdentityId
@@ -242,14 +244,14 @@ module productsApi './apps/products-api.bicep' = if (deployApps) {
   }
 }
 
-// Run the stateless Eligibility API with internal HTTPS ingress and its own
-// shared key. It has no SQL database; health probes and 1-2 replicas are set.
+// Run the stateless Eligibility API in the internal environment. Its app-level
+// ingress serves VNet callers only; it has no SQL database.
 module eligibilityApi './apps/eligibility-api.bicep' = if (deployApps) {
   name: 'eligibility-api-deployment'
   params: {
     name: eligibilityApiAppName
     location: location
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     pullIdentityId: foundation.outputs.imagePullIdentityId
     registryServer: foundation.outputs.registryServer
     imageTag: imageTag
@@ -260,15 +262,15 @@ module eligibilityApi './apps/eligibility-api.bicep' = if (deployApps) {
   }
 }
 
-// Run the internal Mortgage API with its managed identity, private SQL and Blob
-// access, Entra token settings, and URLs and keys for the other APIs. The
-// continuous outbox publisher app owns event publishing.
+// Run the Mortgage API in the internal environment. Its app-level ingress
+// serves VNet callers only; it retains private SQL and Blob access, Entra token
+// settings, and URLs and keys for the other APIs.
 module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
   name: 'mortgage-api-deployment'
   params: {
     registryServer: foundation.outputs.registryServer
     pullIdentityId: foundation.outputs.imagePullIdentityId
-    environmentId: foundation.outputs.environmentId
+    environmentId: foundation.outputs.internalEnvironmentId
     mortgagesIdentityClientId: foundation.outputs.mortgagesIdentityClientId
     customerSessionsIdentityClientId: foundation.outputs.customerSessionsIdentityClientId
     sqlServerFqdn: foundation.outputs.sqlServerFqdn

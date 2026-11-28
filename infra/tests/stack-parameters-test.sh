@@ -49,7 +49,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -77,6 +77,7 @@ python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.environ["STACK_PARAM
 jq -e '.parameters.name.value == "eligibility-api" and .parameters.otlpEndpoint.value == "" and
   .parameters.otlpProtocol.value == "grpc" and
   .parameters.eligibilityServiceApiKey.value == "eligibility-secret" and
+  .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal" and
   (.parameters.pullIdentityId.value | endswith("/mortgage-demo-env-pull"))' "$STACK_PARAMETERS" >/dev/null
 if grep -q 'staff-secret\|products-secret\|eligibility-secret' "$TEST_LOG" "$dir/output"; then
   echo "Secret values appeared in command logs." >&2; exit 1
@@ -94,6 +95,15 @@ if TEST_REGISTRY='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eli
   echo "An empty required registry was accepted." >&2; exit 1
 fi
 jq -e '.parameters.registryServer.value == "test.azurecr.io"' "$STACK_PARAMETERS" >/dev/null
+
+# Public web apps use the external environment, while the bootstrap job uses the private services environment.
+STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
+STACK_TARGET=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal" and
+  .parameters.environmentName.value == "mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
 # Optional integration pass confirms every checked-in template can be parameterized.
 if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
   for target in foundation database-bootstrap outbox-publisher products-api eligibility-api mortgage-api notifications-worker mortgages-web staff-web; do

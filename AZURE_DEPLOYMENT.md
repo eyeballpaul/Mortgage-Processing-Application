@@ -4,7 +4,7 @@ This page remains for existing links. Choose the guide for your task:
 
 - [Set up Azure from scratch](docs/azure-setup-from-scratch.md).
 - [Set up the on-demand workflows](docs/azure-on-demand-setup.md).
-- [Create, delete and recreate the prototype](AZURE_PROTOTYPE_GUIDE.md).
+- [Create and delete the prototype](AZURE_PROTOTYPE_GUIDE.md).
 - [Deploy app, database and infrastructure changes](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).
 - [Advanced deployment and operations](docs/azure-advanced-deployment.md).
 
@@ -70,9 +70,12 @@ See [before deploying](docs/azure-advanced-deployment.md#before-deploying).
 
 See [submission notifications](docs/azure-advanced-deployment.md#submission-notifications).
 
-### Enable on an existing quickstart deployment
+### Migrate a legacy notification publisher on the split layout
 
-See [enable notifications](docs/azure-advanced-deployment.md#enable-on-an-existing-quickstart-deployment).
+The clean **Create prototype** workflow provisions the current publisher and
+worker from scratch; no legacy migration is required after deleting the
+prototype resources. For an already-running deployment, see the
+[legacy notification procedure](docs/azure-advanced-deployment.md#legacy-notification-publisher-on-an-existing-deployment).
 
 ### One-time GitHub deployment permission
 

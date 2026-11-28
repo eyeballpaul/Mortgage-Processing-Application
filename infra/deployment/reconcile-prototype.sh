@@ -68,7 +68,7 @@ if ! jq -e '
       (.tags["pd-target"] | test("^[a-z][a-z0-9-]{0,40}$"))
      else true end))
 ' <<< "$stacks" >/dev/null; then
-  echo "Prototype ownership is not initialized. Delete and recreate the prototype first." >&2
+  echo "Deployment stack ownership is not initialized. Run the Create prototype workflow before reconciling changes." >&2
   exit 1
 fi
 while IFS= read -r target; do
@@ -81,7 +81,7 @@ STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
 bash infra/deployment/foundation-stack.sh
 bash infra/deployment/plan-apps.sh
 if [[ ! -f "$APP_PLAN" ]]; then
-  echo "The prototype could not be planned; recreate it before deploying." >&2
+  echo "The prototype could not be planned; run Create prototype before deploying changes." >&2
   exit 1
 fi
 bash infra/deployment/build-images.sh
@@ -93,6 +93,7 @@ fi
 registry="$(az acr show --name "$AZURE_CONTAINER_REGISTRY" --resource-group "$AZURE_RESOURCE_GROUP" \
   --query loginServer --output tsv)"
 
+# Resolve and validate the immutable image digest produced by this workflow's build.
 image_for_build() {
   local service="$1" repository digest
   repository="$(service_image "$service")" || return 1

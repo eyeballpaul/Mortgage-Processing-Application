@@ -93,6 +93,7 @@ case "$STACK_ACTION" in
       --action-on-unmanage deleteResources --yes --output none
     ;;
   apply)
+    expected_environment_id="$group/providers/Microsoft.App/managedEnvironments/$(service_environment_name "$STACK_SERVICE")"
     : "${STACK_PARAMETERS:?Missing STACK_PARAMETERS}"
     : "${STACK_IMAGE:?Missing STACK_IMAGE}"
     : "${AZURE_CONTAINER_REGISTRY:?Missing AZURE_CONTAINER_REGISTRY}"
@@ -116,6 +117,7 @@ case "$STACK_ACTION" in
       exit 1
     fi
     work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-stack.XXXXXXXX")"
+    # Remove temporary compiled templates and fingerprints on both success and failure.
     cleanup() {
       local status=$?
       rm -f -- "$work/template.json" "$work/config.json" || status=1
@@ -145,8 +147,10 @@ case "$STACK_ACTION" in
       echo "The application stack template must declare exactly its own resource." >&2
       exit 1
     fi
-    if ! jq -e --arg service "$STACK_SERVICE" --arg image "$STACK_IMAGE" '
+    if ! jq -e --arg service "$STACK_SERVICE" --arg image "$STACK_IMAGE" \
+      --arg environment "$expected_environment_id" '
       .parameters.imageRef.value == $image and
+      .parameters.environmentId.value == $environment and
       (if $service == "database-bootstrap" then .parameters.environmentName.value == "mortgage-demo-env"
        elif $service == "outbox-publisher" then true
        elif $service == "notifications-worker" then true

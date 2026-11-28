@@ -41,6 +41,7 @@ JSON
 jq -cS '.parameters' "$STACK_PARAMETERS" > "$dir/canonical.json"
 fingerprint="$(cat "$dir/template.json" "$dir/canonical.json" | openssl dgst -sha256 | awk '{print $NF}')"
 group=/subscriptions/sub/resourceGroups/rg
+# Build the mock stack object used to test ownership and fingerprint handling.
 stack_json() {
   jq -cn --arg group "$group" --arg resource "$1" --arg fingerprint "$2" \
     '{id:($group + "/providers/Microsoft.Resources/deploymentStacks/pd-foundation"),

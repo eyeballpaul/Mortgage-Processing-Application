@@ -27,6 +27,7 @@ assignment="$queue/providers/Microsoft.Authorization/roleAssignments/aaaaaaaa-bb
 receiver=/subscriptions/sub/providers/Microsoft.Authorization/roleDefinitions/4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0
 sender=/subscriptions/sub/providers/Microsoft.Authorization/roleDefinitions/69a216fc-b8fb-44d8-bc22-1f3c2cd27a39
 
+# Reset the mock role assignments for an isolated removal scenario.
 reset_state() {
   : > "$TEST_LOG"
   jq -n --arg id "$assignment" --arg scope "$queue" --arg principal "$principal" --arg receiver "$receiver" --arg sender "$sender" '

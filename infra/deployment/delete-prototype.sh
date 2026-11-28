@@ -68,7 +68,8 @@ classify() {
          ($owned_apps | index($name) != null)) and tagged then "apps"
       elif $type == "microsoft.app/jobs" and
         ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher"])) and tagged then "apps"
-      elif $type == "microsoft.app/managedenvironments" and $name == "mortgage-demo-env" and tagged then "environment"
+      elif $type == "microsoft.app/managedenvironments" and
+        ($name | oneof(["mortgage-demo-env", "mortgage-demo-env-internal"])) and tagged then "environment"
       elif $type == "microsoft.network/privateendpoints" and
         ($name | oneof([($sql + "-private"), ($storage + "-private")])) and tagged then "endpoints"
       elif $type == "microsoft.sql/servers" and ($name == ($sql | ascii_downcase)) and tagged then "data"
@@ -83,7 +84,8 @@ classify() {
       elif $type == "microsoft.sql/servers/databases" and
         ($name | oneof([($sql + "/master"), ($sql + "/mortgages"), ($sql + "/products"), ($sql + "/customer-sessions"), ($sql + "/notifications")])) then "child"
       elif $type == "microsoft.network/virtualnetworks/subnets" and
-        ($name | oneof(["mortgage-demo-env-vnet/container-apps", "mortgage-demo-env-vnet/private-endpoints"])) then "child"
+        ($name | oneof(["mortgage-demo-env-vnet/container-apps", "mortgage-demo-env-vnet/internal-services",
+          "mortgage-demo-env-vnet/private-endpoints"])) then "child"
       elif $type == "microsoft.network/privatednszones/virtualnetworklinks" and
         ($name | oneof(["privatelink.database.windows.net/demo-vnet", "privatelink.blob.core.windows.net/demo-vnet"])) then "child"
       elif $type == "microsoft.network/privateendpoints/privatednszonegroups" and

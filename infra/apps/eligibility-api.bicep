@@ -21,7 +21,8 @@ param otlpProtocol string
 @secure()
 param eligibilityServiceApiKey string
 
-// Run a single internal HTTPS app with no database or public ingress.
+// Run an HTTPS app in the VNet-internal environment. App-level external ingress
+// permits calls across environments, while the environment has no public endpoint.
 resource eligibilityApi 'Microsoft.App/containerApps@2026-07-01' = {
   name: name
   location: location
@@ -38,8 +39,9 @@ resource eligibilityApi 'Microsoft.App/containerApps@2026-07-01' = {
       registries: [{ server: registryServer, identity: pullIdentityId }]
       // Store the shared API key as a platform secret.
       secrets: [{ name: 'eligibility-service-api-key', value: eligibilityServiceApiKey }]
-      // Internal HTTPS only; clients reach this app through the environment.
-      ingress: { external: false, allowInsecure: false, targetPort: 8080, transport: 'auto' }
+      // Cross-environment VNet callers need app-level external ingress; the
+      // environment's internal load balancer still prevents public access.
+      ingress: { external: true, allowInsecure: false, targetPort: 8080, transport: 'auto' }
     }
     template: {
       containers: [{

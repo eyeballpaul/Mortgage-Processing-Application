@@ -120,6 +120,7 @@ fi
 # Keep secret material in a private temporary file, not in command arguments or simulated prompt input.
 setup_config="$(mktemp "${TMPDIR:-/tmp}/mortgage-recovery-config.XXXXXXXX")"
 chmod 600 "$setup_config"
+# Remove the private recovery configuration and clear secret variables on exit.
 cleanup() {
   rm -f -- "$setup_config"
   unset staff_secret products_key eligibility_key fingerprint_key

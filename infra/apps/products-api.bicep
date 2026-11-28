@@ -5,7 +5,7 @@ targetScope = 'resourceGroup'
 // Registry host and pull identity used to fetch the app image without credentials.
 param registryServer string
 param pullIdentityId string
-// Shared Container Apps environment and runtime identity settings.
+// VNet-internal Container Apps environment and runtime identity settings.
 param environmentId string
 param productsIdentityClientId string
 // Private SQL host and identity resource ID for the Products database.
@@ -24,8 +24,8 @@ param imageRef string = ''
 param appTags object
 param location string
 
-// Create one internal HTTPS Container App. Its own identity accesses Products
-// SQL; the shared key authenticates calls from the Mortgage API.
+// Create one HTTPS Container App in the VNet-internal environment. VNet callers
+// can reach its app-level ingress, but the environment has no public endpoint.
 resource productsApi 'Microsoft.App/containerApps@2026-07-01' = {
   name: appName
   location: location
@@ -55,9 +55,10 @@ resource productsApi 'Microsoft.App/containerApps@2026-07-01' = {
 		  value: productServiceApiKey
 		}
 	  ]
-	  // Internal ingress allows service-to-service traffic without public access.
+	  // App-level external ingress is required for Mortgage API calls across
+	  // environments; the internal environment keeps the endpoint off the internet.
 	  ingress: {
-		external: false
+		external: true
 		allowInsecure: false
 		targetPort: 8080
 		transport: 'auto'

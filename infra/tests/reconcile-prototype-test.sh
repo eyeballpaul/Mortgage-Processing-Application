@@ -18,6 +18,9 @@ cat > "$dir/az" <<'MOCK'
 set -euo pipefail
 echo "az $*" >> "$TEST_LOG"
 case "$*" in
+  "group show --name rg --query id --output tsv") echo /subscriptions/sub/resourceGroups/rg ;;
+  "containerapp list --resource-group rg --output json") echo '[]' ;;
+  "containerapp job list --resource-group rg --output json") echo '[]' ;;
   "stack group list "*) echo '[{"name":"pd-foundation"},{"name":"pd-app-retired","tags":{"pd-owner":"mortgage-prototype","pd-target":"retired"}}]' ;;
   "stack group show "*) jq -cn --arg sha "$TEST_FOUNDATION_SHA" --arg migrated "$(cat "$TEST_DIR/migrated")" \
     '{id:"/foundation",tags:{"pd-template-sha":$sha,"pd-migrated-sha":$migrated}}' ;;

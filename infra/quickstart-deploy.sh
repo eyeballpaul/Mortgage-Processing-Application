@@ -4,6 +4,7 @@ set -euo pipefail
 # Deploy or reconcile the prototype's shared foundation, database bootstrap job and apps.
 # Interactive, private-config and automated modes share preflight and deployment logic.
 cd "$(dirname "$0")/.."
+source infra/deployment/services.sh
 
 for command in az jq openssl curl; do
   if ! command -v "$command" >/dev/null 2>&1; then
@@ -365,6 +366,8 @@ jq -n '{
 }' > "$parameter_file"
 unset staff_secret products_key eligibility_key
 
+# Run one deployment phase; the arguments control the deployment name, app
+# creation, bootstrap-job creation, and whether a new SQL server is created.
 deploy() {
   az deployment group create --name "$1" --resource-group "$resource_group" \
     --template-file infra/main.bicep --parameters "@$parameter_file" \

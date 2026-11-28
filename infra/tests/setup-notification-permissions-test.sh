@@ -37,6 +37,7 @@ chmod +x "$test_dir/az"
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_DIR="$test_dir" \
   AZURE_RESOURCE_GROUP=test-rg AZURE_CLIENT_ID=github-client
 
+# Restore empty role assignments before each notification permission case.
 reset_state() {
   : > "$TEST_LOG"
   echo '[]' > "$TEST_DIR/identities"

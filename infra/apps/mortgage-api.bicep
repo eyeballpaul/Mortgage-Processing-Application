@@ -6,7 +6,7 @@ targetScope = 'resourceGroup'
 // Registry host and pull identity let Container Apps fetch the private image without a password.
 param registryServer string
 param pullIdentityId string
-// Shared Container Apps environment hosting this private-ingress API.
+// VNet-internal Container Apps environment hosting this API.
 param environmentId string
 // Client IDs select the API's SQL identity and the customer caller identity.
 param mortgagesIdentityClientId string
@@ -38,8 +38,9 @@ param imageRef string = ''
 param appTags object
 param location string
 
-// Create one private-HTTPS Container App. Its managed identities are split
-// between registry pulls and runtime access; no public ingress is exposed.
+// Create one HTTPS Container App in the VNet-internal environment. App-level
+// external ingress allows the separate web environment to call it over the
+// VNet; the internal environment has no public endpoint.
 resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
   name: appName
   location: location
@@ -73,9 +74,10 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
           value: eligibilityServiceApiKey
         }
       ]
-      // Internal ingress permits calls from apps in the environment, not the public internet.
+      // VNet callers in the public web environment must reach this app across
+      // environments; the environment's internal load balancer stays private.
       ingress: {
-        external: false
+        external: true
         allowInsecure: false
         targetPort: 8080
         transport: 'auto'

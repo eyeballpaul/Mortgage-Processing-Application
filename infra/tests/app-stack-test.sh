@@ -42,10 +42,11 @@ cat > "$dir/template.json" <<'JSON'
 {"resources":[{"type":"Microsoft.App/containerApps","name":"[parameters('name')]"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"name":{"value":"eligibility-api"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"name":{"value":"eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 group=/subscriptions/sub/resourceGroups/rg
 resource="$group/providers/Microsoft.App/containerApps/eligibility-api"
+# Create a mock deployment-stack response with the requested owner and resource.
 jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
   "$STACK_PARAMETERS" > "$dir/config.json"
 fingerprint="$(cat "$dir/template.json" "$dir/config.json" | openssl dgst -sha256 | awk '{print $NF}')"
@@ -154,7 +155,7 @@ cat > "$dir/template.json" <<'JSON'
 {"resources":[{"type":"Microsoft.App/containerApps","name":"outbox-publisher"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal"},"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 TEST_APPS='[{"name":"outbox-publisher"}]' \
   TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' \

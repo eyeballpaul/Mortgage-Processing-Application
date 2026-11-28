@@ -18,6 +18,7 @@ case "$*" in
   "account show --query tenantId --output tsv") echo "tenant-id" ;;
   "ad signed-in-user show --query id --output tsv") echo "user-id" ;;
   "group exists --name test-rg --output tsv") echo "${TEST_GROUP_EXISTS:-true}" ;;
+  "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
   "group show --name test-rg --query location --output tsv") echo uksouth ;;
   "group create --name test-rg --location uksouth --output none") exit 0 ;;
   "containerapp list --resource-group test-rg --output json")
@@ -26,6 +27,8 @@ case "$*" in
     else
       echo '[]'
     fi ;;
+  "containerapp show --resource-group test-rg --name mortgage-api --output json")
+    echo '{"properties":{"managedEnvironmentId":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"}}' ;;
   "containerapp job list --resource-group test-rg --output json")
     if [[ "${TEST_LEGACY_PUBLISHER_JOB:-false}" == true ]]; then
       echo '[{"name":"mortgage-demo-env-outbox-publisher"}]'
@@ -58,6 +61,7 @@ case "$*" in
           '.parameters.pipelinePrincipalId.value == $principal and
           .parameters.pipelinePrincipalType.value == $type and
           .parameters.mortgageApiClientId.value == "api-client" and
+          .parameters.containerAppEnvironmentName.value == "mortgage-demo-env" and
           .parameters.staffClientId.value == "staff-client" and
           .parameters.staffClientSecret.value == "staff-secret" and
           .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"' \
@@ -146,6 +150,7 @@ MOCK
 chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep"
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir"
 
+# Reset the mocked Azure and Entra state before each independent quickstart case.
 reset_state() {
   : > "$TEST_LOG"
   echo '[]' > "$TEST_STATE/roles"

@@ -1,8 +1,10 @@
 # Azure prototype: create, delete and recreate
 
-The quickstart deploys two public web apps, three internal APIs, a continuous
-outbox publisher app, a notification worker, four SQL databases,
-and private SQL and Blob endpoints in one VNet. This is a prototype: use fictional
+The quickstart deploys two public web apps in a public-web Container Apps
+environment, three APIs and the workers in a separate VNet-internal environment,
+and four SQL databases with private SQL and Blob endpoints in one VNet with
+dedicated subnets. Azure Container Registry and Service Bus remain Basic and
+publicly reachable with identity-based access. This is a prototype: use fictional
 data only. An earlier version of the quickstart, staff sign-in and GitHub
 Actions deployment succeeded in one Azure environment. The continuous outbox
 publisher, separate worker, its scale rule and the updated workflows have not
@@ -63,9 +65,13 @@ reviewed separately.
 
 #### Create when needed
 
-1. If an older prototype still has the consumer inside the Mortgage API, first
-   follow the [legacy cutover](docs/azure-advanced-deployment.md#enable-on-an-existing-quickstart-deployment).
-   The create workflow cannot upgrade it in place. Do not delete data you need.
+1. If you have already run **Delete prototype resources**, proceed directly:
+   the workflow retains the resource group and identities, and **Create
+   prototype** deploys the current split-subnet layout from scratch. No
+   in-place subnet migration or additional delete-and-recreate step is needed.
+   If an older deployment is still running, back up anything needed before
+   intentionally replacing it; deletion permanently removes SQL, Blob, queue,
+   image and log data.
 2. Complete the [repository secret setup](docs/azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including `DEPLOYMENT_FINGERPRINT_KEY`.
 3. Make sure the workflow and script changes you intend to use have been
@@ -141,22 +147,23 @@ Use fictional data, review backups and costs, and test the complete journey
 before an interview. A push runs checks but does not build images, deploy apps,
 apply infrastructure or migrate databases.
 
-### One-time transition to managed deployments
+### Initial managed deployment from a clean resource group
 
 1. Commit and push these workflow changes to `main`. Wait for **Build, test and
    security checks** to succeed.
 2. Add the four repository secrets described in
    [one-time setup](docs/azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including a new, stable `DEPLOYMENT_FINGERPRINT_KEY`.
-3. Back up anything needed. Run **Actions → Delete prototype resources → Run
-   workflow → main** and wait for success. This deletes prototype data. The
-   resource group and identities are retained.
-4. Run **Actions → Create prototype → Run workflow → main** and wait for
-   success. Creation builds and deploys everything, runs the bootstrap, and
-   initializes deployment-stack ownership. If it fails, inspect the logs and
-   any billable resources before retrying or deleting.
+3. If you have already deleted the prototype resources, do not run the delete
+   workflow again. Run **Actions → Create prototype → Run workflow → main**.
+   Creation builds and deploys the current topology, runs the bootstrap, and
+   initializes deployment-stack ownership. No separate subnet or app
+   migration is part of this clean deployment.
+4. If creation fails, inspect the logs and any billable resources before
+   retrying or deleting.
 
-Do this transition once; do not run **Create prototype** for routine changes.
+Use **Create prototype** for a fresh environment. For routine changes, use
+the one-button reconciliation workflow below.
 
 ### Everyday changes: one button
 
@@ -351,8 +358,8 @@ you need to apply changes to existing managed infrastructure.
 
 1. Review the plan, the proposed order and compatibility of the apps,
    configuration, database and infrastructure. Complete any necessary
-   infrastructure work first. For older API-hosted notifications,
-   use the [legacy cutover](docs/azure-advanced-deployment.md#enable-on-an-existing-quickstart-deployment).
+   infrastructure work first. A clean deployment already creates the
+   separate notification publisher and worker; no legacy cutover is needed.
 2. In GitHub select **Actions → Deploy reviewed application plan → Run
    workflow**. Choose `main`, enter the build run ID, tick the review
    confirmation and select **Run workflow**.

@@ -24,8 +24,9 @@ param location string = resourceGroup().location
 @maxLength(50)
 param containerRegistryName string
 
-// Names the shared Container Apps environment hosting the services and job.
-@description('Container Apps managed environment name.')
+// Names the public-web Container Apps environment; the internal environment
+// and VNet use this name as their stable prefix.
+@description('Public-web Container Apps managed environment name.')
 param containerAppEnvironmentName string
 
 // Names the logical SQL server that contains all four separate databases.
@@ -75,7 +76,7 @@ var appTags = {
 }
 
 // Create the single private network in the selected group. Its /16 range is
-// divided into the two non-overlapping subnets below.
+// divided into dedicated web, internal-services and private-endpoint subnets.
 resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   name: '${containerAppEnvironmentName}-vnet'
   location: location
@@ -105,8 +106,29 @@ resource appSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   }
 }
 
-// Reserve a second subnet for SQL and Blob private endpoints. Wait for the app
-// subnet first because Azure can reject concurrent VNet subnet updates.
+// Give the private APIs, workers and bootstrap job a separate delegated subnet
+// and an environment with no public load-balancer endpoint.
+resource internalServicesSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
+  parent: virtualNetwork
+  name: 'internal-services'
+  properties: {
+    addressPrefix: '10.42.2.0/24'
+    delegations: [
+      {
+        name: 'internal-services'
+        properties: {
+          serviceName: 'Microsoft.App/environments'
+        }
+      }
+    ]
+  }
+  dependsOn: [
+    appSubnet
+  ]
+}
+
+// Reserve a third subnet for SQL and Blob private endpoints. Serialize VNet
+// subnet updates because Azure can reject concurrent operations on one VNet.
 resource privateEndpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   parent: virtualNetwork
   name: 'private-endpoints'
@@ -115,7 +137,7 @@ resource privateEndpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-0
     privateEndpointNetworkPolicies: 'Disabled'
   }
   dependsOn: [
-    appSubnet
+    internalServicesSubnet
   ]
 }
 
@@ -638,9 +660,8 @@ ContainerAppConsoleLogs_CL
   tags: appTags
 }
 
-// Host the apps and bootstrap job in a consumption environment on the delegated
-// subnet, and send their console logs to the workspace. The environment is not
-// internal-only; each app's ingress setting determines whether it is public.
+// Host the public customer and staff web apps on their own delegated subnet.
+// Their app-level ingress settings expose their HTTPS endpoints publicly.
 resource containerEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: containerAppEnvironmentName
   location: location
@@ -669,11 +690,44 @@ resource containerEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   ]
 }
 
+// Host APIs, workers and the bootstrap job on a dedicated delegated subnet.
+// The internal load balancer makes this environment reachable only through the
+// VNet, while app-level external ingress permits calls from the separate web
+// environment without exposing these APIs to the public internet.
+resource internalContainerEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = {
+  name: '${containerAppEnvironmentName}-internal'
+  location: location
+  properties: {
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+    vnetConfiguration: {
+      infrastructureSubnetId: internalServicesSubnet.id
+      internal: true
+    }
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logWorkspace.properties.customerId
+        sharedKey: logWorkspace.listKeys().primarySharedKey
+      }
+    }
+  }
+  tags: appTags
+  dependsOn: [
+    blobPrivateEndpoint
+  ]
+}
+
 // Return the registry login host so app templates and build scripts can form image references.
 output registryServer string = registry.properties.loginServer
 // Return resource IDs for attaching the pull identity and Container Apps environment to apps.
 output imagePullIdentityId string = imagePullIdentity.id
 output environmentId string = containerEnvironment.id
+output internalEnvironmentId string = internalContainerEnvironment.id
 // Return client IDs used by runtime configuration to select each managed identity.
 output mortgagesIdentityClientId string = mortgagesIdentity.properties.clientId
 output outboxPublisherIdentityClientId string = outboxPublisherIdentity.properties.clientId
