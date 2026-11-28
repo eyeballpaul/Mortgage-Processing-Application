@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Deploy or reconcile the prototype's shared foundation, database bootstrap job and apps.
+# Interactive, private-config and automated modes share preflight and deployment logic.
 cd "$(dirname "$0")/.."
 
 for command in az jq openssl curl; do
@@ -226,6 +228,7 @@ if [[ "$configure_github" == true ]]; then
   fi
 fi
 
+# Validate the staff redirect configuration and required MortgageCustomer app role.
 staff_app="$(az ad app show --id "$staff_client_id" --output json)"
 staff_object_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$staff_app")"
 if ! jq -e '
@@ -239,6 +242,7 @@ api_sp="$(az ad sp show --id "$api_client_id" --output json)"
 api_principal_id="$(jq -er '.id' <<< "$api_sp")"
 customer_role_id="$(jq -er '[.appRoles[] | select(.value == "MortgageCustomer" and .isEnabled and (.allowedMemberTypes | index("Application")))] | if length == 1 then .[0].id else error("MortgageCustomer application role missing or ambiguous") end' <<< "$api_sp")"
 
+# Automated deployments must reuse the retained identities and their existing API role grant.
 if [[ "$automated" == true ]]; then
   for identity in pull mortgages products customer-sessions bootstrap staff notifications notifications-scaler outbox-publisher; do
     if ! identity_json="$(az identity show --name "mortgage-demo-env-$identity" --resource-group "$resource_group" --output json)"; then
@@ -268,6 +272,7 @@ if [[ "$automated" == true ]]; then
   fi
 fi
 
+# Refuse known legacy notification layouts before deploying over an existing group.
 if [[ "$group_exists" == true ]]; then
   existing_apps="$(az containerapp list --resource-group "$resource_group" --output json)"
   if ! jq -e 'type == "array"' <<< "$existing_apps" >/dev/null; then
@@ -293,6 +298,7 @@ if [[ "$group_exists" == true ]]; then
   fi
 fi
 
+# Show the exact target and overwrite/cost risks before an interactive deployment proceeds.
 echo "Resource group: $resource_group ($location; exists: $group_exists)"
 echo "Registry: $registry; SQL server: $sql_server; storage: $storage"
 echo "Staff app registration $staff_client_id will receive the deployed sign-in and sign-out callback URIs."
@@ -313,6 +319,7 @@ if [[ "$automated" != true && -z "$setup_config" ]]; then
   fi
 fi
 
+# Remove the private parameter file on success or failure and surface partial deployment risk.
 cleanup() {
   local status=$?
   if [[ -n "${parameter_file:-}" ]]; then rm -f -- "$parameter_file"; fi
@@ -327,6 +334,7 @@ if [[ "$group_exists" == false ]]; then
   az group create --name "$resource_group" --location "$location" --output none
 fi
 
+# Keep generated deployment parameters private because they contain application secrets.
 parameter_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-parameters.XXXXXXXX")"
 chmod 600 "$parameter_file"
 
@@ -363,6 +371,7 @@ deploy() {
     --parameters "deployApps=$2" "deployBootstrap=$3" "createSqlServer=$4" --output none
 }
 
+# Reuse the requested SQL server rather than attempting to create a duplicate.
 servers="$(az sql server list --resource-group "$resource_group" --output json)"
 if jq -e --arg name "$sql_server" 'any(.[]; .name == $name)' <<< "$servers" >/dev/null; then
   create_sql_server=false
@@ -371,6 +380,7 @@ else
   create_sql_server=true
 fi
 
+# Deploy shared networking, private services and identities before app-specific resources.
 echo "Deploying foundation..."
 deploy mortgage-foundation false false "$create_sql_server"
 customer_principal="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
@@ -386,12 +396,14 @@ if [[ "$automated" == true && ( "$customer_principal" != "$expected_customer_pri
   exit 1
 fi
 
+# Remove the API's previous queue receiver grant before setting up the separate publisher.
 mortgage_principal="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
   --query properties.outputs.mortgagesIdentityPrincipalId.value --output tsv)"
 queue_id="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
   --query properties.outputs.notificationQueueId.value --output tsv)"
 bash infra/deployment/remove-legacy-receiver.sh "$mortgage_principal" "$queue_id"
 
+# Configure only the intended group and queue permissions for the existing GitHub identity.
 if [[ "$configure_github" == true ]]; then
   publisher_principal="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
     --query properties.outputs.outboxPublisherIdentityPrincipalId.value --output tsv)"
@@ -432,6 +444,7 @@ if [[ "$configure_github" == true ]]; then
   fi
 fi
 
+# Grant the retained customer identity its API app role during interactive first-time setup.
 if [[ "$automated" != true ]]; then
   identity_available=false
   for ((attempt=1; attempt<=12; attempt++)); do
@@ -457,6 +470,7 @@ if [[ "$automated" != true ]]; then
   fi
 fi
 
+# Build every prototype image in ACR so the deployment host needs no local Docker daemon.
 echo "Building images in Azure Container Registry..."
 for image_and_dockerfile in \
   "database-bootstrap:PD.Mortgages.DatabaseBootstrap/Dockerfile" \
@@ -472,6 +486,7 @@ for image_and_dockerfile in \
   az acr build --registry "$registry" --image "$image:latest" --file "$dockerfile" .
 done
 
+# Apply and wait for the private schema bootstrap before deploying dependent applications.
 echo "Deploying the private database bootstrap job..."
 deploy mortgage-bootstrap false true false
 job_name="$(az deployment group show --name mortgage-bootstrap --resource-group "$resource_group" \
@@ -499,6 +514,7 @@ if [[ "$bootstrap_succeeded" != true ]]; then
   exit 1
 fi
 
+# Deploy the public web apps and private APIs after successful database bootstrap.
 echo "Deploying applications..."
 deploy mortgage-apps true true false
 customer_url="$(az deployment group show --name mortgage-apps --resource-group "$resource_group" \
@@ -506,6 +522,7 @@ customer_url="$(az deployment group show --name mortgage-apps --resource-group "
 staff_url="$(az deployment group show --name mortgage-apps --resource-group "$resource_group" \
   --query properties.outputs.staffWebUrl.value --output tsv)"
 
+# Register the deployed staff app callback URLs without removing existing redirect URIs.
 if [[ "$staff_url" != https://* ]]; then
   echo "Deployment did not return an HTTPS staff URL." >&2
   exit 1

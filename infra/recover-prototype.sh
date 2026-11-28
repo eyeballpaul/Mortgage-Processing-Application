@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Recreate or reconcile a dedicated prototype group after deletion or partial setup.
+# Reuses GitHub-stored identifiers and administrator-supplied secrets; never creates new app registrations.
 cd "$(dirname "$0")/.."
 
 # Check command-line clients before querying either Azure or GitHub.

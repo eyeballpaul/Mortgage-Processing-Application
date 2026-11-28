@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Ensure deployment RBAC is least-privilege, idempotent and confirmation-gated.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-group-permissions-test.XXXXXXXX")"
@@ -60,6 +61,7 @@ reset_state() {
 JSON
 }
 
+# Create the expected conditioned role once, then accept the same condition on rerun.
 reset_state
 printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
 jq -e 'any(.[]; .roleDefinitionName == "Role Based Access Control Administrator" and
@@ -76,6 +78,7 @@ jq -e 'any(.[]; .roleDefinitionName == "Role Based Access Control Administrator"
 printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
 [[ "$(grep -c '^role assignment create ' "$TEST_LOG" || true)" == 0 ]]
 
+# Never replace a conflicting condition or create a grant after cancellation.
 reset_state
 jq '. + [{scope:"/subscriptions/subscription-id/resourceGroups/test-rg",roleDefinitionName:"Role Based Access Control Administrator",roleDefinitionId:"/roles/f58310d9-a9f6-439a-9e8d-f62e7b41a168",condition:"different",conditionVersion:"2.0"}]' \
   "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"

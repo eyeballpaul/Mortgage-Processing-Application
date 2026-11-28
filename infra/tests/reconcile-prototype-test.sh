@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Verify main-commit gating, migration ordering, per-app reconciliation and retired-stack cleanup.
 cd "$(dirname "$0")/../.."
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-reconcile-test.XXXXXXXX")"
 trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/log" "$dir/output" "$dir/migrated"; rmdir "$dir"' EXIT
@@ -71,7 +72,9 @@ export GITHUB_REPOSITORY=owner/repo GITHUB_SHA=111111111111111111111111111111111
 export TEST_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export TEST_FOUNDATION_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
+# Changed and missing apps are planned, while unchanged database state avoids migration.
 printf '%s' "$TEST_FOUNDATION_SHA" > "$dir/migrated"
+# A missing bootstrap job is restored and run before the foundation records migration state.
 : > "$TEST_LOG"
 TEST_CHANGED_SERVICE=mortgage-api TEST_MISSING_SERVICE=staff-web /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
 if grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"; then
@@ -90,7 +93,9 @@ foundation_parameters_line="$(grep -n 'helper infra/deployment/stack-parameters.
 foundation_marker_line="$(grep -n "helper infra/deployment/foundation-stack.sh .* $TEST_FOUNDATION_SHA$" "$TEST_LOG" | tail -n1 | cut -d: -f1)"
 [[ "$bootstrap_line" -lt "$foundation_parameters_line" && "$foundation_parameters_line" -lt "$foundation_marker_line" ]]
 
+# Migration failure blocks app changes; a later partial release retries without rerunning migration.
 printf '%s' old > "$dir/migrated"
+# Untested commits are rejected before Azure or deployment helpers are invoked.
 : > "$TEST_LOG"
 if TEST_FAIL_BOOTSTRAP=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
   echo "A failed migration did not block deployment." >&2; exit 1
@@ -99,6 +104,7 @@ if grep -q 'app-stack.sh .*products-api' "$TEST_LOG"; then
   echo "Applications changed after a failed migration." >&2; exit 1
 fi
 
+# Initial stack ownership is created in dependency order: foundation before app jobs.
 : > "$TEST_LOG"
 if TEST_CHANGED_SERVICE=mortgage-api TEST_FAIL_SERVICE=mortgage-api \
   /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then

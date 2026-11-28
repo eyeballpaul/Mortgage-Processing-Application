@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Verify notification identities are created only after confirmation and permissions stay constrained.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-permission-test.XXXXXXXX")"
@@ -41,6 +42,7 @@ reset_state() {
   echo '[]' > "$TEST_DIR/identities"
   echo '{"id":"/role/one","principalId":"11111111-2222-3333-4444-555555555555","scope":"/subscriptions/sub/resourceGroups/test-rg","roleDefinitionId":"/roles/f58310d9-a9f6-439a-9e8d-f62e7b41a168","condition":"original-condition","conditionVersion":"2.0"}' > "$TEST_DIR/assignment"
 }
+# Extend the existing conditioned assignment once; rerunning is idempotent.
 reset_state
 printf 'yes\n' | bash "$root/infra/setup-notification-permissions.sh" > "$test_dir/output"
 jq -e '.condition | startswith("(original-condition) OR (") and
@@ -54,6 +56,7 @@ printf 'yes\n' | bash "$root/infra/setup-notification-permissions.sh" > "$test_d
 [[ "$(grep -c '^role assignment update' "$TEST_LOG")" == 1 ]]
 [[ "$(grep -c '^identity create' "$TEST_LOG")" == 3 ]]
 
+# Cancellation and an unconditional administrator role must prevent identity or RBAC changes.
 reset_state
 if printf 'no\n' | bash "$root/infra/setup-notification-permissions.sh" > "$test_dir/output" 2>&1; then
   echo "Expected cancellation." >&2; exit 1
@@ -62,6 +65,7 @@ if grep -Eq '^identity create|^role assignment update' "$TEST_LOG"; then
   echo "Cancellation changed Azure resources." >&2; exit 1
 fi
 
+# Surface failed writes and concurrent assignment changes without overwriting them.
 reset_state
 jq '.condition = null' "$TEST_DIR/assignment" > "$TEST_DIR/identities.new"
 mv "$TEST_DIR/identities.new" "$TEST_DIR/assignment"

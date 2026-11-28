@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Restore deployment permissions and stack ownership after fresh setup or recovery.
+# Requires the selected group, deployment app client ID and stable fingerprint key.
 cd "$(dirname "$0")/../.."
 
 : "${AZURE_RESOURCE_GROUP:?Set AZURE_RESOURCE_GROUP to the dedicated prototype resource group}"

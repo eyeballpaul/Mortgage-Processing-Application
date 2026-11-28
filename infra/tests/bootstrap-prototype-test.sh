@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Exercise fresh-setup preflight refusal and failure reporting using mocked CLIs.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-bootstrap-test.XXXXXXXX")"
@@ -45,6 +46,7 @@ MOCK
 chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/uuidgen"
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log"
 
+# Existing app registrations are not adopted and must stop before any Azure mutation.
 inputs=$'owner/repo\nstaff@example.test\nprototype-rg\n'
 if printf '%s' "$inputs" | bash "$root/infra/bootstrap-prototype.sh" > "$test_dir/output" 2>&1; then
   echo "Expected existing app registration to stop fresh bootstrap." >&2
@@ -56,6 +58,7 @@ if grep -Eq '^group create|^ad app create|^ad sp create' "$TEST_LOG"; then
   exit 1
 fi
 
+# If group creation fails after confirmation, the phase-specific recovery warning is shown.
 : > "$TEST_LOG"
 inputs=$'owner/repo\nstaff@example.test\nprototype-rg\n\n\n\n\nyes\n'
 if printf '%s' "$inputs" | TEST_FAIL_GROUP_CREATE=true \

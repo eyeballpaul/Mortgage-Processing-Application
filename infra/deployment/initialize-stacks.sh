@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Adopt already deployed shared and application resources into owned Azure stacks.
+# This establishes baselines; it does not build or change application images.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -21,7 +23,8 @@ export STACK_PARAMETERS="$work/parameters.json"
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
 ALLOW_CREATE=true bash infra/deployment/foundation-stack.sh
 
-# Initialize each current image as the baseline for later selective deployments.
+# Initialize every declared job and app from its current image so later plans can
+# distinguish a verified deployed baseline from an unverified resource.
 for service in "${job_services[@]}" "${app_services[@]}"; do
   if [[ " ${job_services[*]} " == *" $service "* ]]; then
     app="$(az containerapp job show --resource-group "$AZURE_RESOURCE_GROUP" \

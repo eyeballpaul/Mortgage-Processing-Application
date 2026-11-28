@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Mock CI, Git, ACR and Container Apps to verify build, plan, release and infra-preview gates.
 cd "$(dirname "$0")/../.."
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-release-test.XXXXXXXX")"
 trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/git" "$test_dir/curl" "$test_dir/sleep" "$test_dir/log" "$test_dir/output" "$test_dir/manifest.json" "$test_dir/manifest-backup.json" "$test_dir/manifest-new.json" "$test_dir/app-plan.json" "$test_dir/infra-preview.json"; rmdir "$test_dir"' EXIT
@@ -119,10 +120,12 @@ GITHUB_SHA="$(git rev-parse HEAD)"
 export TEST_DIGEST="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 export RELEASE_MANIFEST="$test_dir/manifest.json"
 
+# Image builds require an existing prototype group and registry; unchanged commits build nothing.
 TEST_GROUP_EXISTS=false BUILD_ALL=true bash infra/deployment/build-images.sh > "$test_dir/output"
 [[ ! -e "$RELEASE_MANIFEST" ]]
 if grep -q '^acr build' "$TEST_LOG"; then echo "Built an image without a resource group." >&2; exit 1; fi
 
+# A release updates only its selected app and requires a successful matching CI artifact.
 : > "$TEST_LOG"
 TEST_REGISTRIES='[]' BUILD_ALL=true bash infra/deployment/build-images.sh > "$test_dir/output"
 [[ ! -e "$RELEASE_MANIFEST" ]]
@@ -174,6 +177,7 @@ if TEST_JOB_STATUS=Failed RELEASE_SERVICE=database-bootstrap bash infra/deployme
 fi
 if grep -q '^tag update\|^containerapp update ' "$TEST_LOG"; then echo "Failed migration changed an app or success tag." >&2; exit 1; fi
 
+# Planning compares live app revisions against a verified baseline and builds changed services only.
 export APP_PLAN="$test_dir/app-plan.json" TEST_BASELINE_ALL="$GITHUB_SHA" TEST_BASELINE_DIGEST="$TEST_DIGEST"
 export TEST_BEHIND_SERVICE=products-api TEST_BEHIND_COMMIT=1111111111111111111111111111111111111111
 : > "$TEST_LOG"
@@ -198,6 +202,7 @@ jq -e --slurpfile manifest "$RELEASE_MANIFEST" '
 ' "$APP_PLAN" >/dev/null
 
 : > "$TEST_LOG"
+# Applying a plan requires review; migrations run first and failures prevent all app releases.
 if REVIEW_CONFIRMED=false bash infra/deployment/apply-app-plan.sh > "$test_dir/output" 2>&1; then
   echo "A plan without review confirmation was accepted." >&2; exit 1
 fi
@@ -219,9 +224,11 @@ if grep -q '^containerapp update \|^tag update ' "$TEST_LOG"; then
   echo "Failed bootstrap allowed an app update or success tag." >&2; exit 1
 fi
 
+# Reject missing or drifted bootstrap artifacts and avoid rerunning a completed migration.
 cp "$RELEASE_MANIFEST" "$test_dir/manifest-backup.json"
 jq 'del(.images["database-bootstrap"])' "$RELEASE_MANIFEST" > "$test_dir/manifest-new.json"
 mv "$test_dir/manifest-new.json" "$RELEASE_MANIFEST"
+# The outbox publisher is continuously running, so its release must not start a one-off job.
 : > "$TEST_LOG"
 if REVIEW_CONFIRMED=true bash infra/deployment/apply-app-plan.sh > "$test_dir/output" 2>&1; then
   echo "A plan without a verified bootstrap image was accepted." >&2; exit 1
@@ -231,6 +238,7 @@ if grep -q '^containerapp update \|^containerapp job update ' "$TEST_LOG"; then
 fi
 mv "$test_dir/manifest-backup.json" "$RELEASE_MANIFEST"
 
+# Reject stale plans, changed active revisions, outdated main and partial app failures.
 : > "$TEST_LOG"
 if TEST_JOB_IMAGE=test.azurecr.io/database-bootstrap:drift REVIEW_CONFIRMED=true \
   bash infra/deployment/apply-app-plan.sh > "$test_dir/output" 2>&1; then
@@ -314,6 +322,7 @@ if grep -q '^tag update --resource-id /app/eligibility-api ' "$TEST_LOG"; then
 fi
 unset TEST_UNVERIFIED_SERVICE
 
+# A missing bootstrap job or app is surfaced in the plan rather than silently created.
 TEST_JOB_MISSING=true bash infra/deployment/plan-apps.sh > "$test_dir/output"
 jq -e '.bootstrapBuild == true and .bootstrap.sourceImage == ""' "$APP_PLAN" >/dev/null
 BASE_SHA="$GITHUB_SHA" bash infra/deployment/build-images.sh > "$test_dir/output"
@@ -334,6 +343,7 @@ fi
 if grep -q '^containerapp update ' "$TEST_LOG"; then echo "A plan with a missing app updated an app." >&2; exit 1; fi
 unset APP_PLAN TEST_BASELINE_ALL TEST_BASELINE_DIGEST TEST_BEHIND_SERVICE TEST_BEHIND_COMMIT
 
+# The infrastructure-change path applies only the exact additive preview artifact.
 export INFRA_RESULT="$test_dir/infra-preview.json"
 INFRA_ACTION=preview bash infra/deployment/infrastructure-change.sh > "$test_dir/output"
 : > "$TEST_LOG"

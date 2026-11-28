@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Check, apply or delete one application resource stack.
+# Mutations are limited to a validated, single owned Container App or Job.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -12,6 +14,7 @@ if [[ ! "$STACK_SERVICE" =~ ^[a-z][a-z0-9-]{0,40}$ ]]; then
   echo "Invalid stack service name." >&2
   exit 1
 fi
+# Confirm the CLI context and resource-group ID before inspecting stack ownership.
 if [[ "$(az account show --query id --output tsv)" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   echo "Selected Azure subscription does not match the configured subscription." >&2
   exit 1
@@ -23,6 +26,8 @@ if ! jq -en --arg group "$group" --arg expected "$expected_group" \
   echo "Resource group does not match the configured subscription." >&2
   exit 1
 fi
+# Map the service key to exactly one resource, allowing the legacy publisher job
+# only as a known migration source for the new continuously running app.
 stack="pd-app-$STACK_SERVICE"
 if [[ "$STACK_SERVICE" == database-bootstrap ]]; then
   resource="$group/providers/Microsoft.App/jobs/$(service_job_name "$STACK_SERVICE")"
@@ -58,6 +63,7 @@ elif [[ "$STACK_ACTION" == apply && "${ALLOW_CREATE:-false}" != true ]]; then
   exit 1
 fi
 
+# Read-only checks support orchestration; delete only permits services removed from inventory.
 case "$STACK_ACTION" in
   check)
     if [[ "$exists" != true ]]; then
@@ -117,6 +123,7 @@ case "$STACK_ACTION" in
       exit "$status"
     }
     trap cleanup EXIT
+    # Restrict templates to exactly the service's own resource before stack deployment.
     az bicep build --file "$template" --stdout > "$work/template.json"
     if ! jq -e --arg service "$STACK_SERVICE" '
       (.resources | type == "array" and length == 1) and
@@ -150,6 +157,7 @@ case "$STACK_ACTION" in
       echo "The stack parameters do not identify the expected application, image and tags." >&2
       exit 1
     fi
+    # Compare the live resource to the intended ID, tags and immutable image before adoption.
     if [[ "$STACK_SERVICE" == database-bootstrap ]]; then
       resource_name="$(service_job_name "$STACK_SERVICE")"
       available="$(az containerapp job list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
@@ -182,6 +190,8 @@ case "$STACK_ACTION" in
       echo "Duplicate resources named $resource_name were returned." >&2
       exit 1
     fi
+    # Exclude image and secret parameters from the stable configuration fingerprint.
+    # Secret values are represented only by a keyed HMAC, never persisted in stack tags.
     jq -cS --slurpfile template "$work/template.json" '
       .parameters | to_entries | map(select(
         .key != "imageRef" and .key != "imageTag" and .key != "appTags" and .key != "tags" and
@@ -213,11 +223,13 @@ RUBY
 )"
     fi
     fingerprint="$({ cat "$work/template.json" "$work/config.json"; printf '%s' "$secret_fingerprint"; } | openssl dgst -sha256 | awk '{print $NF}')"
+    # Avoid an ARM deployment when the template and all effective parameters are unchanged.
     if [[ "$exists" == true && "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" == "$fingerprint" ]]; then
       echo "$STACK_SERVICE infrastructure template is unchanged."
       exit 0
     fi
     echo "Applying the owned infrastructure for $STACK_SERVICE."
+    # Stack ownership tags and delete-on-unmanage behavior make future changes explicit.
     az stack group create --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack" \
       --template-file "$work/template.json" --parameters "@$STACK_PARAMETERS" \
       --deny-settings-mode none --action-on-unmanage deleteResources --resources-without-delete-support fail --yes \

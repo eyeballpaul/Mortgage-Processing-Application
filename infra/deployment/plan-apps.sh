@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Compare the deployed apps with the target commit and write a reviewable plan.
+# Missing resources are reported, not created, so the apply step can stop safely.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -9,6 +11,7 @@ source infra/deployment/services.sh
 : "${GITHUB_SHA:?Missing GITHUB_SHA}"
 : "${APP_PLAN:?Missing APP_PLAN}"
 
+# Verify the selected subscription and skip planning if the prototype or registry is absent.
 if [[ ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ||
       "$(az account show --query id --output tsv)" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   echo "Invalid target commit or Azure subscription." >&2
@@ -40,6 +43,7 @@ if ! jq -e 'type == "array" and all(.[]; .name | type == "string" and length > 0
   exit 1
 fi
 
+# Snapshot each app's identity, active revisions, deployed image and verified baseline.
 targets='[]'
 for service in "${app_services[@]}"; do
   project="$(service_project "$service")"
@@ -96,6 +100,7 @@ for service in "${app_services[@]}"; do
     '$targets + [{service:$service,id:$id,sourceImage:$image,activeRevisions:$active,sourceCommit:$baseline,sourceDigest:$digest,status:$status,reason:$reason}]')"
 done
 
+# Track bootstrap state separately because schema migrations must precede app releases.
 jobs="$(az containerapp job list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 job_count="$(jq -er 'if type == "array" then [.[] | select(.name == "mortgage-demo-env-bootstrap")] | length
   else error("Invalid job listing") end' <<< "$jobs")"
@@ -135,6 +140,7 @@ if [[ "$bootstrap_commit" =~ ^[0-9a-f]{40}$ && "$bootstrap_digest" =~ ^sha256:[0
   esac
 fi
 
+# Emit the complete plan as one artifact for later review and drift checks.
 jq -n --arg commit "$GITHUB_SHA" --arg subscription "$AZURE_SUBSCRIPTION_ID" \
   --arg group "$AZURE_RESOURCE_GROUP" --arg registry "$AZURE_CONTAINER_REGISTRY" \
   --argjson targets "$targets" --argjson bootstrapBuild "$bootstrap_build" \

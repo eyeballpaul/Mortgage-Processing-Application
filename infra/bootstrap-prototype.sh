@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Create a fresh prototype resource group, Entra applications, GitHub OIDC setup,
+# application secrets and Azure deployment. This intentionally does not adopt existing setup.
 cd "$(dirname "$0")/.."
 
 # Validate all local prerequisites before creating any Azure or Entra resources.
@@ -122,6 +124,7 @@ repo_name="$(jq -er '.name' <<< "$repo_json")"
 repo_id="$(jq -er '.id | tostring' <<< "$repo_json")"
 oidc_subject="repo:$owner@$owner_id/$repo_name@$repo_id:ref:refs/heads/main"
 
+# Generate stable-per-setup identifiers for the API scope and app roles.
 api_scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 customer_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 api_staff_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
@@ -156,6 +159,7 @@ create_service_principal() {
   wait_for_service_principal "$client_id"
 }
 
+# Register the API's delegated staff scope and app roles used by customer and staff clients.
 new_api="$(create_app "Mortgage API")"
 api_object_id="$(jq -er '.objectId' <<< "$new_api")"
 api_client_id="$(jq -er '.clientId' <<< "$new_api")"
@@ -186,6 +190,7 @@ api_config="$(jq -n \
 az rest --method patch --url "https://graph.microsoft.com/v1.0/applications/$api_object_id" --body "$api_config" --output none
 api_sp_id="$(create_service_principal "$api_client_id")"
 
+# Register the staff web client for OIDC sign-in and delegated Mortgage API access.
 new_staff="$(create_app "Staff Web")"
 staff_object_id="$(jq -er '.objectId' <<< "$new_staff")"
 staff_client_id="$(jq -er '.clientId' <<< "$new_staff")"
@@ -208,6 +213,7 @@ staff_config="$(jq -n \
 az rest --method patch --url "https://graph.microsoft.com/v1.0/applications/$staff_object_id" --body "$staff_config" --output none
 staff_sp_id="$(create_service_principal "$staff_client_id")"
 
+# Register a separate federated deployment identity restricted to the main branch.
 new_deployment="$(create_app "GitHub deployment")"
 deployment_object_id="$(jq -er '.objectId' <<< "$new_deployment")"
 deployment_client_id="$(jq -er '.clientId' <<< "$new_deployment")"
@@ -257,6 +263,7 @@ assign_staff_role() {
 assign_staff_role "$api_sp_id" "$api_staff_role_id"
 assign_staff_role "$staff_sp_id" "$web_staff_role_id"
 
+# Generate secrets only after permissions and app roles are configured; reveal once for safekeeping.
 bootstrap_phase="creating and saving application secrets"
 staff_credentials="$(az ad app credential reset --id "$staff_client_id" --append --display-name "Mortgage prototype Staff Web" --years 1 --output json)"
 staff_secret="$(jq -er '.password | select(type == "string" and length > 0)' <<< "$staff_credentials")"

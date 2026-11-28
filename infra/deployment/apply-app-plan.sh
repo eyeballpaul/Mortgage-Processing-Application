@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Apply a reviewed app plan only after revalidating its CI artifacts and live state.
+# This may run a database bootstrap before updating apps in declared dependency order.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -10,6 +12,7 @@ source infra/deployment/services.sh
 : "${GITHUB_SHA:?Missing GITHUB_SHA}"
 : "${RELEASE_RUN_ID:?Missing RELEASE_RUN_ID}"
 
+# Require explicit operator review before any migration or app update.
 if [[ "${REVIEW_CONFIRMED:-false}" != true ]]; then
   echo "Review the plan, migrations, infrastructure and compatibility before applying." >&2
   exit 1
@@ -23,6 +26,7 @@ if [[ "$(az account show --query id --output tsv)" != "$AZURE_SUBSCRIPTION_ID" ]
   echo "Selected Azure subscription does not match the configured subscription." >&2
   exit 1
 fi
+# Bind the plan and image manifest to the successful CI run for current main.
 main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
 if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
   echo "Main changed after this workflow started; create and review a new plan." >&2
@@ -48,6 +52,7 @@ gh run download "$RELEASE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
 plan="$work/app-plan.json"
 manifest="$work/release-manifest.json"
 expected_services="$(printf '%s\n' "${app_services[@]}" | jq -R -s 'split("\n")[:-1]')"
+# Reject missing apps before changing the database or any existing app.
 if jq -e 'any(.targets[]; .status == "missing")' "$plan" >/dev/null; then
   echo "The plan contains a missing app; create or repair it, then generate and review a new plan." >&2
   exit 1
@@ -82,6 +87,7 @@ if ! jq -e --arg commit "$GITHUB_SHA" --arg subscription "$AZURE_SUBSCRIPTION_ID
   exit 1
 fi
 
+# Verify the bootstrap job and every app/revision still match the reviewed snapshot.
 job="$(az containerapp job show --name mortgage-demo-env-bootstrap --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 job_fingerprint="$(bootstrap_fingerprint <<< "$job")"
 if ! jq -e --slurpfile plan "$plan" '
@@ -94,6 +100,7 @@ if ! jq -e --slurpfile plan "$plan" '
   echo "The bootstrap job changed since the plan was generated; create and review a new plan." >&2
   exit 1
 fi
+# Run migrations first; only proceed to application updates after successful completion.
 if [[ "$(jq -r '.bootstrapBuild' "$plan")" == true ]]; then
   bootstrap_digest="$(jq -er '.images["database-bootstrap"].digest' "$manifest")"
   az acr repository show --name "$AZURE_CONTAINER_REGISTRY" \
@@ -146,6 +153,7 @@ if [[ "$(jq -r '.bootstrapBuild' "$plan")" == true ]]; then
   echo "Running the reviewed database bootstrap before application updates."
   RELEASE_SERVICE=database-bootstrap bash infra/deployment/release-service.sh
 fi
+# Apply changed services sequentially; a later failure can leave earlier releases in place.
 echo "Applying the reviewed app plan in dependency order. A failure may leave earlier apps updated."
 for service in "${app_services[@]}"; do
   if [[ "$(jq -r --arg service "$service" '.targets[] | select(.service == $service) | .status' "$plan")" == deploy ]]; then

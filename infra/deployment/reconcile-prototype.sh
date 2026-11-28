@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Reconcile shared infrastructure and app stacks against the reviewed main commit.
+# Bootstrap migrations run before changed app images; failures may leave partial updates.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -18,6 +20,7 @@ source infra/deployment/services.sh
 : "${GITHUB_SHA:?Missing GITHUB_SHA}"
 : "${DEPLOYMENT_FINGERPRINT_KEY:?Missing DEPLOYMENT_FINGERPRINT_KEY}"
 
+# Require the current main commit to have a successful CI run before using credentials.
 if [[ ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ||
       ! "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ||
       ! "$DEPLOYMENT_FINGERPRINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
@@ -38,6 +41,7 @@ if ! jq -e --arg sha "$GITHUB_SHA" '
   exit 1
 fi
 
+# Keep stack parameters, plans and image manifests in a private temporary directory.
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-reconcile.XXXXXXXX")"
 cleanup() {
@@ -53,6 +57,7 @@ trap cleanup EXIT
 export STACK_PARAMETERS="$work/parameters.json"
 export APP_PLAN="$work/plan.json" RELEASE_MANIFEST="$work/manifest.json"
 
+# Reconciliation assumes stack ownership was initialized and verifies it before mutation.
 stacks="$(az stack group list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 if ! jq -e '
   type == "array" and ([.[] | select(.name == "pd-foundation")] | length == 1) and
@@ -71,6 +76,7 @@ while IFS= read -r target; do
 done < <(jq -r '.[] | select(.tags["pd-owner"] == "mortgage-prototype" and
   (.name | startswith("pd-app-"))) | .tags["pd-target"]' <<< "$stacks")
 
+# Reconcile shared infrastructure, plan changed services, then build only needed images.
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
 bash infra/deployment/foundation-stack.sh
 bash infra/deployment/plan-apps.sh
@@ -99,6 +105,8 @@ image_for_build() {
   printf '%s/%s@%s\n' "$registry" "$repository" "$digest"
 }
 
+# Ensure the bootstrap stack exists, run changed migrations, and mark the foundation only
+# after the migration succeeds so retries do not repeat completed database work.
 bootstrap_image="$(jq -r '.bootstrap.sourceImage' "$APP_PLAN")"
 bootstrap_missing=false
 if [[ -z "$bootstrap_image" ]]; then
@@ -125,6 +133,7 @@ if [[ "$(jq -r '.bootstrapBuild' "$APP_PLAN")" == true || "$migrated_sha" != "$f
   STACK_MIGRATED_SHA="$foundation_sha" bash infra/deployment/foundation-stack.sh
 fi
 
+# Apply each app's stack, then release its digest when the plan requires an update.
 for service in "${app_services[@]}"; do
   status="$(jq -er --arg service "$service" '.targets[] | select(.service == $service) | .status' "$APP_PLAN")"
   case "$status" in
@@ -147,6 +156,7 @@ for service in "${app_services[@]}"; do
   fi
 done
 
+# Delete only previously owned app stacks whose targets are no longer declared.
 while IFS= read -r target; do
   declared=false
   for service in "${app_services[@]}" "${job_services[@]}"; do

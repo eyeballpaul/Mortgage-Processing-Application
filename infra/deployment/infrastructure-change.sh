@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Preview and optionally apply the reviewed, additive-only infrastructure scaffold.
+# Apply requires a successful preview artifact from the same commit and target.
 cd "$(dirname "$0")/../.."
 
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -22,8 +24,10 @@ if [[ "$(az group exists --name "$AZURE_RESOURCE_GROUP" --output tsv)" != true ]
   echo "The prototype resource group does not exist." >&2
   exit 1
 fi
+# Keep generated ARM templates and preview artifacts outside the repository.
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-infra.XXXXXXXX")"
 trap 'rm -f -- "$work/template.json" "$work/changes.json" "$work/infra-preview.json"; rmdir "$work"' EXIT
+# Limit this pathway to one template without nested deployments or modules.
 az bicep build --file infra/changes.bicep --stdout > "$work/template.json"
 if ! jq -e '
   (.resources | type == "array") and
@@ -33,6 +37,7 @@ if ! jq -e '
   exit 1
 fi
 
+# Preview changes first and reject incomplete or diagnostic-bearing what-if output.
 az deployment group what-if --name mortgage-change-preview \
   --resource-group "$AZURE_RESOURCE_GROUP" --mode Incremental \
   --template-file "$work/template.json" --parameters "releaseCommit=$GITHUB_SHA" \
@@ -52,6 +57,7 @@ if ! jq -e '
   echo "Preview includes existing or indeterminate resources; only new resources are allowed. Review the template and Azure what-if." >&2
   exit 1
 fi
+# Hash the exact preview and template so apply can detect drift after review.
 echo "Preview resource IDs and change types (review the committed template for full properties):"
 jq '[.[] | select(.changeType != "Ignore") | {resourceId, changeType}]' "$work/changes.json"
 changes_hash="$(sha256sum "$work/changes.json" | cut -d ' ' -f1)"
@@ -59,6 +65,7 @@ template_hash="$(sha256sum "$work/template.json" | cut -d ' ' -f1)"
 
 case "$INFRA_ACTION" in
   preview)
+    # Persist a compact review marker for the workflow artifact.
     jq -n --arg commit "$GITHUB_SHA" --arg subscription "$AZURE_SUBSCRIPTION_ID" \
       --arg group "$AZURE_RESOURCE_GROUP" --arg changes "$changes_hash" \
       --arg template "$template_hash" \
@@ -66,6 +73,7 @@ case "$INFRA_ACTION" in
       > "$INFRA_RESULT"
     ;;
   apply)
+    # Verify the reviewed workflow artifact still matches the current template and preview.
     if [[ ! "${PREVIEW_RUN_ID:-}" =~ ^[0-9]+$ ]]; then
       echo "Provide a successful preview workflow run ID." >&2
       exit 1

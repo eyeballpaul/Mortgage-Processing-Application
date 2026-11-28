@@ -1,8 +1,10 @@
 #!/bin/bash
-# Get the public URLs for the customer and staff apps
+# Print the public customer and staff URLs for a deployed prototype.
 # Usage: ./get-urls.sh [resource-group]
+# Optional second argument selects the deployment whose outputs to read.
 # Default resource group: mortgage-demo-rg
 
+# Read optional resource-group and deployment overrides.
 RESOURCE_GROUP="${1:-mortgage-demo-rg}"
 DEPLOYMENT_NAME="${2:-main}"
 
@@ -10,13 +12,13 @@ echo "🔗 Application URLs"
 echo "=================="
 echo ""
 
-# Check if resource group exists
+# Stop early when the requested resource group is absent.
 if ! az group exists --name "$RESOURCE_GROUP" -o tsv | grep -q "true"; then
   echo "❌ Resource group '$RESOURCE_GROUP' does not exist"
   exit 1
 fi
 
-# Try to get from deployment outputs
+# Prefer outputs from the selected ARM deployment.
 if az deployment group show -n "$DEPLOYMENT_NAME" -g "$RESOURCE_GROUP" &>/dev/null; then
   echo "✅ Retrieving URLs from deployment..."
   echo ""
@@ -39,6 +41,7 @@ if az deployment group show -n "$DEPLOYMENT_NAME" -g "$RESOURCE_GROUP" &>/dev/nu
     echo "⚠️  Staff App URL not available"
   fi
 else
+  # Fall back to the currently deployed Container App ingress hostnames.
   echo "⚠️  Deployment '$DEPLOYMENT_NAME' not found in resource group '$RESOURCE_GROUP'"
   echo ""
   echo "Trying to retrieve URLs from Container Apps directly..."

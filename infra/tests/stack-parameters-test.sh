@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Exercise foundation/app parameter discovery, private output permissions and input validation.
 cd "$(dirname "$0")/../.."
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-parameters-test.XXXXXXXX")"
 trap 'rm -f -- "$dir/az" "$dir/log" "$dir/output" "$dir/parameters.json"; rmdir "$dir"' EXIT
@@ -61,12 +62,14 @@ export MORTGAGE_API_CLIENT_ID=api STAFF_CLIENT_ID=staff STAFF_CLIENT_SECRET=staf
 export PRODUCTS_API_KEY=products-secret ELIGIBILITY_API_KEY=eligibility-secret
 export STACK_PARAMETERS="$dir/parameters.json"
 
+# The SQL server is created only when absent; foundation parameters include required alerts.
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh > "$dir/output"
 jq -e '.parameters.createSqlServer.value == false and .parameters.deployAlerts.value == true and
   .parameters.pipelinePrincipalId.value == "11111111-1111-1111-1111-111111111111"' "$STACK_PARAMETERS" >/dev/null
 TEST_SQL_MISSING=true STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh > "$dir/output"
 jq -e '.parameters.createSqlServer.value == true' "$STACK_PARAMETERS" >/dev/null
 
+# App parameters include resolved identities and dependencies, with mode-0600 output and no logged secrets.
 chmod 644 "$STACK_PARAMETERS"
 OTLP_PROTOCOL='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
@@ -79,6 +82,7 @@ if grep -q 'staff-secret\|products-secret\|eligibility-secret' "$TEST_LOG" "$dir
   echo "Secret values appeared in command logs." >&2; exit 1
 fi
 
+# Reject malformed or out-of-scope identity listings and missing required registry configuration.
 for bad_identity in true mismatch; do
   if TEST_BAD_IDENTITY="$bad_identity" STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
     bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
@@ -90,6 +94,7 @@ if TEST_REGISTRY='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eli
   echo "An empty required registry was accepted." >&2; exit 1
 fi
 jq -e '.parameters.registryServer.value == "test.azurecr.io"' "$STACK_PARAMETERS" >/dev/null
+# Optional integration pass confirms every checked-in template can be parameterized.
 if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
   for target in foundation database-bootstrap outbox-publisher products-api eligibility-api mortgage-api notifications-worker mortgages-web staff-web; do
     STACK_TARGET="$target" STACK_IMAGE=test.azurecr.io/example:latest \

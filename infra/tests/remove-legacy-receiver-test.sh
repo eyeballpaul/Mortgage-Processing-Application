@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Confirm legacy cleanup removes only the direct receiver grant and rejects unsafe assignments.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-legacy-role-test.XXXXXXXX")"
@@ -33,6 +34,7 @@ reset_state() {
      {id:($id + "-sender"),scope:$scope,principalId:$principal,roleDefinitionId:$sender}]' > "$TEST_DIR/roles"
 }
 
+# Preserve the publisher sender assignment and make repeated cleanup a no-op.
 reset_state
 bash "$root/infra/deployment/remove-legacy-receiver.sh" "$principal" "$queue" > "$test_dir/output"
 jq -e --arg sender "$sender" 'length == 1 and .[0].roleDefinitionId == $sender' "$TEST_DIR/roles" >/dev/null
@@ -40,6 +42,7 @@ grep -q "^role assignment delete --ids $assignment" "$TEST_LOG"
 bash "$root/infra/deployment/remove-legacy-receiver.sh" "$principal" "$queue" > "$test_dir/output"
 [[ "$(grep -c '^role assignment delete' "$TEST_LOG")" == 1 ]]
 
+# Inherited access, unexpected IDs, API failures and malformed listings must stop cleanup.
 for scenario in inherited wrong-id delete-failure invalid-list; do
   reset_state
   case "$scenario" in

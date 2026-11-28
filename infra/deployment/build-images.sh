@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Build selected prototype images (changed by default) and record immutable digests.
+# Requires the CI commit and output path; APP_PLAN or BASE_SHA selects build scope.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -8,11 +10,13 @@ source infra/deployment/services.sh
 : "${GITHUB_SHA:?Missing GITHUB_SHA}"
 : "${RELEASE_MANIFEST:?Missing RELEASE_MANIFEST}"
 
+# Reject abbreviated or malformed commit identifiers before image tagging.
 if [[ ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Expected a full Git commit SHA." >&2
   exit 1
 fi
 
+# Skip image work when this prototype has no persistent Azure resources.
 if [[ "$(az group exists --name "$AZURE_RESOURCE_GROUP" --output tsv)" != true ]]; then
   echo "Prototype resource group is absent; image builds are skipped."
   exit 0
@@ -28,6 +32,8 @@ if jq -e 'length == 0' <<< "$registries" >/dev/null; then
   exit 0
 fi
 
+# Walk the shared service inventory, using a reviewed plan when supplied and
+# otherwise deriving changed projects from the Git base commit.
 images='{}'
 for service in "${app_services[@]}" "${job_services[@]}"; do
   project="$(service_project "$service")"
@@ -53,6 +59,7 @@ for service in "${app_services[@]}" "${job_services[@]}"; do
     echo "Invalid change detection result for $service." >&2
     exit 1
   fi
+  # ACR builds from source in Azure and returns the digest to pin deployments.
   echo "Building $service for commit $GITHUB_SHA."
   az acr build --registry "$AZURE_CONTAINER_REGISTRY" --image "$image:$GITHUB_SHA" \
     --file "$project/Dockerfile" . --output none
@@ -66,6 +73,7 @@ for service in "${app_services[@]}" "${job_services[@]}"; do
     --arg image "$image" --arg digest "$digest" \
     '$images + {($service): {repository: $image, digest: $digest}}')"
 done
+# Save only verified image repositories and digests for downstream release steps.
 jq -n --arg commit "$GITHUB_SHA" --arg registry "$AZURE_CONTAINER_REGISTRY" \
   --argjson images "$images" '{commit: $commit, registry: $registry, images: $images}' > "$RELEASE_MANIFEST"
 echo "Built image digests recorded for this successful test run."

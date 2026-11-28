@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Apply the shared foundation as one owned Azure deployment stack.
+# A migration marker is accepted only when it matches the exact foundation inputs.
 cd "$(dirname "$0")/../.."
 
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
 : "${STACK_PARAMETERS:?Missing STACK_PARAMETERS}"
 
+# Validate an optional marker written after the database bootstrap completed.
 migrated_sha="${STACK_MIGRATED_SHA:-}"
 if [[ -n "$migrated_sha" && ! "$migrated_sha" =~ ^[0-9a-f]{64}$ ]]; then
   echo "STACK_MIGRATED_SHA must be a SHA-256 fingerprint." >&2
   exit 1
 fi
 
+# Ensure every stack operation is scoped to the configured subscription and group.
 if [[ "$(az account show --query id --output tsv)" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   echo "Selected Azure subscription does not match the configured subscription." >&2
   exit 1
@@ -38,6 +42,7 @@ if ! jq -e --arg name "$stack" '
   exit 1
 fi
 exists="$(jq -r --arg name "$stack" 'any(.[]; .name == $name)' <<< "$stacks")"
+# The foundation stack may own shared resources, but never per-app containers or jobs.
 verify_stack() {
   jq -e --arg name "$stack" --arg group "$group" '
     (.id | type == "string" and ascii_downcase == (($group + "/providers/Microsoft.Resources/deploymentStacks/" + $name) | ascii_downcase)) and
@@ -61,6 +66,7 @@ elif [[ "${ALLOW_CREATE:-false}" != true ]]; then
   exit 1
 fi
 
+# Build and fingerprint normalized template inputs in a private temporary directory.
 work="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-foundation.XXXXXXXX")"
 cleanup() {
   local status=$?
@@ -79,6 +85,7 @@ if ! jq -e '
   exit 1
 fi
 jq -cS '.parameters' "$STACK_PARAMETERS" > "$work/parameters.json"
+# The migration marker must correspond to this exact schema and foundation deployment.
 fingerprint="$(cat "$work/template.json" "$work/parameters.json" | openssl dgst -sha256 | awk '{print $NF}')"
 if [[ -n "$migrated_sha" && "$migrated_sha" != "$fingerprint" ]]; then
   echo "The migration marker must match the current foundation fingerprint." >&2
@@ -93,11 +100,13 @@ if [[ "$exists" == true ]]; then
     exit 0
   fi
 fi
+# Reconcile the owned shared resources; removed managed resources may be deleted.
 echo "Applying the owned shared infrastructure. Removed managed resources and their child resources may be deleted."
 stack_tags=("pd-owner=mortgage-prototype" "pd-target=foundation" "pd-template-sha=$fingerprint")
 if [[ -n "$migrated_sha" ]]; then
   stack_tags+=("pd-migrated-sha=$migrated_sha")
 fi
+# Persist migration state alongside ownership only after the caller confirms migration success.
 az stack group create --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack" \
   --template-file "$work/template.json" --parameters "@$STACK_PARAMETERS" \
   --deny-settings-mode none --action-on-unmanage deleteResources --resources-without-delete-support fail --yes \

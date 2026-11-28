@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Remove only the Mortgage API's legacy receive role from the notification queue.
+# Refuse broader receiver/owner access and verify the removal after Azure propagation.
 principal="${1:?Missing mortgage identity principal ID}"
 queue="${2:?Missing notification queue ID}"
 receiver=4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0
@@ -10,6 +12,7 @@ if [[ ! "$principal" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
   exit 1
 fi
 
+# Include inherited grants in the safety check, even though only direct queue grants are removed.
 list_assignments() {
   az role assignment list --assignee-object-id "$principal" --scope "$queue" \
     --include-inherited --output json
@@ -33,6 +36,7 @@ if jq -e --arg principal "$principal" --arg queue "$queue" --arg receiver "$rece
   exit 1
 fi
 
+# Delete only the exact, direct receiver assignment at the supplied queue scope.
 while IFS= read -r assignment; do
   if ! jq -en --arg id "$assignment" --arg prefix "$queue/providers/Microsoft.Authorization/roleAssignments/" '
     ($id | ascii_downcase) as $actual |
@@ -51,6 +55,7 @@ done < <(jq -r --arg principal "$principal" --arg queue "$queue" --arg receiver 
     (.roleDefinitionId | ascii_downcase | endswith("/" + $receiver))) | .id
 ' <<< "$assignments")
 
+# Azure role changes can take time to appear in assignment listings.
 for ((attempt=1; attempt<=6; attempt++)); do
   assignments="$(list_assignments)"
   if jq -e --arg principal "$principal" --arg receiver "$receiver" --arg owner "$owner" '

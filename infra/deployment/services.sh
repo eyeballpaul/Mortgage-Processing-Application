@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 
+# Shared inventory and name/image/project mappings for deployment scripts.
+# Keep these lists synchronized with the Bicep app and job templates.
 app_services=(products-api eligibility-api mortgage-api notifications-worker outbox-publisher mortgages-web staff-web)
 job_services=(database-bootstrap)
 
+# Resolve the Azure Container Apps Job name for a deployment target.
 service_job_name() {
   case "$1" in
     database-bootstrap) echo mortgage-demo-env-bootstrap ;;
@@ -10,6 +13,7 @@ service_job_name() {
   esac
 }
 
+# Resolve the Azure Container App name, including intentionally different names.
 service_app_name() {
   case "$1" in
     outbox-publisher) echo outbox-publisher ;;
@@ -18,6 +22,7 @@ service_app_name() {
   esac
 }
 
+# Hash only the bootstrap settings that affect the launched job.
 bootstrap_fingerprint() {
   jq -Sc '{id, identity, properties: {
     environmentId: .properties.environmentId,
@@ -26,6 +31,7 @@ bootstrap_fingerprint() {
   }}' | openssl dgst -sha256 | awk '{print $NF}'
 }
 
+# Map a deployable service key to its .NET project directory.
 service_project() {
   case "$1" in
     products-api) echo PD.Products.Api ;;
@@ -40,6 +46,7 @@ service_project() {
   esac
 }
 
+# Map a service key to its ACR image repository.
 service_image() {
   case "$1" in
     mortgage-api) echo mortgages-api ;;
@@ -49,6 +56,7 @@ service_image() {
   esac
 }
 
+# Block Mortgage API image changes until the separate worker cutover is verified.
 verify_mortgage_identity() {
   local app="$1" identity identity_id identity_client
   identity="$(az identity show --name mortgage-demo-env-mortgages --resource-group "$AZURE_RESOURCE_GROUP" --output json)"

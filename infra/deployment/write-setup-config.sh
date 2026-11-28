@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Validate and serialize the thirteen setup values into a private JSON file.
+# Secret values arrive on stdin, not as command-line arguments.
 if [[ $# != 1 || ! -f "$1" || -L "$1" ]]; then
   echo "Pass the existing private temporary config file as the only argument." >&2
   exit 1

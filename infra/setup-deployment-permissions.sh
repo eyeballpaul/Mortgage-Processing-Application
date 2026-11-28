@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Grant the GitHub deployment identity narrowly conditioned role-assignment administration.
+# Requires an existing group-scoped Contributor grant and explicit administrator confirmation.
 : "${AZURE_RESOURCE_GROUP:?Set AZURE_RESOURCE_GROUP to the dedicated prototype resource group}"
 : "${AZURE_CLIENT_ID:?Set AZURE_CLIENT_ID to the GitHub deployment application client ID}"
 

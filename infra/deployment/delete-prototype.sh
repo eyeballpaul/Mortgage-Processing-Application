@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Delete recognized prototype resources while retaining the resource group and identities.
+# This deliberately refuses unknown resources and verifies ownership before deleting data.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
 : "${AZURE_CONTAINER_REGISTRY:?Missing AZURE_CONTAINER_REGISTRY}"
@@ -8,6 +10,7 @@ set -euo pipefail
 : "${AZURE_STORAGE_ACCOUNT:?Missing AZURE_STORAGE_ACCOUNT}"
 : "${STAFF_CLIENT_ID:?Missing STAFF_CLIENT_ID}"
 
+# A failed cleanup can leave billable resources; make that explicit to the caller.
 cleanup_failure() {
   local status=$?
   if [[ "$status" != 0 ]]; then
@@ -16,6 +19,7 @@ cleanup_failure() {
 }
 trap cleanup_failure EXIT
 
+# Confirm the selected subscription and exact resource-group scope before discovery.
 subscription="$(az account show --query id --output tsv)"
 if [[ "$subscription" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   echo "The selected subscription does not match AZURE_SUBSCRIPTION_ID." >&2
@@ -33,6 +37,8 @@ if ! jq -en --arg actual "$group_id" --arg expected "$expected_group" \
   exit 1
 fi
 
+# Classify only known resources with expected names and ownership tags.
+# Untagged children are recognized only when they belong to an identified prototype parent.
 classify() {
   jq -ce --arg group "$group_id" --arg registry "$AZURE_CONTAINER_REGISTRY" \
     --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
@@ -110,6 +116,7 @@ classify() {
     end'
 }
 
+# Complete discovery and validation before the first destructive action.
 resources="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
 if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
   echo "Unrecognized resources found; nothing has been deleted. Review these resources and their costs:" >&2
@@ -117,6 +124,7 @@ if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
   exit 1
 fi
 
+# Validate every stack's exact ID, owner, target and managed-resource scope before detaching.
 while IFS= read -r stack_name; do
   stack="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack_name" --output json)"
   if ! jq -e --arg name "$stack_name" --arg group "$group_id" '
@@ -144,7 +152,7 @@ while IFS= read -r stack_name; do
   fi
 done < <(jq -r '.[] | select(.category == "stacks") | .name' <<< "$resources")
 
-# Private endpoints create untagged network interfaces, which Azure deletes with their endpoints.
+# Private endpoints create untagged NICs; verify each NIC belongs to one of the selected endpoints.
 while IFS= read -r nic_id; do
   endpoint="$(az network nic show --ids "$nic_id" --query privateEndpoint.id --output tsv)"
   if ! jq -en --arg endpoint "$endpoint" --arg group "$group_id" --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
@@ -158,6 +166,7 @@ while IFS= read -r nic_id; do
   fi
 done < <(jq -r '.[] | select(.category == "nic") | .id' <<< "$resources")
 
+# Azure DNS links are listed separately from resource-group discovery, so validate their IDs too.
 dns_links='[]'
 while IFS= read -r zone_name; do
   links="$(az network private-dns link vnet list --resource-group "$AZURE_RESOURCE_GROUP" \
@@ -174,6 +183,7 @@ while IFS= read -r zone_name; do
   dns_links="$(jq -cn --argjson existing "$dns_links" --argjson links "$links" '$existing + $links')"
 done < <(jq -r '.[] | select(.category == "dns") | .name' <<< "$resources")
 
+# Remove only this deployment's staff callback URLs, preserving other app registrations settings.
 if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsoft.app/containerapps" and (.name | ascii_downcase) == "staff-web")' <<< "$resources" >/dev/null; then
   staff_container="$(az containerapp show --name staff-web --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
   if ! jq -e --arg client "$STAFF_CLIENT_ID" '
@@ -224,6 +234,8 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
   fi
 fi
 
+# Detach ownership before deleting resources directly in dependency order.
+# This is destructive: database rows, blobs and queue messages are permanently removed.
 echo "Deleting recognized prototype resources from $group_id. Databases, blobs and queue data will be lost."
 while IFS= read -r stack_name; do
   echo "Detaching deployment stack $stack_name."
@@ -248,6 +260,7 @@ for category in alert-rules alert-groups apps environment endpoints data dns-lin
   done < <(jq -r --arg category "$category" '.[] | select(.category == $category) | .id' <<< "$resources")
 done
 
+# Re-scan after cleanup; report success only when every remaining resource is intentionally retained.
 remaining="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
 if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   echo "Resources remain after cleanup; inspect them and their costs before retrying:" >&2

@@ -1,8 +1,9 @@
 #!/bin/bash
-# Check deployment status and estimated costs
+# Show a snapshot of the original prototype apps and selected Azure resources.
 # Usage: ./check-status.sh [resource-group]
 # Default resource group: mortgage-demo-rg
 
+# This helper reports resource state only; it does not calculate or predict charges.
 set -e
 
 RESOURCE_GROUP="${1:-mortgage-demo-rg}"
@@ -11,7 +12,7 @@ echo "📊 Deployment Status Report"
 echo "=========================="
 echo ""
 
-# Check if resource group exists
+# Require an existing group before querying its resources.
 if ! az group exists --name "$RESOURCE_GROUP" -o tsv | grep -q "true"; then
   echo "❌ Resource group '$RESOURCE_GROUP' does not exist"
   exit 1
@@ -20,7 +21,7 @@ fi
 echo "Resource Group: $RESOURCE_GROUP"
 echo ""
 
-# Container Apps Status
+# Report configured minimum replicas and provisioning state for the listed apps.
 echo "🐳 Container Apps Status:"
 APPS=("mortgages-web" "staff-web" "mortgage-api" "products-api" "eligibility-api")
 TOTAL_REPLICAS=0
@@ -42,7 +43,7 @@ done
 
 echo ""
 
-# SQL Databases Status
+# Report the state and edition of the original prototype SQL databases.
 echo "🗄️  SQL Database Status:"
 if az sql server list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv 2>/dev/null | grep -q .; then
   SQL_SERVER=$(az sql server list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)
@@ -65,7 +66,7 @@ fi
 
 echo ""
 
-# Storage Account Status
+# Report the first storage account's SKU tier, when present.
 echo "📦 Storage Account Status:"
 STORAGE=$(az storage account list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)
 if [ -n "$STORAGE" ]; then
@@ -77,7 +78,7 @@ fi
 
 echo ""
 
-# Container Registry Status
+# Report the first Container Registry's SKU, when present.
 echo "📮 Container Registry Status:"
 ACR=$(az acr list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)
 if [ -n "$ACR" ]; then

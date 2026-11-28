@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Resolve deployment settings and write a Bicep parameter file for one target.
+# Secret inputs are passed through the environment and written only to a mode-600 file.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -20,6 +22,7 @@ if [[ "$STACK_TARGET" != foundation ]]; then
   : "${ELIGIBILITY_API_KEY:?Missing ELIGIBILITY_API_KEY}"
 fi
 
+# Fail before querying Azure if the telemetry protocol is unsupported.
 case "${OTLP_PROTOCOL:-grpc}" in
   grpc|http/protobuf) ;;
   *) echo "OTLP_PROTOCOL must be grpc or http/protobuf." >&2; exit 1 ;;
@@ -51,6 +54,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Foundation needs the deployment principal and decides whether SQL must be created.
 if [[ "$STACK_TARGET" == foundation ]]; then
   principal="$(az ad sp show --id "$AZURE_CLIENT_ID" --query id --output tsv)"
   if [[ ! "$principal" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
@@ -67,6 +71,7 @@ if [[ "$STACK_TARGET" == foundation ]]; then
   fi
   create_sql=false
   if [[ "$sql_count" == 0 ]]; then create_sql=true; fi
+  # Foundation parameters contain shared resource names, alert settings and SQL ownership.
   jq -n --arg location "$location" --arg principal "$principal" \
     --arg registry "$AZURE_CONTAINER_REGISTRY" --arg sql "$AZURE_SQL_SERVER" \
     --arg storage "$AZURE_STORAGE_ACCOUNT" --argjson create_sql "$create_sql" '{
@@ -78,6 +83,7 @@ if [[ "$STACK_TARGET" == foundation ]]; then
     }' > "$work/config.json"
   template=infra/foundation.bicep
 else
+  # Application parameters are resolved from deployed dependencies and retained identities.
   service_image "$STACK_TARGET" >/dev/null
   template="infra/apps/$STACK_TARGET.bicep"
   if [[ ! -f "$template" ]]; then
@@ -101,6 +107,7 @@ else
     echo "The managed identity listing is invalid or out of scope." >&2
     exit 1
   fi
+  # Query only dependencies required by this service, so deployment order stays explicit.
   sql_fqdn=''
   if [[ "$STACK_TARGET" == products-api || "$STACK_TARGET" == mortgage-api ||
         "$STACK_TARGET" == notifications-worker || "$STACK_TARGET" == mortgages-web ||
@@ -139,6 +146,7 @@ else
       exit 1
     fi
   done
+  # Reuse existing Bicep ownership tags when updating; new resources receive the standard tags.
   if [[ "$STACK_TARGET" == database-bootstrap ]]; then
     app_name="$(service_job_name "$STACK_TARGET")"
     available="$(az containerapp job list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
@@ -161,6 +169,7 @@ else
     echo "Duplicate resources named $app_name were returned." >&2
     exit 1
   fi
+  # Translate discovered Azure values and configured secrets into template parameter names.
   jq -n --argjson identities "$identities" --argjson tags "$tags" --arg group "$group_id" \
     --arg registry "$registry" --arg sql "$sql_fqdn" --arg sb_name "$servicebus_name" \
     --arg sb_fqdn "$servicebus_fqdn" --arg target "$STACK_TARGET" --arg image "$STACK_IMAGE" \
@@ -206,6 +215,7 @@ else
       appTags:$tags, tags:$tags, location:$location
     }' > "$work/config.json"
 fi
+# Generate only parameters declared by the selected template and fail on any missing required input.
 az bicep build --file "$template" --stdout > "$work/template.json"
 output_tmp="$(mktemp "${STACK_PARAMETERS}.tmp.XXXXXXXX")"
 jq -n --slurpfile template "$work/template.json" --slurpfile config "$work/config.json" '

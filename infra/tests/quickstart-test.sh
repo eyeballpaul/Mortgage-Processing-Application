@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Mock Azure, Graph and GitHub to cover interactive, configured and unattended quickstart modes.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-quickstart-test.XXXXXXXX")"
@@ -150,6 +151,7 @@ reset_state() {
   echo '[]' > "$TEST_STATE/roles"
   echo '{"id":"staff-object","web":{"redirectUris":["https://localhost:7241/signin-oidc"],"redirectUriSettings":[{"uri":"https://localhost:7241/signin-oidc","index":null}],"homePageUrl":"https://existing.example","implicitGrantSettings":{"enableIdTokenIssuance":true}}}' > "$TEST_STATE/staff"
 }
+# Manual setup deploys each layer in order, waits for bootstrap, and updates callbacks once.
 reset_state
 inputs=$'test-rg\nregistryname\nsql-server\nstorageaccount\napi-client\nstaff-client\nstaff-secret\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nn\nyes\n'
 printf '%s' "$inputs" | bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
@@ -167,6 +169,7 @@ grep -q 'curl .*https://staff.example/health/ready' "$TEST_LOG"
 jq -e '.web.homePageUrl == "https://existing.example" and .web.implicitGrantSettings.enableIdTokenIssuance == true and (.web.redirectUris | length == 3)' "$TEST_STATE/staff" >/dev/null
 if grep -q '^gh ' "$TEST_LOG"; then echo "Manual GitHub mode called gh." >&2; exit 1; fi
 
+# A private setup file avoids prompts but must match the currently selected subscription and tenant.
 reset_state
 jq -n '{
   confirmed:true,
@@ -193,6 +196,7 @@ if grep -Eq 'Resource group name|Mortgage API application|Staff web application|
 fi
 grep -q 'gh variable set AZURE_RESOURCE_GROUP --repo owner/repo --body test-rg' "$TEST_LOG"
 
+# Existing SQL servers are reused rather than redeployed.
 reset_state
 jq '.subscriptionId = "wrong-subscription"' "$test_dir/setup.json" > "$test_dir/setup.json.new"
 mv "$test_dir/setup.json.new" "$test_dir/setup.json"
@@ -206,12 +210,14 @@ if grep -q 'deployment group create' "$TEST_LOG"; then
   exit 1
 fi
 
+# A failed database bootstrap must stop before any app deployment.
 reset_state
 printf '%s' "$inputs" | TEST_EXISTING_SERVER=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
 grep -q 'deployment group create --name mortgage-foundation .*createSqlServer=false' "$TEST_LOG"
 grep -q 'deployment group create --name mortgage-bootstrap .*createSqlServer=false' "$TEST_LOG"
 grep -q 'deployment group create --name mortgage-apps .*createSqlServer=false' "$TEST_LOG"
 
+# New groups receive only the documented Contributor and constrained queue-admin grants.
 reset_state
 if printf '%s' "$inputs" | TEST_JOB_STATUS=Failed bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
   echo "Expected a failed bootstrap to fail the quickstart." >&2
@@ -222,6 +228,7 @@ if grep -q 'deployment group create --name mortgage-apps' "$TEST_LOG"; then
   exit 1
 fi
 
+# Existing grants and callbacks are not rewritten on a rerun.
 reset_state
 new_inputs=$'test-rg\nuksouth\nregistryname\nsql-server\nstorageaccount\napi-client\nstaff-client\nstaff-secret\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ny\nowner/repo\nyes\n'
 printf '%s' "$new_inputs" | TEST_GROUP_EXISTS=false bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
@@ -247,6 +254,7 @@ if grep -Eq '^role assignment create|^rest --method patch|^group create' "$TEST_
   echo "Rerun repeated an existing assignment or redirect update." >&2; exit 1
 fi
 
+# Cancellation and every setup failure must avoid reporting or applying later changes.
 reset_state
 cancel_inputs="${new_inputs%yes$'\n'}no"$'\n'
 if printf '%s' "$cancel_inputs" | TEST_GROUP_EXISTS=false bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
@@ -257,6 +265,7 @@ if grep -Eq '^group create|^role assignment create|^rest --method (patch|post)|^
 fi
 
 for failure in TEST_FAIL_ROLE TEST_FAIL_PATCH TEST_SKIP_PATCH TEST_FAIL_GH; do
+  # Tenant mismatches and legacy notification layouts block deployment before ARM changes.
   reset_state
   if printf '%s' "$existing_auto_inputs" | env "$failure=true" bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
     echo "Expected $failure to fail the quickstart." >&2; exit 1
@@ -269,12 +278,14 @@ for failure in TEST_FAIL_ROLE TEST_FAIL_PATCH TEST_SKIP_PATCH TEST_FAIL_GH; do
   fi
 done
 
+# Never overwrite a queue-scoped RBAC condition that differs from the expected condition.
 reset_state
 if printf '%s' "$existing_auto_inputs" | TEST_GITHUB_TENANT=other bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
   echo "Expected tenant mismatch to fail." >&2; exit 1
 fi
 if grep -q 'deployment group create' "$TEST_LOG"; then echo "Tenant mismatch deployed resources." >&2; exit 1; fi
 
+# Indexed Entra redirect settings are rejected before deployment or Graph writes.
 reset_state
 if printf '%s' "$inputs" | TEST_LEGACY_APP=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
   echo "Expected legacy consumer to block deployment." >&2; exit 1
@@ -284,6 +295,7 @@ if grep -q '^deployment group create' "$TEST_LOG"; then
   echo "Changed infrastructure while a legacy consumer was present." >&2; exit 1
 fi
 
+# Unattended mode reuses existing app-role grants and makes no interactive GitHub or group changes.
 reset_state
 echo '[{"scope":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-sb/queues/submission-notifications","roleDefinitionName":"Role Based Access Control Administrator","roleDefinitionId":"/roles/f58310d9-a9f6-439a-9e8d-f62e7b41a168","condition":"different","conditionVersion":"2.0"}]' > "$TEST_STATE/roles"
 if printf '%s' "$existing_auto_inputs" | bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
@@ -317,7 +329,9 @@ if grep -Eq '^gh |^rest --method post|^group create' "$TEST_LOG"; then
   echo "Unattended deployment changed GitHub, group, or app-role configuration." >&2; exit 1
 fi
 
+# Missing retained identities or app roles are hard preflight failures.
 for failure in TEST_MISSING_IDENTITY TEST_AUTOMATED_ASSIGNMENT; do
+  # A legacy scheduled publisher is never silently replaced by the continuous worker.
   reset_state
   if [[ "$failure" == TEST_MISSING_IDENTITY ]]; then
     if TEST_MISSING_IDENTITY=true bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then

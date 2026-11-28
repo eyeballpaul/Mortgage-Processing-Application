@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Verify foundation stack ownership, no-op detection and migration-marker safety.
 cd "$(dirname "$0")/../.."
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-foundation-test.XXXXXXXX")"
 trap 'rm -f -- "$dir/az" "$dir/log" "$dir/output" "$dir/template.json" "$dir/parameters.json" "$dir/canonical.json" "$dir/migrated-sha"; rmdir "$dir"' EXIT
@@ -49,16 +50,19 @@ stack_json() {
 export TEST_STACK
 TEST_STACK="$(stack_json "$group/providers/Microsoft.Network/virtualNetworks/demo" "$fingerprint")"
 
+# Require explicit authorization to initialize stack ownership over existing resources.
 : > "$TEST_LOG"
 if bash infra/deployment/foundation-stack.sh > "$dir/output" 2>&1; then
   echo "An uninitialized foundation was accepted." >&2; exit 1
 fi
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "An unplanned foundation was created." >&2; exit 1; fi
 
+# Stable inputs are a no-op; an approved migration fingerprint is stored on the stack.
 : > "$TEST_LOG"
 ALLOW_CREATE=true bash infra/deployment/foundation-stack.sh > "$dir/output"
 grep -q '^stack group create .*--action-on-unmanage deleteResources' "$TEST_LOG"
 
+# Reject unrelated resources, out-of-scope IDs and malformed migration markers.
 : > "$TEST_LOG"
 TEST_STACKS='[{"name":"pd-foundation"}]' bash infra/deployment/foundation-stack.sh > "$dir/output"
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "An unchanged foundation was reapplied." >&2; exit 1; fi
@@ -104,6 +108,7 @@ if TEST_STACKS='[{"name":"pd-foundation"}]' STACK_MIGRATED_SHA=invalid \
 fi
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "An invalid migration marker was applied." >&2; exit 1; fi
 
+# The shared foundation template must never take ownership of application workloads.
 jq '.resources += [{"type":"Microsoft.App/containerApps","name":"unexpected"}]' "$dir/template.json" > "$dir/output"
 mv "$dir/output" "$dir/template.json"
 : > "$TEST_LOG"

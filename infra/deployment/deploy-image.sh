@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Apply one verified immutable image digest to a prototype job or app.
+# The bootstrap target runs to completion; application targets are revision-checked.
 cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 
@@ -27,6 +29,7 @@ if [[ ! "$registry" =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ ]]; then
   exit 1
 fi
 
+# Bootstrap releases update and execute the migration job, then record its digest.
 if [[ "$RELEASE_SERVICE" == database-bootstrap ]]; then
   job=mortgage-demo-env-bootstrap
   job_id="$(az containerapp job show --name "$job" --resource-group "$AZURE_RESOURCE_GROUP" --query id --output tsv)"
@@ -64,6 +67,7 @@ if [[ "$RELEASE_SERVICE" == database-bootstrap ]]; then
   exit 0
 fi
 
+# Validate app ownership and rollback direction before updating its image.
 app_name="$(service_app_name "$RELEASE_SERVICE")"
 app="$(az containerapp show --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 app_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$app")"
@@ -77,6 +81,7 @@ if [[ "$current" =~ ^[0-9a-f]{40}$ && "$current" != "$RELEASE_COMMIT" ]] &&
   echo "The selected commit is not a descendant of the deployed commit. Explicitly approve a rollback after reviewing database compatibility." >&2
   exit 1
 fi
+# Update the image and wait until exactly one active revision uses the requested digest.
 az containerapp update --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" \
   --image "$registry/$image@$RELEASE_DIGEST" --output none
 revision_ready=false
@@ -95,6 +100,7 @@ if [[ "$revision_ready" != true ]]; then
   echo "The selected image did not become the sole active revision; inspect Azure before retrying." >&2
   exit 1
 fi
+# Public web apps also need an external readiness check before success is recorded.
 if [[ "$RELEASE_SERVICE" == mortgages-web || "$RELEASE_SERVICE" == staff-web ]]; then
   hostname="$(az containerapp show --name "$RELEASE_SERVICE" --resource-group "$AZURE_RESOURCE_GROUP" \
     --query properties.configuration.ingress.fqdn --output tsv)"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Mock Azure to verify stack ownership, change detection and safe app lifecycle rules.
 cd "$(dirname "$0")/../.."
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-stack-test.XXXXXXXX")"
 trap 'rm -f -- "$dir/az" "$dir/log" "$dir/output" "$dir/template.json" "$dir/parameters.json" "$dir/config.json" "$dir/updated-stack"; rmdir "$dir"' EXIT
@@ -57,12 +58,14 @@ stack_json() {
 export TEST_STACK
 TEST_STACK="$(stack_json eligibility-api "$resource" "$fingerprint")"
 
+# New stack adoption must be explicitly authorized; a normal apply is read-only on refusal.
 : > "$TEST_LOG"
 if STACK_ACTION=apply bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
   echo "Unplanned stack adoption was accepted." >&2; exit 1
 fi
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "An unplanned stack was created." >&2; exit 1; fi
 
+# An authorized first apply creates the stack, while an unchanged fingerprint is a no-op.
 : > "$TEST_LOG"
 ALLOW_CREATE=true STACK_ACTION=apply bash infra/deployment/app-stack.sh > "$dir/output"
 grep -q '^stack group create ' "$TEST_LOG"
@@ -74,6 +77,7 @@ if grep -q '^stack group create ' "$TEST_LOG"; then
   echo "An unchanged stack was reapplied." >&2; exit 1
 fi
 
+# Secret fingerprints require the stable key, detect rotation, and never expose secret material.
 jq '.parameters = {"secret":{"type":"secureString"}}' "$dir/template.json" > "$dir/output"
 mv "$dir/output" "$dir/template.json"
 jq '.parameters.secret = {"value":"first-secret"}' "$dir/parameters.json" > "$dir/output"
@@ -81,12 +85,14 @@ mv "$dir/output" "$dir/parameters.json"
 export DEPLOYMENT_FINGERPRINT_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 secret_fingerprint="$(ruby -ropenssl -rjson -e 'print OpenSSL::HMAC.hexdigest("SHA256", [ENV.fetch("DEPLOYMENT_FINGERPRINT_KEY")].pack("H*"), JSON.generate([["secret", "first-secret"]]))')"
 secure_fingerprint="$({ cat "$dir/template.json" "$dir/config.json"; printf '%s' "$secret_fingerprint"; } | openssl dgst -sha256 | awk '{print $NF}')"
+# Refuse a stack that manages any resource other than the expected application.
 : > "$TEST_LOG"
 if DEPLOYMENT_FINGERPRINT_KEY='' TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
   STACK_ACTION=apply bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
   echo "Missing secret fingerprint key was accepted." >&2; exit 1
 fi
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "Stack changed without a fingerprint key." >&2; exit 1; fi
+# Missing resources and conditional templates must not be silently adopted or deployed.
 : > "$TEST_LOG"
 TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
   TEST_STACK="$(stack_json eligibility-api "$resource" "$secure_fingerprint")" \
@@ -94,6 +100,7 @@ TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
 if grep -q '^stack group create ' "$TEST_LOG"; then echo "An unchanged secret caused an update." >&2; exit 1; fi
 jq '.parameters.secret.value = "rotated-secret"' "$dir/parameters.json" > "$dir/output"
 mv "$dir/output" "$dir/parameters.json"
+# Declared applications cannot be deleted through the retired-service path.
 : > "$TEST_LOG"
 TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
   TEST_STACK="$(stack_json eligibility-api "$resource" "$secure_fingerprint")" \
@@ -107,6 +114,7 @@ mv "$dir/output" "$dir/template.json"
 jq 'del(.parameters.secret)' "$dir/parameters.json" > "$dir/output"
 mv "$dir/output" "$dir/parameters.json"
 
+# The publisher rename may adopt only the expected legacy job into the new app stack.
 : > "$TEST_LOG"
 if TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
   TEST_STACK="$(stack_json eligibility-api "$group/providers/Microsoft.App/containerApps/unrelated" "$fingerprint")" \
@@ -117,6 +125,7 @@ if grep -q '^stack group create \|^stack group delete ' "$TEST_LOG"; then
   echo "An unverified stack was changed." >&2; exit 1
 fi
 
+# A removed service can be deleted only when its stack still owns the expected app.
 : > "$TEST_LOG"
 if TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' TEST_APPS='[]' STACK_ACTION=apply \
   bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then

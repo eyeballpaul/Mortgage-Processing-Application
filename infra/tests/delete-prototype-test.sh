@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Mock destructive Azure operations to check cleanup scope, ordering and refusal paths.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-delete-test.XXXXXXXX")"
@@ -79,6 +80,7 @@ export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir" \
   AZURE_SUBSCRIPTION_ID=subscription-id AZURE_RESOURCE_GROUP=test-rg AZURE_CONTAINER_REGISTRY=registryname \
   AZURE_SQL_SERVER=sql-server AZURE_STORAGE_ACCOUNT=storageaccount STAFF_CLIENT_ID=staff-client
 
+# Each run begins from a known resource inventory and staff registration fixture.
 reset_state() {
   : > "$TEST_LOG"
   echo '{"id":"staff-object","web":{"homePageUrl":"https://existing.example","redirectUris":["https://localhost:7241/signin-oidc","https://staff.example/signin-oidc","https://staff.example/signout-callback-oidc"],"redirectUriSettings":[{"uri":"https://localhost:7241/signin-oidc","index":null},{"uri":"https://staff.example/signin-oidc","index":null},{"uri":"https://staff.example/signout-callback-oidc","index":null}]}}' > "$TEST_STATE/staff"
@@ -116,6 +118,7 @@ reset_state() {
   ' > "$TEST_STATE/links"
 }
 
+# Successful cleanup retains only the four managed identities and removes staff callbacks.
 reset_state
 bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
 jq -e 'length == 4 and all(.[]; .type == "Microsoft.ManagedIdentity/userAssignedIdentities")' "$TEST_STATE/resources" >/dev/null
@@ -136,6 +139,7 @@ if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
   echo "Deleted a retained identity." >&2; exit 1
 fi
 
+# Deployment stacks must be detached before their resources are deleted.
 reset_state
 jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/pd-foundation",
   type:"Microsoft.Resources/deploymentStacks",name:"pd-foundation",
@@ -148,12 +152,14 @@ delete_line="$(grep -n '^resource delete ' "$TEST_LOG" | head -n 1 | cut -d: -f1
 jq -e 'length == 4 and all(.[]; .type == "Microsoft.ManagedIdentity/userAssignedIdentities")' "$TEST_STATE/resources" >/dev/null
 
 reset_state
+# Recognized child resources and retired app stacks may be removed with their parent prototype.
 jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Sql/servers/sql-server/databases/extra",
   type:"Microsoft.Sql/servers/databases",name:"sql-server/extra"}]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
 mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
 bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
 jq -e 'length == 4' "$TEST_STATE/resources" >/dev/null
 
+# Repeated cleanup is idempotent and does not issue extra deletes.
 reset_state
 jq '. + [
   {id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/pd-app-retired",
@@ -169,6 +175,7 @@ jq -e 'length == 4' "$TEST_STATE/resources" >/dev/null
 bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
 if grep -q 'resource delete' "$TEST_LOG"; then echo "Repeated cleanup deleted resources." >&2; exit 1; fi
 
+# Missing network resources and already-removed links are handled without deleting unrelated links.
 reset_state
 jq 'map(select(.name != "mortgage-demo-env-vnet"))' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
 mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
@@ -180,7 +187,9 @@ if grep -q 'link vnet delete .*privatelink.blob.core.windows.net' "$TEST_LOG"; t
 fi
 grep -q 'link vnet delete .*privatelink.database.windows.net' "$TEST_LOG"
 
+# Validate DNS link name, VNet scope and registration mode before cleanup proceeds.
 for extra_link in extra wrong-vnet registration; do
+  # Unknown resources, mismatched IDs or missing ownership tags stop cleanup before writes.
   reset_state
   case "$extra_link" in
     extra) jq '. + [.[0] | .name = "other" | .id |= sub("demo-vnet$"; "other")]' "$TEST_STATE/links" > "$TEST_STATE/links.new" ;;
@@ -192,6 +201,7 @@ for extra_link in extra wrong-vnet registration; do
   [[ "$(jq length "$TEST_STATE/links")" == 0 ]]
 done
 
+# Indexed callbacks cannot be safely edited and therefore block destructive cleanup.
 reset_state
 jq '.[0].id = "/subscriptions/elsewhere"' "$TEST_STATE/links" > "$TEST_STATE/links.new"
 mv "$TEST_STATE/links.new" "$TEST_STATE/links"
@@ -246,6 +256,7 @@ if grep -Eq 'resource delete|rest --method patch' "$TEST_LOG"; then
   echo "Changed resources or callbacks despite indexed redirect settings." >&2; exit 1
 fi
 
+# Simulate partial failures and ensure the script never reports a false success.
 for failure in TEST_FOREIGN_NIC TEST_FAIL_GRAPH TEST_FAIL_DELETE TEST_FAIL_LINK_LIST TEST_FAIL_LINK_DELETE TEST_LEAVE_RESOURCE TEST_SUBSCRIPTION; do
   reset_state
   if [[ "$failure" == TEST_SUBSCRIPTION ]]; then
