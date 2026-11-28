@@ -128,7 +128,29 @@ Entra registrations, GitHub configuration and group permissions remain.
    group → Activity log** for the failed operation's error code and message.
    Wait for any related operation to finish, correct the cause, then use
    **Re-run jobs → Re-run failed jobs**. Deletion can have partially completed.
-5. After any failed or partial cleanup, check the resource group and Cost
+5. For `MaxNumberOfRegionalEnvironmentsInSubExceeded`, the subscription has
+   exhausted its Azure Container Apps managed-environment count for that
+   region. This layout needs two environments. List the underlying Azure
+   resources across the subscription; the Container Apps list can omit failed
+   environment resources:
+
+   ```bash
+   az resource list --subscription <subscription-id> \
+     --resource-type Microsoft.App/managedEnvironments \
+     --query "[?location=='uksouth'].{name:name,resourceGroup:resourceGroup,state:properties.provisioningState}" \
+     --output table
+   ```
+
+   In **Azure Portal → Quotas → Azure Container Apps**, check **Managed
+   Environment Count** for the target region and request enough quota for both
+   environments plus any environments you need to keep. If a failed deployment
+   left prototype resources behind, use **Delete prototype resources** to clean
+   them before retrying; it retains the resource group and identities. Remove
+   only confirmed prototype resources; do not delete resources belonging to
+   other workloads. Retry **Create prototype** after the quota increase is
+   approved or unused environments are fully removed. See Microsoft's
+   [Container Apps quota guidance](https://learn.microsoft.com/azure/container-apps/quotas).
+6. After any failed or partial cleanup, check the resource group and Cost
    Management. For login and staff errors, see
    [GitHub deployment troubleshooting](docs/azure-advanced-deployment.md#github-deployment-troubleshooting)
    and [staff sign-in troubleshooting](docs/azure-advanced-deployment.md#staff-sign-in-troubleshooting).
