@@ -12,7 +12,7 @@ service_job_name() {
 
 service_app_name() {
   case "$1" in
-    outbox-publisher) echo mortgage-demo-env-outbox-publisher ;;
+    outbox-publisher) echo outbox-publisher ;;
     products-api|eligibility-api|mortgage-api|notifications-worker|mortgages-web|staff-web) echo "$1" ;;
     *) echo "$1" ;;
   esac

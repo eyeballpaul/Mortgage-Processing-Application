@@ -190,7 +190,6 @@ module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
     serviceBusFqdn: foundation.outputs.serviceBusFqdn
     serviceBusQueueName: foundation.outputs.serviceBusQueueName
-    environmentName: containerAppEnvironmentName
     imageTag: imageTag
     appTags: foundation.outputs.tags
     location: location

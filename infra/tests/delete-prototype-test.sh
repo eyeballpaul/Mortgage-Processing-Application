@@ -92,6 +92,7 @@ reset_state() {
       {id:($prefix + "Microsoft.ManagedIdentity/userAssignedIdentities/mortgage-demo-env-outbox-publisher"),type:"Microsoft.ManagedIdentity/userAssignedIdentities",name:"mortgage-demo-env-outbox-publisher"},
       {id:($prefix + "Microsoft.App/containerApps/mortgage-api"),type:"Microsoft.App/containerApps",name:"mortgage-api",tags:$tags},
       {id:($prefix + "Microsoft.App/containerApps/notifications-worker"),type:"Microsoft.App/containerApps",name:"notifications-worker",tags:$tags},
+      {id:($prefix + "Microsoft.App/containerApps/outbox-publisher"),type:"Microsoft.App/containerApps",name:"outbox-publisher",tags:$tags},
       {id:($prefix + "Microsoft.App/containerApps/mortgage-demo-env-outbox-publisher"),type:"Microsoft.App/containerApps",name:"mortgage-demo-env-outbox-publisher",tags:$tags},
       {id:($prefix + "Microsoft.App/jobs/mortgage-demo-env-outbox-publisher"),type:"Microsoft.App/jobs",name:"mortgage-demo-env-outbox-publisher",tags:$tags},
       {id:($prefix + "Microsoft.App/containerApps/staff-web"),type:"Microsoft.App/containerApps",name:"staff-web",tags:$tags},

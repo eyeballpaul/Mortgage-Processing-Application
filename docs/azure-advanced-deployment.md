@@ -77,7 +77,7 @@ the flow.
    API saves the submission first; the publisher polls every 30 seconds.
    Azure SQL resume or publisher startup can add delay.
 2. In Azure Portal, open the Container Apps environment and select the
-   `mortgage-demo-env-outbox-publisher` app. Inspect its replica and container
+   `outbox-publisher` app. Inspect its replica and container
    logs for a publish count or error. Then inspect
    `notifications-worker` logs for `Simulated notification recorded`. No
    email is sent.

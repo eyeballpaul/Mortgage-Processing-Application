@@ -58,7 +58,7 @@ classify() {
       elif $type == "microsoft.insights/actiongroups" and $name == "mortgage-demo-env-alerts" and tagged then "alert-groups"
       elif $type == "microsoft.app/containerapps" and
         (($name | oneof(["products-api", "eligibility-api", "mortgage-api", "staff-web", "mortgages-web",
-          "notifications-worker", "mortgage-demo-env-outbox-publisher"])) or
+          "notifications-worker", "outbox-publisher", "mortgage-demo-env-outbox-publisher"])) or
          ($owned_apps | index($name) != null)) and tagged then "apps"
       elif $type == "microsoft.app/jobs" and
         ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher"])) and tagged then "apps"
@@ -132,7 +132,7 @@ while IFS= read -r stack_name; do
           (.[0].id | ascii_downcase) == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" | ascii_downcase)
          elif $target == "outbox-publisher" then
           (.[0].id | ascii_downcase) as $id |
-            $id == ($group + "/providers/Microsoft.App/containerApps/mortgage-demo-env-outbox-publisher" | ascii_downcase) or
+            $id == ($group + "/providers/Microsoft.App/containerApps/outbox-publisher" | ascii_downcase) or
             $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" | ascii_downcase)
          else
           (.[0].id | ascii_downcase) == ($group + "/providers/Microsoft.App/containerApps/" + $target | ascii_downcase)

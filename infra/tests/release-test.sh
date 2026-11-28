@@ -17,7 +17,7 @@ case "$*" in
     if [[ "$*" == *"--query digest"* ]]; then echo "$TEST_DIGEST"; fi ;;
   "acr show "*) echo test.azurecr.io ;;
   "containerapp list "*) jq -n --arg missing "${TEST_MISSING_SERVICE:-}" \
-    '["products-api","eligibility-api","mortgage-api","notifications-worker","mortgage-demo-env-outbox-publisher","mortgages-web","staff-web"] |
+    '["products-api","eligibility-api","mortgage-api","notifications-worker","outbox-publisher","mortgages-web","staff-web"] |
       map(select(. != $missing) | {name:.})' ;;
   "containerapp show "*)
     if [[ "$*" == *"--query properties.configuration.ingress.fqdn"* ]]; then
@@ -25,7 +25,7 @@ case "$*" in
     else
       name="$4"
       case "$name" in mortgage-api) repository=mortgages-api ;; staff-web) repository=mortgages-staff-web ;;
-        mortgage-demo-env-outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
+        outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
       baseline="${TEST_BASELINE_ALL:-}"
       if [[ "${TEST_BEHIND_SERVICE:-}" == "$name" ]]; then baseline="$TEST_BEHIND_COMMIT"; fi
       if [[ "${TEST_UNVERIFIED_SERVICE:-}" == "$name" ]]; then baseline=""; fi
@@ -40,7 +40,7 @@ case "$*" in
   "containerapp revision list "*)
     name="$5"
     case "$name" in mortgage-api) repository=mortgages-api ;; staff-web) repository=mortgages-staff-web ;;
-      mortgage-demo-env-outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
+      outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
     image="test.azurecr.io/$repository@$TEST_DIGEST"
     if [[ "${TEST_REVISION_DRIFT_SERVICE:-}" == "$name" ]]; then image="test.azurecr.io/$repository:drift"; fi
     jq -n --arg name "$name" --arg image "$image" '[{name:($name + "--revision"),properties:{active:true,template:{containers:[{image:$image}]}}}]' ;;
@@ -272,7 +272,7 @@ fi
 : > "$TEST_LOG"
 RELEASE_SERVICE=outbox-publisher RELEASE_COMMIT="$GITHUB_SHA" RELEASE_DIGEST="$TEST_DIGEST" \
   bash infra/deployment/deploy-image.sh > "$test_dir/output"
-grep -q '^containerapp update --name mortgage-demo-env-outbox-publisher ' "$TEST_LOG"
+grep -q '^containerapp update --name outbox-publisher ' "$TEST_LOG"
 grep -q '^tag update .*pd-deployed-commit=' "$TEST_LOG"
 if grep -q '^containerapp job start ' "$TEST_LOG"; then
   echo "A continuous publisher release started a one-off execution." >&2; exit 1

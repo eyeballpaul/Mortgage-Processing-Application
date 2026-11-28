@@ -17,14 +17,14 @@ case "$*" in
   "containerapp show "*)
     name="$6"
     jq -n --arg id "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/$name" \
-      --arg image "test.azurecr.io/$([[ "$name" == mortgage-demo-env-outbox-publisher ]] && echo outbox-publisher || echo eligibility-api):latest" \
+      --arg image "test.azurecr.io/$([[ "$name" == outbox-publisher ]] && echo outbox-publisher || echo eligibility-api):latest" \
       '{id:$id,tags:{application:"pd-mortgages-demo",managedBy:"bicep"},properties:{template:{containers:[{image:$image}]}}}' ;;
   "stack group list "*) echo "${TEST_STACKS:-[]}" ;;
   "stack group show "*)
     if [[ -f "$TEST_DIR/updated-stack" ]]; then cat "$TEST_DIR/updated-stack"; else echo "$TEST_STACK"; fi ;;
   "stack group create "*)
     if [[ "$*" == *"pd-app-outbox-publisher"* ]]; then
-      jq --arg resource "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/mortgage-demo-env-outbox-publisher" \
+      jq --arg resource "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/outbox-publisher" \
         '.resources[0].id = $resource' <<< "$TEST_STACK" > "$TEST_DIR/updated-stack"
     fi ;;
   "stack group delete "*) : ;;
@@ -142,12 +142,12 @@ if grep -q '^stack group delete ' "$TEST_LOG"; then echo "A declared stack was d
 
 : > "$TEST_LOG"
 cat > "$dir/template.json" <<'JSON'
-{"resources":[{"type":"Microsoft.App/containerApps","name":"[format('{0}-outbox-publisher', parameters('environmentName'))]"}]}
+{"resources":[{"type":"Microsoft.App/containerApps","name":"outbox-publisher"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"environmentName":{"value":"mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
-TEST_APPS='[{"name":"mortgage-demo-env-outbox-publisher"}]' \
+TEST_APPS='[{"name":"outbox-publisher"}]' \
   TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' \
   TEST_STACK="$(stack_json outbox-publisher "$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" "$fingerprint")" \
   STACK_SERVICE=outbox-publisher STACK_IMAGE=test.azurecr.io/outbox-publisher:latest \

@@ -14,8 +14,7 @@ param outboxPublisherIdentityId string
 param sqlServerFqdn string
 param serviceBusFqdn string
 param serviceBusQueueName string
-// App name, image selection and resource metadata.
-param environmentName string
+// Image selection and resource metadata.
 param imageTag string
 param imageRef string = ''
 param appTags object
@@ -24,7 +23,7 @@ param location string
 // Create one always-on, non-ingress Container App. Its separate user-assigned
 // identity receives only the SQL outbox and queue sender permissions.
 resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
-  name: '${environmentName}-outbox-publisher'
+  name: 'outbox-publisher'
   location: location
   identity: {
     type: 'UserAssigned'

@@ -55,7 +55,7 @@ not yet exist.
 It uses `mortgage-demo-env` as the Container Apps environment and deploys
 seven apps: `mortgages-web`, `staff-web`, `mortgage-api`, `products-api`,
 `eligibility-api`, `notifications-worker` and the continuously running
-`mortgage-demo-env-outbox-publisher`. It also deploys the manual
+`outbox-publisher`. It also deploys the manual
 `mortgage-demo-env-bootstrap` job. The GitHub deployment script expects these
 names.
 

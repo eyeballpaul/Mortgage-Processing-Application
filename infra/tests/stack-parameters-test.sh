@@ -28,7 +28,7 @@ case "$*" in
   "servicebus namespace list "*) echo '[{"name":"mortgage-sb-123456789abcd","serviceBusEndpoint":"https://sb.servicebus.windows.net:443/"}]' ;;
   "containerapp list "*)
     if [[ "${STACK_TARGET:-}" == outbox-publisher ]]; then
-      echo '[{"name":"mortgage-demo-env-outbox-publisher"}]'
+      echo '[{"name":"outbox-publisher"}]'
     else
       echo '[{"name":"eligibility-api"}]'
     fi ;;

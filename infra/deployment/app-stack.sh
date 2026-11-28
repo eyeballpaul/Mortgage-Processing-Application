@@ -127,7 +127,7 @@ case "$STACK_ACTION" in
         .resources[0].name == "[format('\''{0}-bootstrap'\'', parameters('\''environmentName'\''))]"
       elif $service == "outbox-publisher" then
         .resources[0].type == "Microsoft.App/containerApps" and
-        .resources[0].name == "[format('\''{0}-outbox-publisher'\'', parameters('\''environmentName'\''))]"
+        .resources[0].name == "outbox-publisher"
       elif $service == "notifications-worker" then
         .resources[0].type == "Microsoft.App/containerApps" and .resources[0].name == $service
       else
@@ -140,7 +140,8 @@ case "$STACK_ACTION" in
     fi
     if ! jq -e --arg service "$STACK_SERVICE" --arg image "$STACK_IMAGE" '
       .parameters.imageRef.value == $image and
-      (if $service == "database-bootstrap" or $service == "outbox-publisher" then .parameters.environmentName.value == "mortgage-demo-env"
+      (if $service == "database-bootstrap" then .parameters.environmentName.value == "mortgage-demo-env"
+       elif $service == "outbox-publisher" then true
        elif $service == "notifications-worker" then true
        else (.parameters.appName.value // .parameters.name.value) == $service end) and
       ((.parameters.appTags.value // .parameters.tags.value) |
