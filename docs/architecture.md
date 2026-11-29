@@ -193,19 +193,15 @@ flowchart LR
     subgraph Group["Dedicated prototype resource group"]
         subgraph VNet["VNet 10.42.0.0/16"]
             subgraph AppSubnet["Container Apps subnet 10.42.0.0/24"]
-                subgraph WebEnvironment["Public-web Container Apps environment"]
-                    Customer[Customer web]
-                    Staff[Staff web]
-                end
-            end
-            subgraph ServicesSubnet["Internal-services subnet 10.42.2.0/24"]
-                subgraph ServicesEnvironment["VNet-internal Container Apps environment"]
-                    API[Mortgage API]
-                    Products[Products API]
-                    Eligibility[Eligibility API]
-                    Publisher[Outbox Publisher app]
-                    Worker[Notifications Worker]
-                    Bootstrap[Database bootstrap job]
+                subgraph AppEnvironment["Shared Container Apps environment"]
+                    Customer[Customer web: public ingress]
+                    Staff[Staff web: public ingress]
+                    API[Mortgage API: internal ingress]
+                    Products[Products API: internal ingress]
+                    Eligibility[Eligibility API: internal ingress]
+                    Publisher[Outbox Publisher app: no ingress]
+                    Worker[Notifications Worker: no ingress]
+                    Bootstrap[Database bootstrap job: no ingress]
                 end
             end
             subgraph EndpointSubnet["Private-endpoint subnet 10.42.1.0/24"]
@@ -221,8 +217,8 @@ flowchart LR
         Logs[Log Analytics workspace]
     end
 
-    Customer -->|HTTPS over VNet| API
-    Staff -->|HTTPS over VNet| API
+    Customer -->|Internal HTTPS| API
+    Staff -->|Internal HTTPS| API
     API --> Products
     API --> Eligibility
     Customer -->|Sessions| SqlEndpoint
@@ -239,17 +235,15 @@ flowchart LR
     Dns -.->|Private name resolution| BlobEndpoint
     Publisher -->|Queue-scoped sender identity| Bus
     Bus -->|Receiver identity| Worker
-    Registry -.->|Images pulled with identity| WebEnvironment
-    Registry -.->|Images pulled with identity| ServicesEnvironment
-    WebEnvironment -.->|Console logs| Logs
-    ServicesEnvironment -.->|Console logs| Logs
+    Registry -.->|Images pulled with identity| AppEnvironment
+    AppEnvironment -.->|Console logs| Logs
 ```
 
 The arrows show logical connections, not every DNS query or network hop. The
-customer and staff web apps have public HTTPS ingress in the public-web
-environment. The APIs run in a separate environment with an internal load
-balancer and no public endpoint. Their app-level ingress permits callers across
-the VNet, including the web apps; it does not make the APIs internet-reachable.
+customer and staff web apps have public HTTPS ingress in the shared environment.
+The APIs use internal app-level ingress, so they can be reached by apps in that
+environment but not directly from the internet. The environment has a public
+load balancer for the web apps; that does not make internal-ingress APIs public.
 SQL and Blob are Azure services outside the VNet, accessed through the private
 endpoints inside it; their public network access is disabled. The registry and
 Service Bus namespace are public endpoints, with identity-based access. The
@@ -257,10 +251,9 @@ queue is part of the Service Bus namespace.
 
 The Eligibility API has no database and shares a separate secret with Mortgage API. The customer managed identity can access only its session database and customer key container, and is assigned the API application role. The Mortgage API identity can access the mortgage database and document container; the Products API identity has read access to its catalog database. The publisher identity has table-scoped `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` only. The staff identity accesses its own key container and has no SQL or document access. Staff API authorization uses delegated tokens, not the staff app's managed identity. The quickstart assigns the customer API role; the bootstrap job's managed identity provisions SQL users and applies migrations.
 
-One VNet (`10.42.0.0/16`) contains a public-web Container Apps subnet
-(`10.42.0.0/24`), an internal-services Container Apps subnet
-(`10.42.2.0/24`), and a private-endpoint subnet (`10.42.1.0/24`). Each
-Container Apps environment has its own delegated subnet. SQL and Blob private
+One VNet (`10.42.0.0/16`) contains a Container Apps subnet (`10.42.0.0/24`)
+and a private-endpoint subnet (`10.42.1.0/24`). The shared Container Apps
+environment uses the delegated Container Apps subnet. SQL and Blob private
 endpoints use linked private DNS zones; public network access is disabled for
 both services. The Basic registry and Basic Service Bus namespace remain
 publicly reachable with identity-based access; Basic is retained for prototype
@@ -294,10 +287,10 @@ flowchart TD
     EntraGitHub --> Script[Configured quickstart]
     Recovery[Local: resource-group recovery or Azure retry] --> Script
     Create[GitHub: Create prototype] -->|OIDC; retained group and identities required| Script
-    Script --> Foundation[Bicep: VNet, three subnets, two environments, SQL, Blob and queue]
+    Script --> Foundation[Bicep: VNet, two subnets, one environment, SQL, Blob and queue]
     Foundation --> Images[Build eight images in Container Registry]
-    Images --> Bootstrap[Run bootstrap job in internal environment]
-    Bootstrap --> Apps[Deploy web apps publicly and APIs/workers internally]
+    Images --> Bootstrap[Run no-ingress bootstrap job in shared environment]
+    Bootstrap --> Apps[Deploy public web ingress and internal API ingress]
     Apps --> Callbacks[Update Staff Web callbacks in Entra]
     Callbacks --> Ready[Check public readiness]
     Ready --> Finalize[Local finalizer: scoped permissions and deployment stacks]

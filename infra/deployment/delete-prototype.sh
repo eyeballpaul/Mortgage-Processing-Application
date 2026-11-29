@@ -1,45 +1,71 @@
 #!/usr/bin/env bash
+# Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
 
 # Delete recognized prototype resources while retaining the resource group and identities.
 # This deliberately refuses unknown resources and verifies ownership before deleting data.
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_CONTAINER_REGISTRY:?Missing AZURE_CONTAINER_REGISTRY}"
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_SQL_SERVER:?Missing AZURE_SQL_SERVER}"
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_STORAGE_ACCOUNT:?Missing AZURE_STORAGE_ACCOUNT}"
+# Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${STAFF_CLIENT_ID:?Missing STAFF_CLIENT_ID}"
 
 # A failed cleanup can leave billable resources; make that explicit to the caller.
+# Define a reusable operation for guarded prototype cleanup workflow.
 cleanup_failure() {
+  # Capture the exit status of the operation being handled for subsequent guarded prototype cleanup workflow steps.
   local status=$?
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if [[ "$status" != 0 ]]; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "Cleanup failed or stopped. Some billable resources may remain; review the error and retry after correcting it." >&2
   fi
 }
+# Coordinate a required shell operation in guarded prototype cleanup workflow.
 trap cleanup_failure EXIT
 
 # Confirm the selected subscription and exact resource-group scope before discovery.
+# Capture the validated subscription for subsequent guarded prototype cleanup workflow steps.
 subscription="$(az account show --query id --output tsv)"
+# Confirm Azure CLI is using the subscription configured for this deployment.
 if [[ "$subscription" != "$AZURE_SUBSCRIPTION_ID" ]]; then
+  # Provide the operator with status or guidance for guarded prototype cleanup workflow.
   echo "The selected subscription does not match AZURE_SUBSCRIPTION_ID." >&2
+  # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
   exit 1
 fi
+# Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if [[ "$(az group exists --name "$AZURE_RESOURCE_GROUP" --output tsv)" != true ]]; then
+  # Provide the operator with status or guidance for guarded prototype cleanup workflow.
   echo "The persistent resource group is missing; nothing has been deleted." >&2
+  # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
   exit 1
 fi
+# Capture the validated group id for subsequent guarded prototype cleanup workflow steps.
 group_id="$(az group show --name "$AZURE_RESOURCE_GROUP" --query id --output tsv)"
+# Capture the canonical resource-group ID expected for the configured subscription for subsequent guarded prototype cleanup workflow steps.
 expected_group="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AZURE_RESOURCE_GROUP"
+# Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if ! jq -en --arg actual "$group_id" --arg expected "$expected_group" \
   '($actual | ascii_downcase) == ($expected | ascii_downcase)' >/dev/null; then
+  # Provide the operator with status or guidance for guarded prototype cleanup workflow.
   echo "Resource group ID does not match the configured subscription and group." >&2
+  # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
   exit 1
 fi
 
 # Classify only known resources with expected names and ownership tags.
 # Untagged children are recognized only when they belong to an identified prototype parent.
+# Define a reusable operation for guarded prototype cleanup workflow.
 classify() {
+  # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -ce --arg group "$group_id" --arg registry "$AZURE_CONTAINER_REGISTRY" \
     --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
     [ .[] | select((.type | ascii_downcase) == "microsoft.resources/deploymentstacks" and
@@ -100,10 +126,12 @@ classify() {
       map(if (.id | type != "string") or (.name | type != "string") or (.type | type != "string") or
         ((.id | ascii_downcase | startswith(($group | ascii_downcase) + "/providers/")) | not)
         then error("Invalid or out-of-scope resource in listing")
-        else . + {category: classify} |
+        else
+         . + {category: classify} |
           if .category != "child" and .category != "unknown" and
             ((.id | ascii_downcase) != (($group + "/providers/" + .type + "/" + .name) | ascii_downcase))
-          then error("Resource ID does not match its type and name") else . end
+          then error("Resource ID does not match its type and name") else
+            . end
         end) as $classified |
       $classified | map(
         if .category == "unknown" then
@@ -113,28 +141,39 @@ classify() {
             (.category == "apps" or .category == "environment" or .category == "endpoints" or
              .category == "data" or .category == "network" or .category == "dns" or .category == "logs") and
             ($id | startswith($parent + "/")))
-          then .category = "child" else . end
-        else . end)
+          then .category = "child" else
+            . end
+        else
+         . end)
     end'
 }
 
 # Complete discovery and validation before the first destructive action.
+# Capture the validated resources for subsequent guarded prototype cleanup workflow steps.
 resources="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
+# Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
+  # Provide the operator with status or guidance for guarded prototype cleanup workflow.
   echo "Unrecognized resources found; nothing has been deleted. Review these resources and their costs:" >&2
+  # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -r '.[] | select(.category == "unknown") | .id' <<< "$resources" >&2
+  # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
   exit 1
 fi
 
 # Validate every stack's exact ID, owner, target and managed-resource scope before detaching.
+# Retry the guarded prototype cleanup workflow check until the remote or local state is ready.
 while IFS= read -r stack_name; do
+  # Capture the deployment-stack name derived from the service key for subsequent guarded prototype cleanup workflow steps.
   stack="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack_name" --output json)"
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if ! jq -e --arg name "$stack_name" --arg group "$group_id" '
     (.id | type == "string" and ascii_downcase == (($group + "/providers/Microsoft.Resources/deploymentStacks/" + $name) | ascii_downcase)) and
     .tags["pd-owner"] == "mortgage-prototype" and
     (.resources | type == "array" and all(.[];
       (.id | type == "string" and (ascii_downcase | startswith(($group | ascii_downcase) + "/providers/"))))) and
-    (if $name == "pd-foundation" then .tags["pd-target"] == "foundation" else
+    (if $name == "pd-foundation" then
+      .tags["pd-target"] == "foundation" else
       ($name | ltrimstr("pd-app-")) as $target |
       .tags["pd-target"] == $target and
       (.resources | length == 1 and
@@ -149,60 +188,91 @@ while IFS= read -r stack_name; do
          end))
      end)
   ' <<< "$stack" >/dev/null; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "Stack $stack_name has invalid ownership or resource scope; nothing has been deleted." >&2
+    # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
+# Perform the next required step in guarded prototype cleanup workflow.
 done < <(jq -r '.[] | select(.category == "stacks") | .name' <<< "$resources")
 
 # Private endpoints create untagged NICs; verify each NIC belongs to one of the selected endpoints.
+# Retry the guarded prototype cleanup workflow check until the remote or local state is ready.
 while IFS= read -r nic_id; do
+  # Capture the validated endpoint for subsequent guarded prototype cleanup workflow steps.
   endpoint="$(az network nic show --ids "$nic_id" --query privateEndpoint.id --output tsv)"
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if ! jq -en --arg endpoint "$endpoint" --arg group "$group_id" --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
     ($endpoint | ascii_downcase) as $actual |
     [($group + "/providers/Microsoft.Network/privateEndpoints/" + $sql + "-private"),
      ($group + "/providers/Microsoft.Network/privateEndpoints/" + $storage + "-private")] |
     any(.[]; (ascii_downcase) == $actual)
   ' >/dev/null; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "Unrecognized network interface $nic_id; nothing has been deleted." >&2
+    # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
+# Perform the next required step in guarded prototype cleanup workflow.
 done < <(jq -r '.[] | select(.category == "nic") | .id' <<< "$resources")
 
 # Azure DNS links are listed separately from resource-group discovery, so validate their IDs too.
+# Capture the validated dns links for subsequent guarded prototype cleanup workflow steps.
 dns_links='[]'
+# Retry the guarded prototype cleanup workflow check until the remote or local state is ready.
 while IFS= read -r zone_name; do
+  # Capture the validated links for subsequent guarded prototype cleanup workflow steps.
   links="$(az network private-dns link vnet list --resource-group "$AZURE_RESOURCE_GROUP" \
     --zone-name "$zone_name" --output json)"
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if ! jq -e --arg zone "$group_id/providers/Microsoft.Network/privateDnsZones/$zone_name" '
       type == "array" and all(.[];
         (.name | type == "string" and length > 0) and
         (.name as $name | .id | type == "string" and
           ascii_downcase == (($zone + "/virtualNetworkLinks/" + $name) | ascii_downcase)))
     ' <<< "$links" >/dev/null; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "Unrecognized or invalid virtual network link in DNS zone $zone_name; nothing has been deleted." >&2
+    # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
+  # Capture the validated dns links for subsequent guarded prototype cleanup workflow steps.
   dns_links="$(jq -cn --argjson existing "$dns_links" --argjson links "$links" '$existing + $links')"
+# Perform the next required step in guarded prototype cleanup workflow.
 done < <(jq -r '.[] | select(.category == "dns") | .name' <<< "$resources")
 
 # Remove only this deployment's staff callback URLs, preserving other app registrations settings.
+# Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsoft.app/containerapps" and (.name | ascii_downcase) == "staff-web")' <<< "$resources" >/dev/null; then
+  # Capture the validated staff container for subsequent guarded prototype cleanup workflow steps.
   staff_container="$(az containerapp show --name staff-web --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if ! jq -e --arg client "$STAFF_CLIENT_ID" '
     any(.properties.template.containers[0].env[]?; .name == "AzureAd__ClientId" and .value == $client)
   ' <<< "$staff_container" >/dev/null; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "The deployed staff app does not match STAFF_CLIENT_ID; no resources were deleted." >&2
+    # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
+  # Capture the validated staff fqdn for subsequent guarded prototype cleanup workflow steps.
   staff_fqdn="$(jq -er '.properties.configuration.ingress.fqdn | select(type == "string" and length > 0)' <<< "$staff_container")"
+  # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if [[ ! "$staff_fqdn" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
+    # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "The deployed staff app returned an invalid hostname; no resources were deleted." >&2
+    # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
+  # Capture the validated staff app for subsequent guarded prototype cleanup workflow steps.
   staff_app="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
+  # Capture the validated staff id for subsequent guarded prototype cleanup workflow steps.
   staff_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$staff_app")"
+  # Capture the validated signin for subsequent guarded prototype cleanup workflow steps.
   signin="https://$staff_fqdn/signin-oidc"
+  # Capture the validated signout for subsequent guarded prototype cleanup workflow steps.
   signout="https://$staff_fqdn/signout-callback-oidc"
+  # Capture the validated staff update for subsequent guarded prototype cleanup workflow steps.
   staff_update="$(jq -ce --arg signin "$signin" --arg signout "$signout" '
     (.web.redirectUris // []) as $uris |
     if ($uris | type == "array" and all(.[]; type == "string")) and
@@ -210,13 +280,19 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
       {web: (((.web // {}) | del(.redirectUriSettings)) + {redirectUris:($uris | map(select(. != $signin and . != $signout)))})}
     else error("Invalid or indexed staff redirect settings") end
   ' <<< "$staff_app")"
+  # Gate guarded prototype cleanup on the prerequisite being checked here.
   if jq -e --arg signin "$signin" --arg signout "$signout" '
     (.web.redirectUris // []) as $uris | ($uris | index($signin)) != null or ($uris | index($signout)) != null
   ' <<< "$staff_app" >/dev/null; then
+    # Use the Azure or GitHub result required by guarded prototype cleanup.
     az rest --method patch --url "https://graph.microsoft.com/v1.0/applications/$staff_id" --body "$staff_update" --output none
+    # Record state needed by subsequent steps in guarded prototype cleanup.
     callbacks_verified=false
+    # Apply the guarded prototype cleanup step to each item in this declared set.
     for ((attempt=1; attempt<=6; attempt++)); do
+      # Record state needed by subsequent steps in guarded prototype cleanup.
       staff_after="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
+      # Gate guarded prototype cleanup on the prerequisite being checked here.
       if jq -e --argjson before "$staff_app" --arg signin "$signin" --arg signout "$signout" '
         .web as $web | (.web.redirectUris // []) as $uris |
         ($uris | index($signin)) == null and ($uris | index($signout)) == null and
@@ -224,13 +300,19 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
           . as $old | ($uris | index($old)) != null) and
         all((($before.web // {}) | to_entries[] | select(.key != "redirectUris" and .key != "redirectUriSettings")); . as $entry | $web[$entry.key] == $entry.value)
       ' <<< "$staff_after" >/dev/null; then
+        # Record state needed by subsequent steps in guarded prototype cleanup.
         callbacks_verified=true
+        # Perform the next required step in guarded prototype cleanup.
         break
       fi
+      # Perform the next required step in guarded prototype cleanup.
       sleep 5
     done
+    # Gate guarded prototype cleanup on the prerequisite being checked here.
     if [[ "$callbacks_verified" != true ]]; then
+      # Provide the operator with status or guidance for guarded prototype cleanup.
       echo "Staff callback removal could not be verified; inspect the registration. No resources were deleted." >&2
+      # Stop guarded prototype cleanup when the current validation or operation cannot safely continue.
       exit 1
     fi
   fi
@@ -239,38 +321,64 @@ fi
 # Detach ownership before deleting resources directly in dependency order.
 # This is destructive: database rows, blobs and queue messages are permanently removed.
 echo "Deleting recognized prototype resources from $group_id. Databases, blobs and queue data will be lost."
+# Retry the guarded prototype cleanup check until the required state is reached.
 while IFS= read -r stack_name; do
+  # Provide the operator with status or guidance for guarded prototype cleanup.
   echo "Detaching deployment stack $stack_name."
+  # Use the Azure or GitHub result required by guarded prototype cleanup.
   az stack group delete --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack_name" \
     --action-on-unmanage detachAll --yes --output none
+# Perform the next required step in guarded prototype cleanup.
 done < <(jq -r '.[] | select(.category == "stacks") | .name' <<< "$resources")
+# Apply the guarded prototype cleanup step to each item in this declared set.
 for category in alert-rules alert-groups apps environment endpoints data dns-links network dns logs; do
+  # Gate guarded prototype cleanup on the prerequisite being checked here.
   if [[ "$category" == dns-links ]]; then
+    # Retry the guarded prototype cleanup check until the required state is reached.
     while IFS= read -r id; do
+      # Provide the operator with status or guidance for guarded prototype cleanup.
       echo "Deleting $id"
+      # Use the Azure or GitHub result required by guarded prototype cleanup.
       az network private-dns link vnet delete --ids "$id" --yes
+    # Perform the next required step in guarded prototype cleanup.
     done < <(jq -r '.[].id' <<< "$dns_links")
+    # Perform the next required step in guarded prototype cleanup.
     continue
   fi
+  # Retry the guarded prototype cleanup check until the required state is reached.
   while IFS= read -r id; do
+    # Provide the operator with status or guidance for guarded prototype cleanup.
     echo "Deleting $id"
+    # Gate guarded prototype cleanup on the prerequisite being checked here.
     if [[ "$category" == logs ]]; then
+      # Use the Azure or GitHub result required by guarded prototype cleanup.
       az monitor log-analytics workspace delete --ids "$id" --force --yes
+    # Handle the alternate path when the preceding condition does not match.
     else
+      # Use the Azure or GitHub result required by guarded prototype cleanup.
       az resource delete --ids "$id"
     fi
+  # Perform the next required step in guarded prototype cleanup.
   done < <(jq -r --arg category "$category" '.[] | select(.category == $category) | .id' <<< "$resources")
 done
 
 # Re-scan after cleanup; report success only when every remaining resource is intentionally retained.
 remaining="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
+# Gate guarded prototype cleanup on the prerequisite being checked here.
 if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
+  # Provide the operator with status or guidance for guarded prototype cleanup.
   echo "Resources remain after cleanup; inspect them and their costs before retrying:" >&2
+  # Extract or validate structured state required by guarded prototype cleanup.
   jq -r '.[] | select(.category != "retain") | .id' <<< "$remaining" >&2
+  # Stop guarded prototype cleanup when the current validation or operation cannot safely continue.
   exit 1
 fi
+# Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Recognized resources deleted. The resource group and managed identities remain."
+# Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
+# Gate guarded prototype cleanup on the prerequisite being checked here.
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  # Provide the operator with status or guidance for guarded prototype cleanup.
   printf '## Prototype resources deleted\n\nResource group and managed identities retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

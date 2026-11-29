@@ -1,14 +1,14 @@
 # Azure prototype: create, delete and recreate
 
-The quickstart deploys two public web apps in a public-web Container Apps
-environment, three APIs and the workers in a separate VNet-internal environment,
-and four SQL databases with private SQL and Blob endpoints in one VNet with
-dedicated subnets. Azure Container Registry and Service Bus remain Basic and
-publicly reachable with identity-based access. This is a prototype: use fictional
-data only. An earlier version of the quickstart, staff sign-in and GitHub
-Actions deployment succeeded in one Azure environment. The continuous outbox
-publisher, separate worker, its scale rule and the updated workflows have not
-yet been validated live.
+The quickstart deploys two public web apps, three APIs and the workers in one
+Container Apps environment. The web apps have public ingress; the APIs have
+internal app-level ingress and are reachable only within that environment.
+Four SQL databases and private SQL and Blob endpoints use one VNet with a
+dedicated Container Apps subnet and a separate private-endpoint subnet. Azure
+Container Registry and Service Bus remain Basic and publicly reachable with
+identity-based access. This is a prototype: use fictional data only. The
+continuous outbox publisher, separate worker, its scale rule and the updated
+workflows have not yet been validated live.
 
 For detailed first-time setup, see the [setup-from-scratch guide](docs/azure-setup-from-scratch.md).
 
@@ -67,11 +67,11 @@ reviewed separately.
 
 1. If you have already run **Delete prototype resources**, proceed directly:
    the workflow retains the resource group and identities, and **Create
-   prototype** deploys the current split-subnet layout from scratch. No
-   in-place subnet migration or additional delete-and-recreate step is needed.
-   If an older deployment is still running, back up anything needed before
-   intentionally replacing it; deletion permanently removes SQL, Blob, queue,
-   image and log data.
+   prototype** deploys the current single-environment layout from scratch. If
+   an earlier two-environment deployment or failed attempt remains, back up
+   anything needed and run **Delete prototype resources** before creating this
+   layout. Do not try to move existing apps between environments in place;
+   deletion permanently removes SQL, Blob, queue, image and log data.
 2. Complete the [repository secret setup](docs/azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including `DEPLOYMENT_FINGERPRINT_KEY`.
 3. Make sure the workflow and script changes you intend to use have been
@@ -128,11 +128,11 @@ Entra registrations, GitHub configuration and group permissions remain.
    group → Activity log** for the failed operation's error code and message.
    Wait for any related operation to finish, correct the cause, then use
    **Re-run jobs → Re-run failed jobs**. Deletion can have partially completed.
-5. For `MaxNumberOfRegionalEnvironmentsInSubExceeded`, the subscription has
-   exhausted its Azure Container Apps managed-environment count for that
-   region. This layout needs two environments. List the underlying Azure
-   resources across the subscription; the Container Apps list can omit failed
-   environment resources:
+5. For `MaxNumberOfRegionalEnvironmentsInSubExceeded`, Azure has reached the
+   regional managed-environment limit. This layout needs one environment, so
+   first remove any leftover prototype environments from failed or earlier
+   two-environment deployments. The Container Apps list can omit failed
+   environment resources; inspect the underlying Azure resources:
 
    ```bash
    az resource list --subscription <subscription-id> \
@@ -141,14 +141,15 @@ Entra registrations, GitHub configuration and group permissions remain.
      --output table
    ```
 
-   In **Azure Portal → Quotas → Azure Container Apps**, check **Managed
-   Environment Count** for the target region and request enough quota for both
-   environments plus any environments you need to keep. If a failed deployment
-   left prototype resources behind, use **Delete prototype resources** to clean
-   them before retrying; it retains the resource group and identities. Remove
-   only confirmed prototype resources; do not delete resources belonging to
-   other workloads. Retry **Create prototype** after the quota increase is
-   approved or unused environments are fully removed. See Microsoft's
+   Use **Delete prototype resources** to clean up confirmed prototype
+   resources; it retains the resource group and identities. Remove only
+   confirmed prototype resources; do not delete environments belonging to
+   other workloads. Verify that no earlier prototype environment remains
+   before retrying    **Create prototype**. A limit of one is sufficient for this prototype if
+   no other environment must remain in the region. If other workloads need
+   environments there too, request a total limit that includes those
+   environments plus this prototype in **Azure Portal → Quotas → Azure
+   Container Apps → Managed Environment Count**. See Microsoft's
    [Container Apps quota guidance](https://learn.microsoft.com/azure/container-apps/quotas).
 6. After any failed or partial cleanup, check the resource group and Cost
    Management. For login and staff errors, see

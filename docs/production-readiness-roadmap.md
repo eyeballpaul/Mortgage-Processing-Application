@@ -18,10 +18,11 @@ to originate, assess or service a real mortgage.
 The Azure deployment is a development/interview prototype, not a production
 security boundary. In particular:
 
-- Customer and staff web apps have public ingress. The APIs are in a
-  VNet-internal Container Apps environment, but the staff app is not restricted
-  to a bank network or managed device and API app-level ingress is available to
-  VNet callers.
+- Customer and staff web apps have public ingress, while APIs use internal
+  app-level ingress in the same Container Apps environment. This keeps APIs off
+  the public internet but does not provide a separate environment or subnet
+  boundary between web apps, APIs and workers. Staff access is not restricted
+  to a bank network or managed device.
 - SQL and Blob Storage use private endpoints, but the Service Bus Basic
   namespace and container registry are public endpoints. Basic Service Bus
   does not support Private Link.

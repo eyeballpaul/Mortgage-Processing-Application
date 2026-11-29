@@ -35,17 +35,18 @@ private endpoints, logging, storage and other resources may still incur charges.
 There is no verified pause/resume feature and no guaranteed £20 monthly cost.
 In Azure Cost Management, filter Cost analysis to the resource group and group
 by resource to identify actual charges; check the subscription scope for costs
-outside the group. Six continuously running apps, two Container Apps
-environments, three subnets, two private endpoints and the Basic registry are
+outside the group. Six continuously running apps, one Container Apps
+environment, two subnets, two private endpoints and the Basic registry are
 important costs to monitor.
 
-The VNet has separate delegated subnets for the public-web and internal-services
-Container Apps environments, plus a private-endpoint subnet. Customer and staff
-web apps use the public environment. APIs, workers and the bootstrap job use
-the internal environment, which has no public endpoint. API app-level ingress
-allows calls from the public-web environment over the VNet; it does not expose
-the APIs to the internet. ACR and Service Bus remain Basic and public as a
-prototype cost choice.
+The VNet has one delegated Container Apps subnet and a separate
+private-endpoint subnet. Customer and staff web apps have public HTTPS ingress.
+The APIs use internal app-level ingress, which allows calls from other apps in
+the shared environment but does not expose them to the internet. The worker,
+publisher and bootstrap job have no ingress. Sharing an environment reduces
+the managed-environment quota needed, but provides less network isolation
+between web apps, APIs and workers than separate environments. ACR and Service
+Bus remain Basic and public as a prototype cost choice.
 
 ## Submission notifications
 
@@ -85,7 +86,7 @@ the flow.
 1. With the prototype running, submit a fictional application. The Mortgage
    API saves the submission first; the publisher polls every 30 seconds.
    Azure SQL resume or publisher startup can add delay.
-2. In Azure Portal, open the `mortgage-demo-env-internal` Container Apps environment and select the
+2. In Azure Portal, open the `mortgage-demo-env` Container Apps environment and select the
    `outbox-publisher` app. Inspect its replica and container
    logs for a publish count or error. Then inspect
    `notifications-worker` logs for `Simulated notification recorded`. No

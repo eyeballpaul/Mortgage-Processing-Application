@@ -5,11 +5,13 @@ application changes. Replace values in `<angle-brackets>` with your own; do not
 include the brackets. Do not put secret values in this file, Git, chat or logs.
 Keep them in a password manager.
 
-An earlier, single-environment version of the interactive quickstart succeeded
-in Azure. The new split-environment network, scripted first-time bootstrap,
-group recovery, separate worker and scale rule, and selective incremental
-deployment have not been independently validated against live Azure. Use
-fictional data only.
+The prototype uses one Container Apps environment: web apps have public
+ingress, while APIs use internal app-level ingress. This avoids requiring a
+second regional managed environment, at the cost of sharing the environment's
+network boundary. Earlier quickstart behavior was observed in Azure; the
+current network layout, scripted first-time bootstrap, group recovery, separate
+worker and scale rule, and selective incremental deployment have not been
+independently validated against live Azure. Use fictional data only.
 
 For the separate one-click create and delete workflows, complete
 the [on-demand workflow setup](azure-on-demand-setup.md) after the scripted
@@ -307,9 +309,9 @@ those objects before running bootstrap.
    manually otherwise. The default is **yes**, so do not simply press Enter
    if you need manual setup. On recreation with the prerequisites in place,
    choose **yes** and confirm the repository.
-5. The script deploys the infrastructure, including one VNet with separate
-   public-web, internal-services and private-endpoint subnets; public-web and
-   VNet-internal Container Apps environments; and a public Service Bus Basic
+5. The script deploys the infrastructure, including one VNet with a delegated
+   Container Apps subnet and a separate private-endpoint subnet; one shared
+   Container Apps environment; and a public Service Bus Basic
    namespace and queue. It assigns the customer API role, builds eight images,
    runs the private database bootstrap job and deploys seven apps,
    including the continuously running outbox publisher. Record the customer and staff
@@ -321,7 +323,8 @@ those objects before running bootstrap.
    earlier API-hosted simulation was observed in Azure; the separate worker
    has not yet been tested live. See
    [notification setup and operations](azure-advanced-deployment.md#submission-notifications).
-   The APIs are reachable across the VNet but have no public endpoint. The
+   The APIs have internal app-level ingress and are reachable only within the
+   shared Container Apps environment. The
    Basic registry and Service Bus remain public. After deleting the prototype
    resources, run **Create prototype** directly to deploy this layout; no
    separate subnet migration or additional delete-and-recreate step is needed.

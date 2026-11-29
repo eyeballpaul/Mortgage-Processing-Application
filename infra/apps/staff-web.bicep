@@ -1,106 +1,154 @@
 // Deploy the public staff portal. Entra authentication and the Mortgage API
 // enforce staff authorization; public ingress itself is not access control.
+// Deploys this template at resource-group scope.
 targetScope = 'resourceGroup'
 
 // Registry host and pull identity used to fetch the staff image.
+// Registry hostname used to pull workload images.
 param registryServer string
+// Managed identity resource ID used to pull private images.
 param pullIdentityId string
 // Shared Container Apps environment, internal Mortgage API URL, and staff key-store identity.
+// Resource ID of the shared Container Apps environment.
 param environmentId string
+// Internal Mortgage API hostname used by callers.
 param mortgageApiFqdn string
+// Resource ID of the managed identity used by the staff web app.
 param staffIdentityId string
+// Client ID of the managed identity used by the staff web app.
 param staffIdentityClientId string
 // Storage account name for the staff-only Data Protection key container.
+// Storage account name used to construct blob endpoints.
 param storageName string
 // App name and Entra client IDs for the Mortgage API and Staff Web registrations.
+// Name assigned to this Container App.
 param appName string
+// Entra application client ID identifying Mortgage API.
 param mortgageApiClientId string
+// Entra application client ID identifying the staff web app.
 param staffClientId string
 // Secret value used by the staff web app for its confidential Entra client.
 @secure()
+// Entra client secret used by the staff web app.
 param staffClientSecret string
 // Optional trace collector settings.
+// Optional endpoint receiving OpenTelemetry exports.
 param otlpEndpoint string
+// Transport protocol used for OpenTelemetry exports.
 param otlpProtocol string
 // Use imageTag for ordinary deployments or imageRef for an immutable digest.
+// Image tag used when an immutable image reference is not supplied.
 param imageTag string
+// Optional immutable image reference overriding the tagged image.
 param imageRef string = ''
 // Common resource tags and Azure deployment region.
+// Shared metadata applied to deployed resources.
 param appTags object
+// Azure region in which resources are deployed.
 param location string
 
 // Create the public staff Container App over HTTPS. Its assigned identities
 // separate image pulling from access to staff Data Protection keys.
 resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
+  // Identifies this Azure resource within its deployment scope.
   name: appName
+  // Sets the Azure region for this deployment.
   location: location
+  // Selects the managed identity for this operation.
   identity: {
+    // Uses explicitly assigned managed identities.
     type: 'UserAssigned'
+    // Attaches the specified managed identities.
     userAssignedIdentities: {
+      // Adds this managed identity to the assigned identity set.
       '${pullIdentityId}': {}
+      // Adds this managed identity to the assigned identity set.
       '${staffIdentityId}': {}
     }
   }
+  // Configures the settings for this resource or entry.
   properties: {
+    // Places the workload in the shared Container Apps environment.
     managedEnvironmentId: environmentId
+    // Configures the platform settings for this workload.
     configuration: {
       // Single mode keeps only the selected app revision active.
+      // Limits traffic to a single active revision.
       activeRevisionsMode: 'Single'
       // Pull with the registry identity; the staff key identity is runtime-only.
+      // Configures authenticated container image pulls.
       registries: [
         {
+          // Identifies the container registry used for image pulls.
           server: registryServer
+          // Selects the managed identity for this operation.
           identity: pullIdentityId
         }
       ]
       // The Entra client secret is stored by Container Apps and referenced below.
+      // Defines platform secrets for use by the workload.
       secrets: [
-        { name: 'staff-client-secret', value: staffClientSecret }
+        { /* Names the platform secret referenced by the container. */ name: 'staff-client-secret', /* Supplies the protected value stored in this platform secret. */ value: staffClientSecret }
       ]
       // Public HTTPS serves staff browsers; Entra still protects staff operations.
+      // Configures HTTP access to the application.
       ingress: {
+        // Controls whether ingress is reachable from outside the environment.
         external: true
+        // Controls unencrypted ingress traffic.
         allowInsecure: false
+        // Routes ingress to the container listening port.
         targetPort: 8080
+        // Selects the ingress transport protocol.
         transport: 'auto'
       }
     }
+    // Defines the workload containers and replica settings.
     template: {
+      // Defines the containers running in the workload.
       containers: [
         {
+          // Names the container within the workload.
           name: 'mortgages-staff-web'
           // Prefer the immutable digest supplied by release tooling.
+          // Selects the container image, preferring an immutable reference when supplied.
           image: empty(imageRef) ? '${registryServer}/mortgages-staff-web:${imageTag}' : imageRef
+          // Passes configuration and secret references to the container.
           env: [
             // Configure telemetry, the staff identity and Entra sign-in.
-            { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: otlpEndpoint }
-            { name: 'OTEL_EXPORTER_OTLP_PROTOCOL', value: otlpProtocol }
-            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
-            { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' }
-            { name: 'AZURE_CLIENT_ID', value: staffIdentityClientId }
-            { name: 'AzureAd__TenantId', value: tenant().tenantId }
-            { name: 'AzureAd__ClientId', value: staffClientId }
-            { name: 'AzureAd__ClientSecret', secretRef: 'staff-client-secret' }
+            { /* Identifies the setting for the telemetry export endpoint. */ name: 'OTEL_EXPORTER_OTLP_ENDPOINT', /* Configures the telemetry export endpoint. */ value: otlpEndpoint }
+            { /* Identifies the setting for the telemetry export transport. */ name: 'OTEL_EXPORTER_OTLP_PROTOCOL', /* Configures the telemetry export transport. */ value: otlpProtocol }
+            { /* Identifies the setting for the ASP.NET Core hosting environment. */ name: 'ASPNETCORE_ENVIRONMENT', /* Configures the ASP.NET Core hosting environment. */ value: 'Production' }
+            { /* Identifies the setting for the forwarded header handling behind the proxy. */ name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', /* Configures the forwarded header handling behind the proxy. */ value: 'true' }
+            { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: staffIdentityClientId }
+            { /* Identifies the setting for the Entra directory tenant ID. */ name: 'AzureAd__TenantId', /* Configures the Entra directory tenant ID. */ value: tenant().tenantId }
+            { /* Identifies the setting for the Entra application client ID. */ name: 'AzureAd__ClientId', /* Configures the Entra application client ID. */ value: staffClientId }
+            { /* Identifies the setting for the Entra application client secret. */ name: 'AzureAd__ClientSecret', /* Reads the Entra application client secret from a platform secret. */ secretRef: 'staff-client-secret' }
             // Request a delegated API scope and persist staff protection keys.
-            { name: 'MortgageApi__BaseUrl', value: 'https://${mortgageApiFqdn}/' }
-            { name: 'MortgageApi__Scope', value: 'api://${mortgageApiClientId}/Mortgage.Staff' }
-            { name: 'DataProtection__BlobUri', value: 'https://${storageName}.blob.${environment().suffixes.storage}/staff-data-protection/keys.xml' }
+            { /* Identifies the setting for the Mortgage API base URL. */ name: 'MortgageApi__BaseUrl', /* Configures the Mortgage API base URL. */ value: 'https://${mortgageApiFqdn}/' }
+            { /* Identifies the setting for the OAuth scope requested for Mortgage API. */ name: 'MortgageApi__Scope', /* Configures the OAuth scope requested for Mortgage API. */ value: 'api://${mortgageApiClientId}/Mortgage.Staff' }
+            { /* Identifies the setting for the shared data-protection key blob location. */ name: 'DataProtection__BlobUri', /* Configures the shared data-protection key blob location. */ value: 'https://${storageName}.blob.${environment().suffixes.storage}/staff-data-protection/keys.xml' }
           ]
           // Use a modest fixed allocation for the prototype portal.
-          resources: { cpu: json('0.5'), memory: '1Gi' }
+          // Allocates compute resources to the container.
+          resources: { /* Allocates CPU cores to the container. */ cpu: json('0.5'), /* Allocates memory to the container. */ memory: '1Gi' }
           // Readiness controls ingress routing; liveness detects an unhealthy process.
+          // Defines container readiness and liveness checks.
           probes: [
-            { type: 'Readiness', httpGet: { path: '/health/ready', port: 8080, scheme: 'HTTP' }, periodSeconds: 10, failureThreshold: 3 }
-            { type: 'Liveness', httpGet: { path: '/health/live', port: 8080, scheme: 'HTTP' }, periodSeconds: 30, failureThreshold: 3 }
+            { /* Selects the readiness probe used for routing. */ type: 'Readiness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/ready', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 10, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
+            { /* Selects the liveness probe used for restarts. */ type: 'Liveness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/live', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 30, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
           ]
         }
       ]
       // One always-on replica serves the prototype; no scale-out is configured.
-      scale: { minReplicas: 1, maxReplicas: 1 }
+      // Controls replica counts and scaling behavior.
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 1, /* Caps the number of workload replicas. */ maxReplicas: 1 }
     }
   }
+  // Passes metadata applied to deployed resources.
   tags: appTags
 }
 
 // Return the public ingress hostname for callback registration and readiness checks.
+// Returns the app ingress hostname for callers.
 output fqdn string = staffWeb.properties.configuration.ingress.fqdn

@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
+# Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
 
 # Validate and serialize the thirteen setup values into a private JSON file.
 # Secret values arrive on stdin, not as command-line arguments.
+# Gate protected bootstrap configuration output on the prerequisite expressed in this condition.
 if [[ $# != 1 || ! -f "$1" || -L "$1" ]]; then
+  # Provide the operator with status or guidance for protected bootstrap configuration output.
   echo "Pass the existing private temporary config file as the only argument." >&2
+  # Stop protected bootstrap configuration output when the current validation or operation cannot safely continue.
   exit 1
 fi
 
+# Capture the validated config file for subsequent protected bootstrap configuration output steps.
 config_file="$1"
 # The document contains deployment secrets, so restrict access before writing it.
+# Manage local files required by protected bootstrap configuration output.
 chmod 600 "$config_file"
 
 # Read values from stdin so secrets never appear in jq arguments or shell history.
 # Order: subscription, tenant, group, region, registry, SQL server, storage,
 # API client ID, staff client ID, staff secret, two service keys, repository.
+# Gate protected bootstrap configuration output on the prerequisite expressed in this condition.
 if ! jq -Rn '
   [inputs] as $values |
   if ($values | length) != 13 then error("Expected thirteen setup values")
@@ -45,6 +52,8 @@ if ! jq -Rn '
     confirmed:true
   } end
 ' > "$config_file"; then
+  # Provide the operator with status or guidance for protected bootstrap configuration output.
   echo "Could not create a valid private setup configuration." >&2
+  # Stop protected bootstrap configuration output when the current validation or operation cannot safely continue.
   exit 1
 fi

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
+# Set up or exercise the behavior covered by this regression test.
 set -euo pipefail
 # Verify main-commit gating, migration ordering, per-app reconciliation and retired-stack cleanup.
+# Set up or exercise the behavior covered by this regression test.
 cd "$(dirname "$0")/../.."
+# Configure the test inputs or expected state for the scenario under test.
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-reconcile-test.XXXXXXXX")"
+# Set up or clean the isolated resources required by this test scenario.
 trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/log" "$dir/output" "$dir/migrated"; rmdir "$dir"' EXIT
 
+# Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/gh" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
@@ -13,6 +18,7 @@ jq -cn --arg sha "$GITHUB_SHA" --arg result "${TEST_CI_RESULT:-success}" \
   '{workflow_runs:[{path:".github/workflows/ci.yml",head_branch:"main",event:"push",
     head_sha:$sha,status:"completed",conclusion:$result}]}'
 MOCK
+# Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/az" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
@@ -30,6 +36,7 @@ case "$*" in
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
 MOCK
+# Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/bash" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
@@ -64,73 +71,141 @@ case "$1" in
   *) echo "Unexpected helper: $*" >&2; exit 1 ;;
 esac
 MOCK
+# Set up or clean the isolated resources required by this test scenario.
 chmod +x "$dir/gh" "$dir/az" "$dir/bash"
+# Configure the test inputs or expected state for the scenario under test.
 export PATH="$dir:$PATH" TEST_DIR="$dir" TEST_LOG="$dir/log"
+# Configure the test inputs or expected state for the scenario under test.
 export AZURE_SUBSCRIPTION_ID=sub AZURE_RESOURCE_GROUP=rg AZURE_CONTAINER_REGISTRY=registry
+# Configure the test inputs or expected state for the scenario under test.
 export AZURE_SQL_SERVER=sql AZURE_STORAGE_ACCOUNT=storage AZURE_CLIENT_ID=client
+# Configure the test inputs or expected state for the scenario under test.
 export MORTGAGE_API_CLIENT_ID=api STAFF_CLIENT_ID=staff STAFF_CLIENT_SECRET=staff-secret
+# Configure the test inputs or expected state for the scenario under test.
 export PRODUCTS_API_KEY=products-secret ELIGIBILITY_API_KEY=eligibility-secret
+# Configure the test inputs or expected state for the scenario under test.
 export DEPLOYMENT_FINGERPRINT_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+# Configure the test inputs or expected state for the scenario under test.
 export GITHUB_REPOSITORY=owner/repo GITHUB_SHA=1111111111111111111111111111111111111111
+# Configure the test inputs or expected state for the scenario under test.
 export TEST_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+# Configure the test inputs or expected state for the scenario under test.
 export TEST_FOUNDATION_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 # Changed and missing apps are planned, while unchanged database state avoids migration.
+# Prepare the fixture or captured output used by the following regression checks.
 printf '%s' "$TEST_FOUNDATION_SHA" > "$dir/migrated"
 # A missing bootstrap job is restored and run before the foundation records migration state.
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Configure the test inputs or expected state for the scenario under test.
 TEST_CHANGED_SERVICE=mortgage-api TEST_MISSING_SERVICE=staff-web /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+# Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"; then
-  echo "An unchanged database was migrated." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "An unchanged database was migrated." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deploy-image.sh .*mortgage-api' "$TEST_LOG"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deploy-image.sh .*staff-web' "$TEST_LOG"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'app-stack.sh .*retired delete' "$TEST_LOG"
 
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Configure the test inputs or expected state for the scenario under test.
 TEST_JOB_MISSING=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'app-stack.sh .*database-bootstrap apply .*true' "$TEST_LOG"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"
+# Configure the test inputs or expected state for the scenario under test.
 bootstrap_line="$(grep -n 'helper infra/deployment/deploy-image.sh .*database-bootstrap' "$TEST_LOG" | tail -n1 | cut -d: -f1)"
+# Configure the test inputs or expected state for the scenario under test.
 foundation_parameters_line="$(grep -n 'helper infra/deployment/stack-parameters.sh foundation' "$TEST_LOG" | tail -n1 | cut -d: -f1)"
+# Configure the test inputs or expected state for the scenario under test.
 foundation_marker_line="$(grep -n "helper infra/deployment/foundation-stack.sh .* $TEST_FOUNDATION_SHA$" "$TEST_LOG" | tail -n1 | cut -d: -f1)"
+# Check the expected outcome or safety condition for this regression scenario.
 [[ "$bootstrap_line" -lt "$foundation_parameters_line" && "$foundation_parameters_line" -lt "$foundation_marker_line" ]]
 
 # Migration failure blocks app changes; a later partial release retries without rerunning migration.
+# Prepare the fixture or captured output used by the following regression checks.
 printf '%s' old > "$dir/migrated"
 # Untested commits are rejected before Azure or deployment helpers are invoked.
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Check the expected outcome or safety condition for this regression scenario.
 if TEST_FAIL_BOOTSTRAP=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
-  echo "A failed migration did not block deployment." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "A failed migration did not block deployment." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
+# Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'app-stack.sh .*products-api' "$TEST_LOG"; then
-  echo "Applications changed after a failed migration." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "Applications changed after a failed migration." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
 
 # Initial stack ownership is created in dependency order: foundation before app jobs.
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Check the expected outcome or safety condition for this regression scenario.
 if TEST_CHANGED_SERVICE=mortgage-api TEST_FAIL_SERVICE=mortgage-api \
   /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
-  echo "Expected a partial app failure." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "Expected a partial app failure." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"
+# Check the expected outcome or safety condition for this regression scenario.
 [[ "$(cat "$dir/migrated")" == "$TEST_FOUNDATION_SHA" ]]
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Configure the test inputs or expected state for the scenario under test.
 TEST_CHANGED_SERVICE=mortgage-api /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+# Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"; then
-  echo "A completed migration was repeated on retry." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "A completed migration was repeated on retry." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
 
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Check the expected outcome or safety condition for this regression scenario.
 if TEST_CI_RESULT=failure /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
-  echo "An untested commit was deployed." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "An untested commit was deployed." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
-if grep -q 'helper\|az stack group' "$TEST_LOG"; then echo "Untested commit changed Azure." >&2; exit 1; fi
+# Check the expected outcome or safety condition for this regression scenario.
+if grep -q 'helper\|az stack group' "$TEST_LOG"; then
+  # Report the specific failure or outcome so the test cannot pass silently.
+  echo "Untested commit changed Azure." >&2;
+  # Fail this scenario immediately when its expected safety property is violated.
+  exit 1; fi
 
+# Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
+# Set up or exercise the behavior covered by this regression test.
 /bin/bash infra/deployment/initialize-stacks.sh > "$dir/output"
+# Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c 'helper infra/deployment/app-stack.sh' "$TEST_LOG")" == 8 ]]
+# Configure the test inputs or expected state for the scenario under test.
 foundation_line="$(grep -n 'helper infra/deployment/foundation-stack.sh' "$TEST_LOG" | cut -d: -f1)"
+# Configure the test inputs or expected state for the scenario under test.
 bootstrap_line="$(grep -n 'helper infra/deployment/app-stack.sh .*database-bootstrap' "$TEST_LOG" | cut -d: -f1)"
+# Check the expected outcome or safety condition for this regression scenario.
 [[ "$foundation_line" -lt "$bootstrap_line" ]]
+# Report the test result or a focused failure reason to the test runner.
 echo "Prototype reconciliation orchestration tests passed."

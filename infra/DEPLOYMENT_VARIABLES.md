@@ -52,8 +52,8 @@ not the namespace-scoped scaler assignment; complete the
 Choose manual GitHub setup on first-time deployment if those prerequisites do
 not yet exist.
 
-It uses `mortgage-demo-env` for the public-web Container Apps environment and
-`mortgage-demo-env-internal` for APIs, workers and the bootstrap job. It deploys
+It uses the shared `mortgage-demo-env` Container Apps environment for web apps,
+APIs, workers and the bootstrap job. It deploys
 seven apps: `mortgages-web`, `staff-web`, `mortgage-api`, `products-api`,
 `eligibility-api`, `notifications-worker` and the continuously running
 `outbox-publisher`. It also deploys the manual
@@ -108,9 +108,10 @@ for permissions and recreation guidance.
 
 [main.bicep](main.bicep) defines the infrastructure parameters and calls the
 individual app and bootstrap templates in [apps/](apps/). The
-`containerAppEnvironmentName` parameter names the public-web environment;
-the internal-services environment uses the `-internal` suffix. The create workflow
-initializes separate deployment stacks for the shared foundation and each app.
+`containerAppEnvironmentName` parameter names the single shared Container Apps
+environment. Web apps use public ingress; APIs use internal app-level ingress;
+workers and the bootstrap job have no ingress. The create workflow initializes
+separate deployment stacks for the shared foundation and each app.
 The manual reconciliation workflow updates changed stacks and deletes resources
 removed from their templates, including data and child resources. The foundation
 stack applies shared resources together; it does not reapply app stacks.

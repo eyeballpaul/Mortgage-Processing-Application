@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
+# Set up or exercise the behavior covered by this regression test.
 set -euo pipefail
 # Exercise foundation/app parameter discovery, private output permissions and input validation.
+# Set up or exercise the behavior covered by this regression test.
 cd "$(dirname "$0")/../.."
+# Configure the test inputs or expected state for the scenario under test.
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-parameters-test.XXXXXXXX")"
+# Set up or clean the isolated resources required by this test scenario.
 trap 'rm -f -- "$dir/az" "$dir/log" "$dir/output" "$dir/parameters.json"; rmdir "$dir"' EXIT
 
+# Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/az" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -54,62 +59,100 @@ case "$*" in
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
 MOCK
+# Set up or clean the isolated resources required by this test scenario.
 chmod +x "$dir/az"
+# Configure the test inputs or expected state for the scenario under test.
 export PATH="$dir:$PATH" TEST_LOG="$dir/log"
+# Configure the test inputs or expected state for the scenario under test.
 export AZURE_SUBSCRIPTION_ID=sub AZURE_RESOURCE_GROUP=rg AZURE_CONTAINER_REGISTRY=test
+# Configure the test inputs or expected state for the scenario under test.
 export AZURE_SQL_SERVER=sql AZURE_STORAGE_ACCOUNT=storage AZURE_CLIENT_ID=client
+# Configure the test inputs or expected state for the scenario under test.
 export MORTGAGE_API_CLIENT_ID=api STAFF_CLIENT_ID=staff STAFF_CLIENT_SECRET=staff-secret
+# Configure the test inputs or expected state for the scenario under test.
 export PRODUCTS_API_KEY=products-secret ELIGIBILITY_API_KEY=eligibility-secret
+# Configure the test inputs or expected state for the scenario under test.
 export STACK_PARAMETERS="$dir/parameters.json"
 
 # The SQL server is created only when absent; foundation parameters include required alerts.
+# Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh > "$dir/output"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.createSqlServer.value == false and .parameters.deployAlerts.value == true and
   .parameters.pipelinePrincipalId.value == "11111111-1111-1111-1111-111111111111"' "$STACK_PARAMETERS" >/dev/null
+# Configure the test inputs or expected state for the scenario under test.
 TEST_SQL_MISSING=true STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh > "$dir/output"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.createSqlServer.value == true' "$STACK_PARAMETERS" >/dev/null
 
 # App parameters include resolved identities and dependencies, with mode-0600 output and no logged secrets.
+# Set up or clean the isolated resources required by this test scenario.
 chmod 644 "$STACK_PARAMETERS"
+# Configure the test inputs or expected state for the scenario under test.
 OTLP_PROTOCOL='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.environ["STACK_PARAMETERS"]).st_mode) == 0o600'
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.name.value == "eligibility-api" and .parameters.otlpEndpoint.value == "" and
   .parameters.otlpProtocol.value == "grpc" and
   .parameters.eligibilityServiceApiKey.value == "eligibility-secret" and
-  .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal" and
+  .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" and
   (.parameters.pullIdentityId.value | endswith("/mortgage-demo-env-pull"))' "$STACK_PARAMETERS" >/dev/null
+# Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'staff-secret\|products-secret\|eligibility-secret' "$TEST_LOG" "$dir/output"; then
-  echo "Secret values appeared in command logs." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "Secret values appeared in command logs." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
 
 # Reject malformed or out-of-scope identity listings and missing required registry configuration.
+# Set up or exercise the behavior covered by this regression test.
 for bad_identity in true mismatch; do
+  # Check the expected outcome or safety condition for this regression scenario.
   if TEST_BAD_IDENTITY="$bad_identity" STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
     bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
-    echo "An invalid identity was accepted." >&2; exit 1
+    # Report the test result or a focused failure reason to the test runner.
+    echo "An invalid identity was accepted." >&2;
+      # Fail this scenario immediately when its expected safety property is violated.
+      exit 1
   fi
 done
+# Check the expected outcome or safety condition for this regression scenario.
 if TEST_REGISTRY='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
-  echo "An empty required registry was accepted." >&2; exit 1
+  # Report the test result or a focused failure reason to the test runner.
+  echo "An empty required registry was accepted." >&2;
+    # Fail this scenario immediately when its expected safety property is violated.
+    exit 1
 fi
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.registryServer.value == "test.azurecr.io"' "$STACK_PARAMETERS" >/dev/null
 
-# Public web apps use the external environment, while the bootstrap job uses the private services environment.
+# Web apps, APIs and the bootstrap job share the single Container Apps environment.
+# Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
+# Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
+# Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
-jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env-internal" and
+# Verify the resulting state and ensure this regression scenario behaves as expected.
+jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" and
   .parameters.environmentName.value == "mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
 # Optional integration pass confirms every checked-in template can be parameterized.
+# Check the expected outcome or safety condition for this regression scenario.
 if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
+  # Set up or exercise the behavior covered by this regression test.
   for target in foundation database-bootstrap outbox-publisher products-api eligibility-api mortgage-api notifications-worker mortgages-web staff-web; do
+    # Configure the test inputs or expected state for the scenario under test.
     STACK_TARGET="$target" STACK_IMAGE=test.azurecr.io/example:latest \
       bash infra/deployment/stack-parameters.sh > "$dir/output"
+    # Verify the resulting state and ensure this regression scenario behaves as expected.
     jq -e '.parameters | type == "object"' "$STACK_PARAMETERS" >/dev/null
   done
 fi
+# Report the test result or a focused failure reason to the test runner.
 echo "Stack parameter tests passed."
