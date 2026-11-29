@@ -140,9 +140,9 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
           ]
         }
       ]
-      // One always-on replica serves the prototype; no scale-out is configured.
+      // Allow the app to scale to zero; cap scale-out at one replica.
       // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 1, /* Caps the number of workload replicas. */ maxReplicas: 1 }
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 1 }
     }
   }
   // Passes metadata applied to deployed resources.

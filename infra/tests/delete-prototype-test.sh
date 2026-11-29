@@ -117,6 +117,7 @@ reset_state() {
       {id:($prefix + "Microsoft.Sql/servers/sql-server"),type:"Microsoft.Sql/servers",name:"sql-server",tags:$tags},
       {id:($prefix + "Microsoft.Storage/storageAccounts/storageaccount"),type:"Microsoft.Storage/storageAccounts",name:"storageaccount",tags:$tags},
       {id:($prefix + "Microsoft.ServiceBus/namespaces/mortgage-sb-123456789abcd"),type:"Microsoft.ServiceBus/namespaces",name:"mortgage-sb-123456789abcd",tags:$tags},
+      {id:($prefix + "Microsoft.ServiceBus/namespaces/mortgage-sb-123456789abcd/queues/outbox-wakeups"),type:"Microsoft.ServiceBus/namespaces/queues",name:"mortgage-sb-123456789abcd/outbox-wakeups"},
       {id:($prefix + "Microsoft.ContainerRegistry/registries/registryname"),type:"Microsoft.ContainerRegistry/registries",name:"registryname",tags:$tags},
       {id:($prefix + "Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet"),type:"Microsoft.Network/virtualNetworks",name:"mortgage-demo-env-vnet",tags:$tags},
       {id:($prefix + "Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet/internal-services"),type:"Microsoft.Network/virtualNetworks/subnets",name:"mortgage-demo-env-vnet/internal-services"},

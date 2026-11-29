@@ -46,8 +46,9 @@ management access, plus existing `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`
 repository variables and the deployment app's federated credential.
 The quickstart grants Azure roles, updates the subscription, group and registry
 repository variables, and adds staff callbacks to Entra. Its optional
-queue-scoped condition covers the publisher and worker role assignments, but
-not the namespace-scoped scaler assignment; complete the
+queue-scoped condition covers the publisher sender and worker receiver on the
+notification queue, but not the wake-up queue or namespace-scoped scaler
+assignments; complete the
 [group-scoped setup and notification extension](../docs/azure-on-demand-setup.md#2-allow-the-deployment-identity-to-manage-azure-resources).
 Choose manual GitHub setup on first-time deployment if those prerequisites do
 not yet exist.
@@ -55,7 +56,7 @@ not yet exist.
 It uses the shared `mortgage-demo-env` Container Apps environment for web apps,
 APIs, workers and the bootstrap job. It deploys
 seven apps: `mortgages-web`, `staff-web`, `mortgage-api`, `products-api`,
-`eligibility-api`, `notifications-worker` and the continuously running
+`eligibility-api`, `notifications-worker` and the event-driven
 `outbox-publisher`. It also deploys the manual
 `mortgage-demo-env-bootstrap` job. The GitHub deployment script expects these
 names.
@@ -128,12 +129,13 @@ that identity. The quickstart supplies the signed-in user and sets the type to
 `User`. No SQL administrator password is needed.
 
 The quickstart also creates a public Basic Service Bus namespace and the
-`submission-notifications` queue using [notifications.bicep](notifications.bicep).
-The continuously running outbox publisher receives queue-scoped sender access, and the
-worker's separate identity receives queue-scoped receiver access. A separate scaler-only identity
-receives namespace-scoped Service Bus Data Owner; it is unavailable to the
-containers. The publisher receives its Service Bus namespace, queue and
-continuous polling settings from its app template; no Service Bus key is used.
+`submission-notifications` and `outbox-wakeups` queues using [notifications.bicep](notifications.bicep).
+The Mortgage API receives wake-up-queue sender access. The event-driven outbox
+publisher receives notification-queue sender and wake-up-queue receiver access,
+and the worker's separate identity receives queue-scoped receiver access. A
+separate scaler-only identity receives namespace-scoped Service Bus Data Owner;
+it is unavailable to the containers. The publisher receives its Service Bus namespace, queue and
+event-driven settings from its app template; no Service Bus key is used.
 Push checks and individual releases do not reapply the notification module or
 Mortgage API settings. A clean **Create prototype** provisions the current
 publisher and worker directly. The

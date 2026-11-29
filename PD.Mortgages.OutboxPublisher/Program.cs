@@ -20,7 +20,12 @@ if (notificationsEnabled)
     builder.Services.AddSingleton(NotificationServiceBus.Create(builder.Configuration, builder.Environment));
     builder.Services.AddSingleton<SubmissionOutboxPublisher>();
     if (!runOnce)
-        builder.Services.AddHostedService<SubmissionOutboxPublisherService>();
+    {
+        if (string.IsNullOrWhiteSpace(builder.Configuration["OutboxPublisher:WakeQueueName"]))
+            builder.Services.AddHostedService<SubmissionOutboxPublisherService>();
+        else
+            builder.Services.AddHostedService<OutboxWakeupService>();
+    }
 }
 
 using var host = builder.Build();

@@ -314,6 +314,8 @@ module notifications './notifications.bicep' = {
     location: location
     // Passes name of the managed identity used by the outbox publisher.
     outboxPublisherIdentityName: outboxPublisherIdentity.name
+    // Passes the Mortgage API identity for wake-up signal permissions.
+    mortgagesIdentityName: mortgagesIdentity.name
     // Passes name of the managed identity used by the notification worker.
     notificationsIdentityName: notificationsIdentity.name
     // Passes name of the managed identity used by the notification scaler.

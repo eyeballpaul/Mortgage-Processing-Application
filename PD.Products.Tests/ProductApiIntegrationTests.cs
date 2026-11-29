@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PD.Products.Contracts;
+using PD.Products.Application.Services;
+using PD.Products.Domain.Entities;
 
 namespace PD.Products.Tests;
 
@@ -53,6 +57,29 @@ public sealed class ProductApiIntegrationTests(ProductApiFactory factory) : ICla
         using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeepCheckDetectsUnavailableCatalogWithoutFailingReadiness()
+    {
+        using var failingFactory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IProductService>();
+            services.AddSingleton<IProductService, UnavailableProducts>();
+        }));
+        using var client = failingFactory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/deep", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    private sealed class UnavailableProducts : IProductService
+    {
+        public Task<IReadOnlyList<MortgageProduct>> GetProductsAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Catalog unavailable.");
+        public Task<IReadOnlyList<MortgageProduct>> GetEligibleProductsAsync(decimal propertyValue, decimal deposit, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Catalog unavailable.");
+        public Task<MortgageProduct?> GetProductAsync(string id, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Catalog unavailable.");
     }
 
     [Fact]

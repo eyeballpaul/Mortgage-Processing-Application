@@ -28,7 +28,7 @@ public static class MortgageClientRegistration
         services.AddHttpClient("MortgageApiHealth", client =>
         {
             client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(5);
+            client.Timeout = TimeSpan.FromSeconds(90);
         });
     }
 }
@@ -37,7 +37,7 @@ public sealed class MortgageApiHealthCheck(IHttpClientFactory factory) : IHealth
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        using var response = await factory.CreateClient("MortgageApiHealth").GetAsync("health/ready", cancellationToken);
+        using var response = await factory.CreateClient("MortgageApiHealth").GetAsync("health/deep", cancellationToken);
         return response.IsSuccessStatusCode
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Unhealthy("The Mortgage API is not ready.");

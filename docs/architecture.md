@@ -30,7 +30,7 @@ directories remain at the repository root.
 
 | Solution folder | What it contains |
 | --- | --- |
-| Mortgages | Mortgage API, continuously running outbox publisher, its domain, supporting libraries and the mortgage test project |
+| Mortgages | Mortgage API, outbox publisher, its domain, supporting libraries and the mortgage test project |
 | Products | Products API, its supporting libraries and tests |
 | Eligibility | Eligibility API and contracts |
 | Notifications | Notifications Worker |
@@ -68,8 +68,10 @@ flowchart LR
     Staff -->|Delegated staff token| API
     Customer --> Sessions[(customer-sessions SQL)]
     API --> Mortgage[(mortgages SQL)]
-    Publisher[Continuous Outbox Publisher App] -->|Read and lease| Mortgage[(mortgages SQL)]
-    Publisher -->|Send| Bus[Public Service Bus Basic queue]
+    API -->|Wake-up after commit| Wake[Service Bus wake-up queue]
+    Wake -->|Scale from zero| Publisher[Outbox publisher app]
+    Publisher -->|Read and lease| Mortgage
+    Publisher -->|Send| Bus[Service Bus notifications queue]
     Bus -->|Receive| Worker[Notifications Worker]
     Worker --> Notifications[(notifications SQL)]
     API --> Documents[(Mortgage document storage)]
@@ -81,8 +83,8 @@ flowchart LR
 The diagram shows the deployed Azure configuration, not the default local
 configuration. Service Bus is publicly reachable and uses separate managed
 identities for sending and receiving; it is not a private endpoint. The
-Mortgage API commits outbox events with application changes; a continuously
-running Container App polls and publishes them.
+Mortgage API commits outbox events with application changes, then sends a
+wake-up for the event-driven publisher. A lost wake-up can require manual recovery.
 
 The Mortgage API is the only runtime owner of mortgage applications, audit history and documents. It hosts `PD.Mortgages.Application` and `PD.Mortgages.Infrastructure`; the web apps use `PD.Mortgages.Client` and shared contracts instead. The customer app owns its separate session database; staff has no database because no staff-owned data requires one. Customer and staff Data Protection keys are stored in separate private Blob containers in Azure and accessed by their respective identities.
 
@@ -162,7 +164,7 @@ Staff can look up retained audit history, including deleted drafts, using the fu
 
 The file persistence provider is for development only: unlike SQL, its audit and tombstone writes are not transactional across files.
 
-For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. The publisher uses expiring SQL leases to claim pending events, then sends their IDs, application IDs, event type/version and timestamp to one Service Bus queue. Locally and in Azure it runs continuously, polling every 30 seconds. Azure keeps at least one publisher replica running, including while idle. A crash after sending but before recording publication can cause a duplicate. The separate worker atomically records one `SimulatedNotifications` row per event in its own database before completing the message; it does not send an email. Invalid messages are dead-lettered; repeated processing failures are eventually dead-lettered by Service Bus. This is at-least-once delivery, not exactly once. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
+For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic: failures are logged and can require manual recovery if another wake-up does not arrive. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. The separate worker atomically records one `SimulatedNotifications` row per event in its own database before completing the message; it does not send an email. Invalid messages are dead-lettered; repeated processing failures are eventually dead-lettered by Service Bus. This is at-least-once delivery, not exactly once. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
 
 Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums and their display names, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
 
@@ -223,6 +225,7 @@ flowchart LR
     API --> Eligibility
     Customer -->|Sessions| SqlEndpoint
     API -->|Mortgage data| SqlEndpoint
+    Publisher -->|Lease outbox rows| SqlEndpoint
     Products -->|Product data| SqlEndpoint
     Worker -->|Notification records| SqlEndpoint
     Bootstrap -->|Users and migrations| SqlEndpoint
@@ -233,7 +236,9 @@ flowchart LR
     BlobEndpoint --> Blob
     Dns -.->|Private name resolution| SqlEndpoint
     Dns -.->|Private name resolution| BlobEndpoint
-    Publisher -->|Queue-scoped sender identity| Bus
+    API -->|Send wake-up| Bus
+    Bus -->|Wake-up receiver and scaler| Publisher
+    Publisher -->|Send notification| Bus
     Bus -->|Receiver identity| Worker
     Registry -.->|Images pulled with identity| AppEnvironment
     AppEnvironment -.->|Console logs| Logs
@@ -257,15 +262,15 @@ environment uses the delegated Container Apps subnet. SQL and Blob private
 endpoints use linked private DNS zones; public network access is disabled for
 both services. The Basic registry and Basic Service Bus namespace remain
 publicly reachable with identity-based access; Basic is retained for prototype
-cost, not private networking. The publisher has queue-scoped sender access; the
-worker has queue-scoped receiver access and its own SQL identity. A separate
+cost, not private networking. The API can send to the wake-up queue; the publisher
+can receive from it and send to the notification queue. The worker has
+queue-scoped receiver access and its own SQL identity. A separate
 scaler identity has namespace-scoped Service Bus Data Owner, as in Microsoft's
 KEDA example, and is unavailable to application containers (`lifecycle: None`).
 This is broader than receiver access. Local Service Bus authentication is
-disabled. The worker has no ingress and is configured for zero to one replicas;
-scale-from-zero and its permissions still need live validation. The publisher
-has no ingress and keeps one replica running continuously; this uses compute
-even while the outbox is idle. Only the two web apps have public application
+disabled. The worker and publisher have no ingress and are configured for zero
+to one replicas; scale-from-zero and permissions still need live validation.
+Only the two web apps have public application
 ingress; the registry and Service Bus are separate public Azure service endpoints.
 
 This is not a production security boundary: staff ingress is public, and the
@@ -273,7 +278,7 @@ Basic registry and Service Bus endpoints are public. The prototype needs
 further security, privacy, backup and retention review before handling real
 data. The in-memory staff token cache is lost on restart; staff may be prompted
 to sign in again. A customer-to-staff journey and simulated notification were
-observed using the earlier API-hosted consumer; the continuous publisher app,
+observed using the earlier API-hosted consumer; the event-driven publisher app,
 separate worker and scale rule have not yet been tested live. See the
 [prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md) for create/delete and
 identity setup, and the [advanced deployment guide](azure-advanced-deployment.md)
@@ -359,7 +364,17 @@ The five web/API apps log request route, status, duration and W3C trace/span IDs
 
 An optional `otlpEndpoint` enables OpenTelemetry HTTP server and client span export to a trusted, separately provisioned OTLP collector; it is off by default. The endpoint must use HTTPS outside Development and cannot contain credentials. Set `otlpProtocol` to `grpc` (the default) or `http/protobuf` to match the collector. Root traces are sampled at 10%, with downstream services honoring the parent decision. URL path and query tags are removed before export, but telemetry can still contain operational metadata: assess the destination, security and retention before enabling it. An Azure Monitor connection string is not an OTLP collector endpoint. Collector and ingestion costs are additional; test connectivity and data handling before relying on traces.
 
-Liveness checks only the process; readiness checks required dependencies. Health probes are exempt from the Products API rate limiter. Customer web readiness includes the Mortgage API and its configured distributed session store. Separately, the rate-limited `/health/dependencies` customer endpoint checks Products and Eligibility through the Mortgage API using their configured service credentials.
+These checks and scaling settings are deliberate prototype cost safeguards,
+not a production availability design. While replicas are running, the platform
+probes the five HTTP apps' readiness every 10 seconds and liveness every 30
+seconds. Both check only process responsiveness; they do not access SQL.
+Customer web bypasses session middleware for health endpoints.
+The rate-limited public customer `/health/deep` endpoint manually checks its
+session store and the Mortgage API's mortgage SQL, Products and Eligibility.
+It can wake apps and databases. It does not check Blob storage, notification
+processing or staff sign-in; retry after cold starts. Staff `/health/deep`
+requires staff authentication. `/health/dependencies` retains its existing
+Products and Eligibility checks.
 
 Both app release paths wait for the intended sole active revision and check
 public readiness for selected web apps. They do not test internal APIs, the
@@ -367,4 +382,8 @@ worker, or `/health/dependencies`.
 The interactive quickstart and on-demand creation check public readiness.
 None of these checks exercise staff sign-in or complete business flows.
 
-Regular SQL readiness probes and maintenance may keep databases active; the template requests the SQL free offer with auto-pause on allowance exhaustion, which makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](../README.md#restore-exercise) and migration guidance before deploying future schema changes.
+Maintenance and open connections may keep SQL active while apps run. The template requests the SQL free offer, which can idle-pause after 15 minutes; auto-pause on allowance exhaustion makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](../README.md#restore-exercise) and migration guidance before deploying future schema changes.
+
+See the [productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards)
+for health, scaling, SQL and delivery changes to assess against production
+service objectives.

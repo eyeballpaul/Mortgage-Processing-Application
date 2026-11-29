@@ -204,9 +204,9 @@ resource productsApi 'Microsoft.App/containerApps@2026-07-01' = {
 	  ]
 	  // Controls replica counts and scaling behavior.
 	  scale: {
-		// Keep one instance running for readiness and cap scale-out at two.
+		// Allow HTTP traffic to wake the API and scale it back to zero when idle.
 		// Sets the minimum number of workload replicas.
-		minReplicas: 1
+		minReplicas: 0
 		// Caps the number of workload replicas.
 		maxReplicas: 2
 	  }

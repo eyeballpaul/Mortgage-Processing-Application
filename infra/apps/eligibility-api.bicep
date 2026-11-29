@@ -94,7 +94,7 @@ resource eligibilityApi 'Microsoft.App/containerApps@2026-07-01' = {
       }]
       // Keep a replica ready and allow at most one extra during demand.
       // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 1, /* Caps the number of workload replicas. */ maxReplicas: 2 }
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 2 }
     }
   }
   // Passes metadata applied to deployed resources.

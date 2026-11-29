@@ -4,13 +4,14 @@ using System.ComponentModel.DataAnnotations;
 using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Contracts;
+using PD.Mortgages.Api.Services;
 
 namespace PD.Mortgages.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/mortgages")]
 [Authorize(Policy = "MortgageCaller")]
-public sealed class MortgageApplicationsController(IMortgageApplicationService service) : ControllerBase
+public sealed class MortgageApplicationsController(IMortgageApplicationService service, OutboxWakeupSender wakeup) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<ApplicationResponse>> Create(CancellationToken cancellationToken)
@@ -119,6 +120,7 @@ public sealed class MortgageApplicationsController(IMortgageApplicationService s
     public async Task<IActionResult> Submit(Guid id, [FromHeader(Name = "X-Expected-Version"), Required, Range(0, long.MaxValue)] long? expectedVersion, CancellationToken cancellationToken)
     {
         await service.SubmitAsync(id, expectedVersion!.Value, cancellationToken);
+        await wakeup.SignalAsync(cancellationToken);
         return NoContent();
     }
 
@@ -126,8 +128,12 @@ public sealed class MortgageApplicationsController(IMortgageApplicationService s
     public async Task<ActionResult<ReceiptResponse>> SubmitCustomer(
         Guid id, SubmitCustomerRequest request,
         [FromHeader(Name = "X-Expected-Version"), Required, Range(0, long.MaxValue)] long? expectedVersion,
-        CancellationToken cancellationToken) =>
-        Ok(MortgageContractMapper.ToContract(await service.SubmitCustomerAsync(id, expectedVersion!.Value, request.SubmissionKey, cancellationToken)));
+        CancellationToken cancellationToken)
+    {
+        var receipt = await service.SubmitCustomerAsync(id, expectedVersion!.Value, request.SubmissionKey, cancellationToken);
+        await wakeup.SignalAsync(cancellationToken);
+        return Ok(MortgageContractMapper.ToContract(receipt));
+    }
 
     [HttpGet("{id:guid}/submission-receipt")]
     public async Task<ActionResult<ReceiptResponse>> GetSubmissionReceipt(

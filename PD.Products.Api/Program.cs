@@ -33,7 +33,7 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 builder.Services.AddHealthChecks()
-    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["ready"]);
+    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["deep"]);
 builder.Services.AddProductPersistence(builder.Configuration);
 builder.Services.AddSingleton<ProductEligibilityService>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -53,7 +53,11 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 }).DisableRateLimiting();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("ready")
+    Predicate = _ => false
+}).DisableRateLimiting();
+app.MapHealthChecks("/health/deep", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("deep")
 }).DisableRateLimiting();
 
 app.Run();

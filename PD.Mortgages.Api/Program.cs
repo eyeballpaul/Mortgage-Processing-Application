@@ -50,9 +50,9 @@ builder.Services.AddAuthorization(options =>
         .RequireAssertion(context => MortgageCallerAuthorization.IsStaff(context.User, builder.Configuration)));
 });
 builder.Services.AddHealthChecks()
-    .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["ready"])
-    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies"])
-    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies"]);
+    .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["deep"])
+    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep"])
+    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep"]);
 builder.Services.AddMortgagePersistence(builder.Configuration);
 builder.Services.AddHostedService<DraftMaintenanceService>();
 builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(MortgageWorkflowOptions.SectionName)
@@ -61,6 +61,7 @@ builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(Mortgag
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IApplicationActor, MortgageApiActor>();
 builder.Services.AddScoped<IMortgageApplicationService, MortgageApplicationService>();
+builder.Services.AddSingleton<OutboxWakeupSender>();
 builder.Services.AddSingleton<IDocumentUploadValidator, DocumentUploadValidator>();
 builder.Services.AddTransient<EligibilityResilienceHandler>();
 builder.Services.AddHttpClient<IEligibilityClient, EligibilityClient>(client =>
@@ -126,8 +127,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/dependencies", new HealthCheckOptions { Predicate = check => check.Tags.Contains("dependencies") }).AllowAnonymous();
+app.MapHealthChecks("/health/deep", new HealthCheckOptions { Predicate = check => check.Tags.Contains("deep") }).AllowAnonymous();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();

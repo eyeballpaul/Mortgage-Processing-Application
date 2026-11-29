@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using PD.Mortgages.Contracts;
 using PD.Mortgages.Application.Services;
+using System.Data.Common;
 
 namespace PD.Mortgages.Api.Middleware;
 
@@ -9,7 +10,7 @@ public sealed class MortgageApiExceptionHandler(ILogger<MortgageApiExceptionHand
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
-        var status = exception switch
+        var status = IsDatabaseFailure(exception) ? StatusCodes.Status503ServiceUnavailable : exception switch
         {
             KeyNotFoundException => StatusCodes.Status404NotFound,
             UnauthorizedAccessException => StatusCodes.Status403Forbidden,
@@ -32,8 +33,20 @@ public sealed class MortgageApiExceptionHandler(ILogger<MortgageApiExceptionHand
                 _ => null
             },
             Title = status == StatusCodes.Status500InternalServerError ? "Internal server error" : "Mortgage operation failed",
-            Detail = status == StatusCodes.Status500InternalServerError ? "The operation could not be completed." : exception.Message
+            Detail = status == StatusCodes.Status503ServiceUnavailable
+                ? "The service is temporarily unavailable. Please try again."
+                : status == StatusCodes.Status500InternalServerError ? "The operation could not be completed." : exception.Message
         }, options: null, contentType: "application/problem+json", cancellationToken: cancellationToken);
         return true;
+    }
+
+    private static bool IsDatabaseFailure(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is DbException)
+                return true;
+        }
+        return false;
     }
 }

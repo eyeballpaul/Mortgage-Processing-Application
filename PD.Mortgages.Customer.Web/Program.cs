@@ -40,8 +40,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddAzureBlobDataProtection(builder.Configuration);
 ProductionConfigurationValidator.Validate(builder.Environment, builder.Configuration);
 builder.Services.AddHealthChecks()
-    .AddCheck<MortgageApiHealthCheck>("mortgage-api", tags: ["ready"])
-    .AddCheck<CustomerSessionHealthCheck>("customer-session-store", tags: ["ready"])
+    .AddCheck<MortgageApiHealthCheck>("mortgage-api", tags: ["deep"])
+    .AddCheck<CustomerSessionHealthCheck>("customer-session-store", tags: ["deep"])
     .AddCheck<MortgageDependencyHealthCheck>("mortgage-dependencies", tags: ["dependencies"]);
 var sessionProvider = builder.Configuration["Session:Provider"] ?? "Memory";
 if (string.Equals(sessionProvider, "Redis", StringComparison.OrdinalIgnoreCase))
@@ -106,10 +106,15 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseMiddleware<RequestTelemetryMiddleware>();
+app.UseMiddleware<TemporaryUnavailableMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
-app.UseSession();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), branch =>
+{
+    branch.UseSession();
+    branch.UseMiddleware<ReliableSessionMiddleware>();
+});
 app.UseAuthorization();
 
 app.MapControllerRoute(
@@ -121,11 +126,15 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("ready")
+    Predicate = _ => false
 });
 app.MapHealthChecks("/health/dependencies", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("dependencies")
+}).RequireRateLimiting("dependency-check");
+app.MapHealthChecks("/health/deep", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("deep")
 }).RequireRateLimiting("dependency-check");
 
 app.Run();

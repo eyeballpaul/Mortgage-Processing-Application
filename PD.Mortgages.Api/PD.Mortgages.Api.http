@@ -137,6 +137,9 @@ X-Submission-Key: {{submissionKey}}
 ### Check the configured product catalog and service credential (internal API)
 GET {{baseUrl}}/health/dependencies
 
+### Manually check mortgage storage, the product catalogue and eligibility
+GET {{baseUrl}}/health/deep
+
 ### Submit as staff
 POST {{baseUrl}}/api/v1/mortgages/{{applicationId}}/submit
 Authorization: Bearer {{staffToken}}

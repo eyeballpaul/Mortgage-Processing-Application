@@ -210,9 +210,9 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 	  ]
 	  // Controls replica counts and scaling behavior.
 	  scale: {
-		// One replica limits prototype compute; there is no configured scale-out.
+		// Allow HTTP traffic to wake the app, while limiting prototype compute.
 		// Sets the minimum number of workload replicas.
-		minReplicas: 1
+		minReplicas: 0
 		// Caps the number of workload replicas.
 		maxReplicas: 1
 	  }

@@ -1,6 +1,5 @@
-// Deploy the continuous publisher that reads leased outbox rows from Mortgage
-// SQL and sends them to Service Bus. This background app has no ingress and
-// intentionally keeps one replica running to poll continuously.
+// Deploy the event-driven publisher that reads leased outbox rows from Mortgage
+// SQL when a Service Bus wake-up arrives. This app has no ingress.
 // Deploys this template at resource-group scope.
 targetScope = 'resourceGroup'
 
@@ -21,6 +20,10 @@ param outboxPublisherIdentityId string
 param sqlServerFqdn string
 // Service Bus namespace hostname used by messaging clients.
 param serviceBusFqdn string
+// Namespace name and scaler identity for the wake-up queue.
+param serviceBusName string
+// Resource ID of the managed identity used by the scaler.
+param notificationsScalerIdentityId string
 // Queue name used for submission notifications.
 param serviceBusQueueName string
 // Image selection and resource metadata.
@@ -33,8 +36,7 @@ param appTags object
 // Azure region in which resources are deployed.
 param location string
 
-// Create one always-on, non-ingress Container App. Its separate user-assigned
-// identity receives only the SQL outbox and queue sender permissions.
+// Create a non-ingress app with scoped SQL and queue permissions.
 resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
   // Identifies this Azure resource within its deployment scope.
   name: 'outbox-publisher'
@@ -50,6 +52,8 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
       '${pullIdentityId}': {}
       // Adds this managed identity to the assigned identity set.
       '${outboxPublisherIdentityId}': {}
+      // Attach the identity used only by the platform scaler.
+      '${notificationsScalerIdentityId}': {}
     }
   }
   // Configures the settings for this resource or entry.
@@ -64,6 +68,11 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
       // Pull the image with the registry identity, not the queue sender identity.
       // Configures authenticated container image pulls.
       registries: [{ /* Identifies the container registry used for image pulls. */ server: registryServer, /* Selects the managed identity for this operation. */ identity: pullIdentityId }]
+      // Prevent the container from using the privileged scaler and pull identities.
+      identitySettings: [
+        { /* Identifies the scaler identity. */ identity: notificationsScalerIdentityId, /* Restricts its use to the platform. */ lifecycle: 'None' }
+        { /* Identifies the registry identity. */ identity: pullIdentityId, /* Restricts its use to the platform. */ lifecycle: 'None' }
+      ]
     }
     // Defines the workload containers and replica settings.
     template: {
@@ -75,13 +84,14 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
         // Selects the container image, preferring an immutable reference when supplied.
         image: empty(imageRef) ? '${registryServer}/outbox-publisher:${imageTag}' : imageRef
         // Configure the publisher's Entra identity, queue destination and
-        // continuous (not run-once) polling mode.
+        // event-driven (not run-once) processing.
         // Passes configuration and secret references to the container.
         env: [
           { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: outboxPublisherIdentityClientId }
           { /* Identifies the setting for the notification processing switch. */ name: 'Notifications__Enabled', /* Configures the notification processing switch. */ value: 'true' }
           { /* Identifies the setting for the notification messaging namespace. */ name: 'Notifications__ServiceBusNamespace', /* Configures the notification messaging namespace. */ value: serviceBusFqdn }
           { /* Identifies the setting for the notification queue. */ name: 'Notifications__QueueName', /* Configures the notification queue. */ value: serviceBusQueueName }
+          { /* Identifies the wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Selects the dedicated wake-up queue. */ value: 'outbox-wakeups' }
           { /* Identifies the setting for the single-run mode for the outbox publisher. */ name: 'OutboxPublisher__RunOnce', /* Configures the single-run mode for the outbox publisher. */ value: 'false' }
           { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=mortgages;Authentication=Active Directory Managed Identity;User Id=${outboxPublisherIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
         ]
@@ -91,11 +101,32 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
       }]
       // Controls replica counts and scaling behavior.
       scale: {
-        // A single continuously running replica checks the outbox every poll interval.
+        // The Service Bus scaler wakes one replica when a signal arrives.
         // Sets the minimum number of workload replicas.
-        minReplicas: 1
+        minReplicas: 0
         // Caps the number of workload replicas.
         maxReplicas: 1
+        // Defines the event that wakes the publisher.
+        rules: [{
+          // Names the scaling rule.
+          name: 'outbox-wakeups'
+          // Configures Service Bus queue-based scaling.
+          custom: {
+            // Selects the Service Bus scaler.
+            type: 'azure-servicebus'
+            // Selects the platform-only scaler identity.
+            identity: notificationsScalerIdentityId
+            // Supplies the namespace and queue to monitor.
+            metadata: {
+              // Identifies the namespace.
+              namespace: serviceBusName
+              // Identifies the wake-up queue.
+              queueName: 'outbox-wakeups'
+              // A single message triggers scaling.
+              messageCount: '1'
+            }
+          }
+        }]
       }
     }
   }

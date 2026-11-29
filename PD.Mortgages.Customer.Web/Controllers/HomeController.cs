@@ -31,7 +31,7 @@ public sealed class HomeController(IMortgageApplicationService applicationServic
             }
             catch (HttpRequestException)
             {
-                TempData["Notice"] = "We couldn’t check your saved application just now. Please try again later.";
+                TempData["Notice"] = "We couldn’t check your saved application because the service is temporarily unavailable. Please try again later.";
             }
         }
 

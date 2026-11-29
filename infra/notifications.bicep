@@ -10,9 +10,12 @@ targetScope = 'resourceGroup'
 param location string = resourceGroup().location
 
 // The caller supplies the existing publisher identity name for sender access.
-@description('User-assigned managed identity used by the continuously running outbox publisher.')
+@description('User-assigned managed identity used by the event-driven outbox publisher.')
 // Name of the managed identity used by the outbox publisher.
 param outboxPublisherIdentityName string
+
+// Name of the Mortgage API identity that signals newly committed outbox entries.
+param mortgagesIdentityName string
 
 // The caller supplies the existing worker identity name for receiver access.
 @description('Managed identity used by the notification worker.')
@@ -39,6 +42,12 @@ var ownerRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions'
 resource outboxPublisherIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
   // Identifies this Azure resource within its deployment scope.
   name: outboxPublisherIdentityName
+}
+
+// Reference the API identity for permission to send publisher wake-ups.
+resource mortgagesIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
+  // Identifies this Azure resource within its deployment scope.
+  name: mortgagesIdentityName
 }
 
 // Reference the existing worker identity so it can receive queue messages.
@@ -102,6 +111,57 @@ resource queue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
     deadLetteringOnMessageExpiration: true
     // Sets the default message retention period.
     defaultMessageTimeToLive: 'P14D'
+  }
+}
+
+// Keep wake-up signals separate from the actual notification messages.
+resource wakeQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
+  // Places this child resource under its parent.
+  parent: serviceBus
+  // Identifies this Azure resource within its deployment scope.
+  name: 'outbox-wakeups'
+  // Configures message delivery and retention.
+  properties: {
+    // Dead-letter repeated failures for operator inspection.
+    maxDeliveryCount: 10
+    // Preserve expired messages in the dead-letter queue.
+    deadLetteringOnMessageExpiration: true
+    // Retain wake-up signals for up to 14 days.
+    defaultMessageTimeToLive: 'P14D'
+  }
+}
+
+// Grant the Mortgage API identity permission to send application wake-up signals.
+resource wakeSender 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  // Limits the role assignment to the wake-up queue.
+  scope: wakeQueue
+  // Derives a repeatable assignment name.
+  name: guid(wakeQueue.id, mortgagesIdentity.id, senderRole)
+  // Grants the sender role to the API identity.
+  properties: {
+    // Identifies the directory principal receiving the role.
+    principalId: mortgagesIdentity.properties.principalId
+    // Specifies the type of directory principal.
+    principalType: 'ServicePrincipal'
+    // Selects the Azure role granted by this assignment.
+    roleDefinitionId: senderRole
+  }
+}
+
+// The publisher consumes wake-up signals without access to other queues.
+resource wakeReceiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  // Limits the role assignment to the wake-up queue.
+  scope: wakeQueue
+  // Derives a repeatable assignment name.
+  name: guid(wakeQueue.id, outboxPublisherIdentity.id, receiverRole)
+  // Grants the receiver role to the publisher identity.
+  properties: {
+    // Identifies the directory principal receiving the role.
+    principalId: outboxPublisherIdentity.properties.principalId
+    // Specifies the type of directory principal.
+    principalType: 'ServicePrincipal'
+    // Selects the Azure role granted by this assignment.
+    roleDefinitionId: receiverRole
   }
 }
 

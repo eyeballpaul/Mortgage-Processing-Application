@@ -6,9 +6,18 @@ internal app-level ingress and are reachable only within that environment.
 Four SQL databases and private SQL and Blob endpoints use one VNet with a
 dedicated Container Apps subnet and a separate private-endpoint subnet. Azure
 Container Registry and Service Bus remain Basic and publicly reachable with
-identity-based access. This is a prototype: use fictional data only. The
-continuous outbox publisher, separate worker, its scale rule and the updated
-workflows have not yet been validated live.
+identity-based access. This is a prototype: use fictional data only. To reduce
+idle cost, the web apps, APIs, event-driven outbox publisher and notification
+worker are configured to scale to zero. The updated publisher, worker, scaling
+rules and workflows have not yet been validated live. These choices trade
+availability and delivery guarantees for lower prototype cost; see the
+[productionisation roadmap](docs/production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
+
+Scaling to zero is not a whole-environment pause: other resources may still
+incur charges, and the budget is an alert, not a spending cap. The SQL free
+offer can make a database unavailable until the following month if its free
+allowance is exhausted. For cost, health-check and manual notification recovery
+details, see [monitoring, retries and cost](docs/azure-advanced-deployment.md#monitoring-retries-and-cost).
 
 For detailed first-time setup, see the [setup-from-scratch guide](docs/azure-setup-from-scratch.md).
 

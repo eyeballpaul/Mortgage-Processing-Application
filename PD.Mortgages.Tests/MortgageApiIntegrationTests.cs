@@ -338,6 +338,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/dependencies", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/deep", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private sealed class UnavailableCatalog : IProductCatalogClient

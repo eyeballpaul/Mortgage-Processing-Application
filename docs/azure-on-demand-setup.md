@@ -114,8 +114,8 @@ deleted and recreated.
 #### Add the outbox publisher and notification identities and permissions
 
 The publisher and separate worker need three more retained identities. The
-publisher sends outbox events; the worker identity receives messages; a
-scaler-only identity reads queue metrics. The scaler uses
+publisher receives wake-ups and sends outbox events; the worker identity
+receives messages; a scaler-only identity reads queue metrics. The scaler uses
 namespace-scoped **Azure Service Bus Data Owner**, a powerful role that can
 manage entities and send and receive messages. The container cannot use that
 scaler identity. This follows Microsoft's
@@ -149,11 +149,15 @@ the new setup still needs live Azure validation.
 3. Check the printed subscription group, GitHub principal and permission
    summary. Type `yes` only if they are correct. The script creates the three
    identities if missing and extends the existing conditioned group-scoped
-   administrator assignment. It permits **Data Sender only for the publisher**,
-   **Data Receiver only for the worker** and **Data Owner only for the scaler**,
+   administrator assignment. It adds **Data Sender for the publisher**,
+   **Data Receiver for the worker and publisher** and **Data Owner for the scaler**,
    for both assignment and removal; it preserves the existing condition. It
    refuses an unconditioned or ambiguous existing assignment. If it fails,
    read the error and review Azure before retrying.
+   The standard existing group condition must also allow Data Sender for the
+   Mortgage API identity so the deployment can grant it access to the wake-up
+   queue. The extension does not add that API permission. Rerun this setup
+   before reconciling an existing deployment after these publisher changes.
 4. The script reports when the extension is already present or when the
    restricted permissions are ready. In Azure Portal → resource group → **Resources**, confirm
    `mortgage-demo-env-outbox-publisher`, `mortgage-demo-env-notifications` and

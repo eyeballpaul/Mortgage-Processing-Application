@@ -237,8 +237,8 @@ module databaseBootstrap './apps/database-bootstrap.bicep' = if (deployBootstrap
   }
 }
 
-// Run a continuously hosted worker for the transactional outbox. It receives
-// only scoped SQL outbox permissions and Service Bus sender access.
+// Run an event-driven worker for the transactional outbox. It receives scoped
+// SQL outbox, wake-up receiver and notification sender permissions.
 module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
   // Identifies this Azure resource within its deployment scope.
   name: 'outbox-publisher-deployment'
@@ -258,6 +258,10 @@ module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
     // Passes service Bus namespace hostname used by messaging clients.
     serviceBusFqdn: foundation.outputs.serviceBusFqdn
+    // Passes the Service Bus namespace name for the publisher scaler.
+    serviceBusName: foundation.outputs.serviceBusName
+    // Passes the scaler identity, which is not exposed to the container.
+    notificationsScalerIdentityId: foundation.outputs.notificationsScalerIdentityId
     // Passes queue name used for submission notifications.
     serviceBusQueueName: foundation.outputs.serviceBusQueueName
     // Passes image tag used when an immutable image reference is not supplied.
@@ -394,6 +398,8 @@ module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
     customerSessionsIdentityClientId: foundation.outputs.customerSessionsIdentityClientId
     // Passes sQL server hostname used by database clients.
     sqlServerFqdn: foundation.outputs.sqlServerFqdn
+    // Passes the Service Bus namespace used to signal the publisher.
+    serviceBusFqdn: foundation.outputs.serviceBusFqdn
     // Passes internal Products API hostname used by Mortgage API.
     productsApiFqdn: productsApi!.outputs.fqdn
     // Passes internal Eligibility API hostname used by Mortgage API.
@@ -532,7 +538,7 @@ output databaseServerName string = foundation.outputs.sqlServerFqdn
 // The job name lets the script start and monitor database preparation.
 // Returns the deployment’s database bootstrap job name for downstream use.
 output databaseBootstrapJobName string = deployBootstrap ? databaseBootstrap!.outputs.jobName : ''
-// The app name identifies the continuously running outbox publisher.
+// The app name identifies the event-driven outbox publisher.
 // Returns the deployment’s outbox publisher app name for downstream use.
 output outboxPublisherAppName string = deployApps ? outboxPublisher!.outputs.appName : ''
 // The Mortgage identity name identifies the runtime identity to scripts.

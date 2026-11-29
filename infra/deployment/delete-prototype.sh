@@ -120,7 +120,7 @@ classify() {
       elif $type == "microsoft.storage/storageaccounts/blobservices/containers" and
         ($name | oneof([($storage + "/default/mortgage-documents"), ($storage + "/default/data-protection"), ($storage + "/default/staff-data-protection")])) then "child"
       elif $type == "microsoft.servicebus/namespaces/queues" and
-        ($name | test("^mortgage-sb-[a-z0-9]{13}/submission-notifications$")) then "child"
+        ($name | test("^mortgage-sb-[a-z0-9]{13}/(submission-notifications|outbox-wakeups)$")) then "child"
       else "unknown" end;
     if type != "array" then error("Resource listing is not an array") else
       map(if (.id | type != "string") or (.name | type != "string") or (.type | type != "string") or

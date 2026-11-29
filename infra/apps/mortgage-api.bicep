@@ -20,6 +20,8 @@ param customerSessionsIdentityClientId string
 // Private SQL host and internal URLs for the Products and Eligibility APIs.
 // SQL server hostname used by database clients.
 param sqlServerFqdn string
+// Service Bus namespace used for publisher wake-up signals.
+param serviceBusFqdn string
 // Internal Products API hostname used by Mortgage API.
 param productsApiFqdn string
 // Internal Eligibility API hostname used by Mortgage API.
@@ -148,6 +150,8 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the forwarded header handling behind the proxy. */ name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', /* Configures the forwarded header handling behind the proxy. */ value: 'true' }
             { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: mortgagesIdentityClientId }
             { /* Identifies the setting for the notification worker hosting mode. */ name: 'Notifications__WorkerModel', /* Configures the notification worker hosting mode. */ value: 'separate' }
+            { /* Identifies the messaging namespace setting. */ name: 'Notifications__ServiceBusNamespace', /* Supplies the Service Bus namespace. */ value: serviceBusFqdn }
+            { /* Identifies the publisher wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Supplies the dedicated wake-up queue. */ value: 'outbox-wakeups' }
             // These IDs identify the trusted tenant, API and calling apps.
             { /* Identifies the setting for the Entra directory tenant ID. */ name: 'AzureAd__TenantId', /* Configures the Entra directory tenant ID. */ value: tenant().tenantId }
             { /* Identifies the setting for the Entra application client ID. */ name: 'AzureAd__ClientId', /* Configures the Entra application client ID. */ value: mortgageApiClientId }
@@ -178,9 +182,9 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
           ]
         }
       ]
-      // Keep one replica available for the prototype, with a small scale-out ceiling.
+      // Allow HTTP traffic to wake the API and scale it back to zero when idle.
       // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 1, /* Caps the number of workload replicas. */ maxReplicas: 2 }
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 2 }
     }
   }
   // Passes metadata applied to deployed resources.

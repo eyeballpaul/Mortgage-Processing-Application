@@ -72,7 +72,7 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = staffPolicy;
 });
 builder.Services.AddHealthChecks()
-    .AddCheck<MortgageApiHealthCheck>("mortgage-api", tags: ["ready"]);
+    .AddCheck<MortgageApiHealthCheck>("mortgage-api", tags: ["deep"]);
 builder.Services.AddOptions<ApplicationSecurityOptions>()
     .BindConfiguration(ApplicationSecurityOptions.SectionName)
     .ValidateOnStart();
@@ -87,6 +87,7 @@ var app = builder.Build();
 app.UseMiddleware<RequestTelemetryMiddleware>();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+app.UseMiddleware<TemporaryUnavailableMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
@@ -94,7 +95,8 @@ app.UseAuthorization();
 app.MapStaticAssets().AllowAnonymous();
 app.MapControllerRoute(name: "default", pattern: "{controller=Applications}/{action=Index}/{id?}");
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/deep", new HealthCheckOptions { Predicate = check => check.Tags.Contains("deep") });
 app.Run();
 
 public partial class Program { }

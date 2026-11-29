@@ -28,8 +28,9 @@ security boundary. In particular:
   does not support Private Link.
 - Customer abuse limiting is in-process and per replica. It is not a
   distributed control or a reliable client-identity boundary behind a proxy.
-- Staff token caching is in memory. The separate notification worker and its
-  scale-to-zero behavior still need live Azure validation.
+- Staff token caching is in memory. The event-driven publisher, separate
+  notification worker and their scale-to-zero behavior still need live Azure
+  validation.
 - Audit entries are stored with application data; that alone does not provide
   a tamper-evident, centrally monitored security audit service.
 - The deployment is single-region and does not provide a complete, tested
@@ -39,6 +40,63 @@ security boundary. In particular:
   capacity.
 
 These are examples of work to resolve, not an exhaustive risk assessment.
+
+## Productionising the prototype cost safeguards
+
+The lightweight probes, zero minimum replicas, free SQL allowance and
+event-driven publisher are deliberate measures to reduce the cost of an
+occasionally used demonstration. They can add cold-start delays, leave a
+database unavailable after its free allowance is exhausted, and leave an
+outbox event pending after a lost wake-up. They are not a production service
+level or a guarantee of savings. Before using these designs for a real service:
+
+- **Health and monitoring:** Keep liveness independent of downstream services
+  so a database outage does not cause a restart storm. Design readiness and
+  degraded modes around each app's actual ability to serve traffic, avoiding
+  cascading failures. Add controlled dependency checks, independent synthetic
+  customer and staff journeys, and alerts for dependency failure, latency,
+  replica availability and SQL exhaustion. Restrict deep-check access and
+  response detail, and select frequency and timeouts deliberately; the
+  prototype's public, per-replica rate-limited deep check is not a production
+  monitoring or access-control strategy.
+- **Capacity and availability:** Set minimum and maximum replicas, warm
+  capacity, scaling rules, zones and database capacity from agreed availability
+  and latency objectives and measured load. Retain scale-to-zero only where
+  cold starts and failure recovery meet those objectives. Provision a SQL
+  tier and spending policy suitable for continuous operation rather than
+  relying on the prototype's free-limit exhaustion setting. Test SQL resume,
+  connection pooling, traffic spikes and regional failure.
+- **Outbox delivery:** Keep the transactional SQL outbox, but add an automatic,
+  independently operated reconciliation mechanism, such as a scheduled drain
+  or a suitably designed change-data-capture publisher, so lost wake-ups and
+  expired leases cannot leave events pending indefinitely. Set delivery
+  objectives and alert on oldest unpublished event, retries and dead letters;
+  provide controlled replay and test SQL/queue outages and crashes. Preserve
+  idempotent consumers and duplicate handling: SQL and a Service Bus send
+  are not one atomic transaction. A schedule or continuously available
+  processor also has a cost and must meet the chosen recovery objective.
+- **Background maintenance:** The prototype runs draft maintenance inside
+  Mortgage API replicas, so it may query SQL while replicas run and will not
+  run when they are all at zero. Move time-critical expiry and cleanup to an
+  independently scheduled, monitored and idempotent process with suitable
+  retry and concurrency controls. Test it during application and database
+  outages.
+- **Customer experience and data safety:** Retain clear temporary-unavailable
+  responses and submission status recovery, but define retry, timeout,
+  accessibility and support behavior for each failure mode. Protect against
+  duplicate submissions when an outcome is uncertain. Review customer session
+  durability and the cost of buffering responses before committing session
+  changes, including concurrent document downloads; load-test with real
+  deployment settings. Replace the staff in-memory token cache with an
+  appropriate shared, protected cache if the availability design requires it.
+- **Cost governance:** Forecast and monitor the cost of warm capacity,
+  database compute, queues, networking, logging, backups and recovery.
+  Configure accountable alerts and operational responses; budgets alone do
+  not stop charges. Production changes need separate security, privacy,
+  resilience and operational approval, not just a larger budget.
+
+Validate these choices end to end in a production-like environment; the current
+Azure scale-from-zero, wake-up delivery and recovery behavior remains unverified.
 
 ## Roadmap
 

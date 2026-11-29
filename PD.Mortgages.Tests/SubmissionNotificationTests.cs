@@ -23,6 +23,7 @@ using PD.Mortgages.Infrastructure.Storage;
 using PD.Mortgages.DatabaseBootstrap;
 using SubmissionMessage = MortgageApi::PD.Mortgages.Events.SubmissionMessage;
 using SubmissionOutboxPublisher = OutboxPublisher::PD.Mortgages.OutboxPublisher.SubmissionOutboxPublisher;
+using OutboxWakeupService = OutboxPublisher::PD.Mortgages.OutboxPublisher.OutboxWakeupService;
 using NotificationServiceBus = OutboxPublisher::PD.Mortgages.Events.NotificationServiceBus;
 using NotificationsDbContext = NotificationWorker::PD.Notifications.Worker.NotificationsDbContext;
 using WorkerMessage = NotificationWorker::PD.Mortgages.Events.SubmissionMessage;
@@ -58,6 +59,29 @@ public sealed class ServiceBusEmulatorFactAttribute : FactAttribute
 
 public sealed class SubmissionNotificationTests
 {
+    [Fact]
+    public async Task WakeupDrainsEveryBatchBeforeCompletingMessage()
+    {
+        var args = new TestMessageArgs(BinaryData.FromString("publish-outbox"), Guid.NewGuid().ToString("D"));
+        var counts = new Queue<int>([50, 1, 0]);
+        await OutboxWakeupService.ProcessWakeupAsync(args, _ =>
+        {
+            Assert.False(args.Completed);
+            return Task.FromResult(counts.Dequeue());
+        });
+        Assert.True(args.Completed);
+        Assert.Empty(counts);
+    }
+
+    [Fact]
+    public async Task WakeupIsNotCompletedWhenPublishingFails()
+    {
+        var args = new TestMessageArgs(BinaryData.FromString("publish-outbox"), Guid.NewGuid().ToString("D"));
+        await Assert.ThrowsAsync<IOException>(() =>
+            OutboxWakeupService.ProcessWakeupAsync(args, _ => throw new IOException("unavailable")));
+        Assert.False(args.Completed);
+    }
+
     [Fact]
     public async Task LocalEmulatorRequiresDevelopmentAndLoopback()
     {

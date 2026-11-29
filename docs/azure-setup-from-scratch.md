@@ -311,17 +311,17 @@ those objects before running bootstrap.
    choose **yes** and confirm the repository.
 5. The script deploys the infrastructure, including one VNet with a delegated
    Container Apps subnet and a separate private-endpoint subnet; one shared
-   Container Apps environment; and a public Service Bus Basic
-   namespace and queue. It assigns the customer API role, builds eight images,
-   runs the private database bootstrap job and deploys seven apps,
-   including the continuously running outbox publisher. Record the customer and staff
+   Container Apps environment; and a public Service Bus Basic namespace with
+   notification and publisher wake-up queues. It assigns the customer API role,
+   builds eight images, runs the private database bootstrap job and deploys seven apps,
+   including the event-driven outbox publisher. Record the customer and staff
    URLs printed at the end. On failure, inspect
    the error; partial resources remain billable. A retry reapplies the template
    and can overwrite app settings, images and secrets. Use the intended source
    revision, existing names and matching secrets.
    The notification flow records a simulation only; it sends no email. An
-   earlier API-hosted simulation was observed in Azure; the separate worker
-   has not yet been tested live. See
+   earlier API-hosted simulation was observed in Azure; the event-driven
+   publisher and separate worker have not yet been tested live. See
    [notification setup and operations](azure-advanced-deployment.md#submission-notifications).
    The APIs have internal app-level ingress and are reachable only within the
    shared Container Apps environment. The
@@ -348,8 +348,11 @@ those objects before running bootstrap.
 3. Submit an application using fictional data and check that it appears in
    Staff Web. For the notification check, follow the
    [worker verification steps](azure-advanced-deployment.md#check-a-submission-notification);
-   no email is sent. The worker and its scale rule still need live validation.
-   Readiness checks alone do not verify sign-in, document upload or submission.
+   no email is sent. The publisher, worker and scaling rules still need live
+   validation. Lightweight readiness checks do not verify SQL, sign-in,
+   document upload or submission; the optional
+   [deep check](azure-advanced-deployment.md#monitoring-retries-and-cost)
+   can wake idle services and also does not verify the full journey.
    If access is denied, check the tenant, consent, exact role values and both
    enterprise-app assignments.
 

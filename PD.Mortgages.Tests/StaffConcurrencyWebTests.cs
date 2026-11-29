@@ -21,6 +21,16 @@ namespace PD.Mortgages.Tests;
 public sealed class StaffConcurrencyWebTests
 {
     [Fact]
+    public async Task StaffSeesTemporaryUnavailableWhenApiIsUnavailable()
+    {
+        using var factory = CreateFactory(new ConflictHandler { Unavailable = true });
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("temporarily unavailable", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task StartingStaffDraftRequiresPostAndAntiforgeryToken()
     {
         var transport = new ConflictHandler();
@@ -148,11 +158,14 @@ public sealed class StaffConcurrencyWebTests
         public Guid Id { get; } = Guid.NewGuid();
         public string? Version { get; private set; }
         public bool Submitted { get; init; }
+        public bool Unavailable { get; init; }
         public int CreationCount { get; private set; }
         public int ProductLookupCount { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (Unavailable)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             if (request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath.EndsWith("/staff", StringComparison.Ordinal))
                 CreationCount++;
             if (request.RequestUri!.AbsolutePath.EndsWith("/eligible-products", StringComparison.Ordinal))

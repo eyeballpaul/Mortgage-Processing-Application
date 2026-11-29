@@ -29,15 +29,22 @@ create/delete runs and recovery after group deletion, use the
 The template requests the Azure SQL free offer for each database, with
 `AutoPause` on exhaustion: once a database uses its monthly free allowance, it
 becomes unavailable until the following month. Availability of the offer depends
-on the subscription and its existing free databases. Running replicas and health
-checks can consume the allowance even when nobody is using the apps. The registry,
-private endpoints, logging, storage and other resources may still incur charges.
+on the subscription and its existing free databases. Running replicas,
+maintenance, connections and manual deep checks can consume the allowance even
+when nobody is using the apps; the lightweight platform probes do not query SQL.
+The registry, private endpoints, logging, storage and other resources may
+still incur charges.
 There is no verified pause/resume feature and no guaranteed £20 monthly cost.
 In Azure Cost Management, filter Cost analysis to the resource group and group
 by resource to identify actual charges; check the subscription scope for costs
-outside the group. Six continuously running apps, one Container Apps
+outside the group. Apps configured to scale to zero, one Container Apps
 environment, two subnets, two private endpoints and the Basic registry are
 important costs to monitor.
+
+These settings are intended to reduce **prototype idle cost**, not to meet
+production availability or delivery objectives. For the trade-offs and
+recommended production work, see the
+[productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
 
 The VNet has one delegated Container Apps subnet and a separate
 private-endpoint subnet. Customer and staff web apps have public HTTPS ingress.
@@ -50,18 +57,19 @@ Bus remain Basic and public as a prototype cost choice.
 
 ## Submission notifications
 
-The quickstart provisions a **public** Service Bus Basic namespace and one
-`submission-notifications` queue. Basic does not offer a private endpoint.
+The quickstart provisions a **public** Service Bus Basic namespace with
+`submission-notifications` and `outbox-wakeups` queues. Basic does not offer a private endpoint.
 SAS authentication is disabled. Mortgage API submission writes a durable
 outbox row in the same SQL transaction as the application and audit changes.
-A separately deployed, continuously running `outbox-publisher` Container App
-polls that table every 30 seconds, claims rows with five-minute SQL leases and
-sends messages using its own managed identity. Each batch processes at most
-50 events. Azure keeps one replica running even while the outbox is idle, which
-adds continuous compute cost; the configured budget is not a spending cap.
+A separately deployed `outbox-publisher` Container App scales from zero when
+the API sends a wake-up after committing. It claims rows with five-minute SQL
+leases and sends messages using its own managed identity, draining batches of
+up to 50. It scales back to zero after the queue is idle; scale-down is not
+instant. The configured budget is not a spending cap.
 The identity receives only `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` and
-queue-scoped Service Bus Data Sender. The API has neither Service Bus sender
-configuration nor sender-role access. The separate Notifications Worker
+queue-scoped Service Bus Data Sender on the notification queue and Data
+Receiver on the wake-up queue. The API has sender access to the wake-up queue.
+The separate Notifications Worker
 receives with its own identity and records a simulation in its own SQL
 database. **No email is sent.** Messages contain an event ID, application ID,
 type/version and timestamp.
@@ -77,14 +85,14 @@ The worker identity itself has only queue-scoped receive access. The exact
 scale-to-zero behavior, including the permissions and isolation, has **not
 yet been tested in Azure**.
 
-An earlier API-hosted publisher was observed in Azure; this separate continuous
+An earlier API-hosted publisher was observed in Azure; this event-driven
 publisher and worker have not been validated there. Health checks do not test
 the flow.
 
 ### Check a submission notification
 
 1. With the prototype running, submit a fictional application. The Mortgage
-   API saves the submission first; the publisher polls every 30 seconds.
+   API saves the submission first, then signals the publisher.
    Azure SQL resume or publisher startup can add delay.
 2. In Azure Portal, open the `mortgage-demo-env` Container Apps environment and select the
    `outbox-publisher` app. Inspect its replica and container
@@ -109,9 +117,10 @@ single-environment layout.
 
 An older deployment can still have the outbox publisher hosted inside
 `mortgage-api` and may have sender access assigned to that API identity. The
-updated reconciliation deploys the separate continuous app and updates the
-stack-managed sender assignment from the API identity to the publisher
-identity. Existing SQL leases coordinate publishers during transition. This
+updated reconciliation deploys the separate event-driven app and assigns the
+publisher permission to send to the notification queue. The API identity also
+needs sender access to the separate wake-up queue. Existing SQL leases
+coordinate publishers during transition. This
 stack migration has not been validated live; verify the role assignments in
 Azure before and after it. Quickstart refuses to proceed if it detects the
 legacy scheduled publisher job; use the one-button reconciliation workflow for
@@ -122,7 +131,7 @@ perform this infrastructure cutover.
    including the outbox-publisher identity and restricted role condition.
 2. Run [Everyday changes: one button](../AZURE_PROTOTYPE_GUIDE.md#everyday-changes-one-button)
    from `main`. Review the deployment plan; database bootstrap runs before the
-   apps, including the continuous publisher, are updated.
+   apps, including the event-driven publisher, are updated.
 3. Submit fictional customer and staff applications and follow
    [Check a submission notification](#check-a-submission-notification).
    Check publisher replica logs, Service Bus active/dead-letter counts and the
@@ -132,7 +141,7 @@ Subsequent pushes run checks but do not build images or change the queue,
 permissions, database or running apps. Use the
 [release guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype)
 for deliberate updates. A successful submission can precede publishing, because
-the continuously running outbox publisher retries later. File and in-memory providers do not create outbox
+the event-driven outbox publisher runs later. File and in-memory providers do not create outbox
 events. Aspire enables the publisher and worker with its
 [local emulator](../README.md#local-notification-processing) by default in
 Development; it does not connect to the Azure queue.
@@ -140,9 +149,11 @@ Development; it does not connect to the Azure queue.
 ### One-time GitHub deployment permission
 
 Follow [one-time setup](azure-on-demand-setup.md#2-allow-the-deployment-identity-to-manage-azure-resources).
-It preserves the existing group-scoped condition and adds three
-role/principal pairs: sender for the publisher, receiver for the worker and
-Data Owner for the scaler.
+It preserves the existing group-scoped condition and adds Data Sender and Data
+Receiver for the publisher, Data Receiver for the worker and Data Owner for the
+scaler. The existing condition must also permit Data Sender for the Mortgage API
+identity, as in the standard deployment permission setup. Re-run the notification
+permission setup with an Azure role administrator before deploying this change.
 Contributor and any other role assignments remain powerful; inspect them
 separately. No new Entra app registration, client secret or Service Bus key
 is needed. Register `Microsoft.ServiceBus` if required by the subscription.
@@ -150,16 +161,48 @@ Role propagation can take several minutes.
 
 ### Monitoring, retries and cost
 
-The publisher polls every 30 seconds, so normal publication latency is about
-30 seconds plus SQL resume or publisher recovery. A failed or interrupted claim
-becomes available after its five-minute lease and is picked up by a later poll.
-Sending followed by a crash can produce
+Wake-up processing depends on scaler polling and cold starts. A failed or
+interrupted claim becomes available after its five-minute lease. A SQL commit
+and Service Bus wake-up are not atomic; if the API logs `Outbox wake-up failed`
+or a wake-up is lost, the outbox remains pending until another wake-up or
+manual recovery. There is no automatic scheduled recovery. Sending followed by a crash can produce
 duplicates. The SQL simulation record
 deduplicates by event ID, but this is **at-least-once**, not exactly-once
 delivery. Processing errors are retried by Service Bus and eventually
 dead-lettered; invalid events are dead-lettered immediately. Active messages
 expire after 14 days and are moved to the dead-letter queue. Dead-lettered
 messages are not automatically deleted.
+
+To recover manually after the underlying issue is fixed:
+
+1. Inspect publisher logs and the `outbox-wakeups` active and dead-letter
+   counts. Wait at least five minutes after a failed publisher execution so
+   its SQL lease can expire. Confirm the publisher's previous execution has
+   stopped or completed.
+2. In Azure Portal, open the Service Bus namespace, select the
+   `outbox-wakeups` queue and open **Service Bus Explorer**. An administrator
+   must grant your user Azure Service Bus Data Sender on this queue (or another
+   suitable data-plane role); management Contributor alone is insufficient.
+3. Send a message containing `publish-outbox`. Verify the publisher scales up,
+   drains pending rows and the notification worker records the simulations.
+   Inspect the outbox and logs; a successful send alone does not prove delivery.
+   Inspect dead letters separately and do not discard them without review.
+
+For an on-demand deep check, request `https://<customer-host>/health/deep`. It
+tests customer sessions, mortgage SQL, Products and Eligibility, and can wake
+them from idle. Retry after cold starts. It does not test Blob, the notification
+pipeline or staff sign-in. This public endpoint is rate-limited per replica.
+For example, replace the host and run:
+
+```bash
+curl -i "https://<customer-host>/health/deep"
+```
+
+An unhealthy dependency returns HTTP 503; HTTP 200 does not prove the complete
+customer journey is working. Staff `/health/deep` requires staff authentication.
+When a required service is unavailable, the web apps display a temporary
+unavailability message; for an uncertain submission result, check the
+application status before retrying.
 
 Inspect the publisher app's replica logs, unpublished `SubmissionOutbox` rows,
 worker error logs,
@@ -224,7 +267,7 @@ Confirm the subscription, resource group, resource names, staff registration
 and GitHub repository carefully. If the group is missing, choose its region and
 the script creates it only after confirmation. It deploys the foundation,
 assigns the customer managed identity its API role, builds eight images, runs
-the private database bootstrap, deploys seven apps including the continuous
+the private database bootstrap, deploys seven apps including the event-driven
 publisher,
 adds the staff URL's `/signin-oidc` and `/signout-callback-oidc` paths without
 removing existing redirect URIs, and checks public readiness. Avoid changing
@@ -237,8 +280,9 @@ must match. The script grants the Azure permissions and, after readiness,
 updates `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and
 `AZURE_CONTAINER_REGISTRY` in the confirmed repository. It does not create an
 Entra app or federated credential. Its queue-scoped condition covers only the
-publisher sender and worker receiver assignments; the namespace-scoped scaler
-assignment requires the group-scoped condition. Neither condition grants
+publisher sender and worker receiver assignments on the notification queue;
+the wake-up queue assignments and namespace-scoped scaler assignment require
+the group-scoped condition. Neither condition grants
 runtime data access. Complete the
 [group-scoped setup and notification extension](azure-on-demand-setup.md#2-allow-the-deployment-identity-to-manage-azure-resources)
 for either GitHub deployment path. Choose no for manual GitHub setup if this

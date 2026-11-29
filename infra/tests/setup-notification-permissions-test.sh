@@ -63,6 +63,7 @@ printf 'yes\n' | bash "$root/infra/setup-notification-permissions.sh" > "$test_d
 jq -e '.condition | startswith("(original-condition) OR (") and
   contains("4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0") and contains("99999999-8888-7777-6666-555555555555") and
   contains("69a216fc-b8fb-44d8-bc22-1f3c2cd27a39") and contains("88888888-7777-6666-5555-444444444444") and
+  contains("99999999-8888-7777-6666-555555555555,88888888-7777-6666-5555-444444444444") and
   contains("090c5cfd-751d-490a-894a-3ce6f1109419") and contains("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee") and
   contains("@Request[Microsoft.Authorization/roleAssignments:PrincipalId]") and
   contains("@Resource[Microsoft.Authorization/roleAssignments:PrincipalId]")' "$TEST_DIR/assignment" >/dev/null

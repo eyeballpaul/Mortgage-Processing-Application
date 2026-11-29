@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +18,22 @@ namespace PD.Mortgages.Tests;
 
 public sealed class CustomerApplicationStartTests
 {
+    private static HttpClient CreateSessionTestClient(WebApplicationFactory<WizardController> factory, bool useKestrel)
+    {
+        if (useKestrel)
+        {
+            factory.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            factory.StartServer();
+            var addresses = factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
+            return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(Assert.Single(addresses))
+            };
+        }
+        factory.ClientOptions.AllowAutoRedirect = false;
+        return factory.CreateClient();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -67,7 +85,29 @@ public sealed class CustomerApplicationStartTests
     }
 
     [Fact]
-    public async Task ReadinessFailsWhenCustomerSessionStoreIsUnavailable()
+    public async Task DeepCheckDetectsUnavailableSessionStoreWithoutFailingReadiness()
+    {
+        var cache = new UnavailableCache();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddSingleton<IDistributedCache>(cache);
+                services.AddHttpClient("MortgageApiHealth").ConfigurePrimaryHttpMessageHandler(() => new HealthyApiHandler());
+            });
+        });
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(0, cache.CallCount);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/deep", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.True(cache.CallCount > 0);
+    }
+
+    [Fact]
+    public async Task SessionReadFailureShowsTemporaryUnavailable()
     {
         using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
         {
@@ -76,12 +116,43 @@ public sealed class CustomerApplicationStartTests
             {
                 services.RemoveAll<IDistributedCache>();
                 services.AddSingleton<IDistributedCache, UnavailableCache>();
-                services.AddHttpClient("MortgageApiHealth").ConfigurePrimaryHttpMessageHandler(() => new HealthyApiHandler());
             });
         });
         using var client = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
+        using var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("temporarily unavailable", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SessionWriteFailureDoesNotReturnSuccessfulStart(bool useKestrel)
+    {
+        var transport = new LostSubmissionHandler();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789"
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddSingleton<IDistributedCache, WriteFailingCache>();
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
+        });
+        using var client = CreateSessionTestClient(factory, useKestrel);
+        var page = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync("/application/start",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("temporarily unavailable", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -202,8 +273,10 @@ public sealed class CustomerApplicationStartTests
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedPost.StatusCode);
     }
 
-    [Fact]
-    public async Task StartingTwiceInTheSameSessionDoesNotCreateAnotherDraft()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartingTwiceInTheSameSessionDoesNotCreateAnotherDraft(bool useKestrel)
     {
         var transport = new CreateApplicationHandler();
         using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
@@ -218,7 +291,7 @@ public sealed class CustomerApplicationStartTests
                 services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
                     .ConfigurePrimaryHttpMessageHandler(() => transport));
         });
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var client = CreateSessionTestClient(factory, useKestrel);
         var html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
         var match = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
         Assert.True(match.Success);
@@ -371,14 +444,34 @@ public sealed class CustomerApplicationStartTests
 
     private sealed class UnavailableCache : IDistributedCache
     {
-        public byte[]? Get(string key) => throw new IOException("Session store unavailable.");
-        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => throw new IOException("Session store unavailable.");
-        public void Refresh(string key) => throw new IOException("Session store unavailable.");
-        public Task RefreshAsync(string key, CancellationToken token = default) => throw new IOException("Session store unavailable.");
-        public void Remove(string key) => throw new IOException("Session store unavailable.");
-        public Task RemoveAsync(string key, CancellationToken token = default) => throw new IOException("Session store unavailable.");
+        private int callCount;
+        public int CallCount => callCount;
+        private IOException Failure()
+        {
+            Interlocked.Increment(ref callCount);
+            return new IOException("Session store unavailable.");
+        }
+        public byte[]? Get(string key) => throw Failure();
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => throw Failure();
+        public void Refresh(string key) => throw Failure();
+        public Task RefreshAsync(string key, CancellationToken token = default) => throw Failure();
+        public void Remove(string key) => throw Failure();
+        public Task RemoveAsync(string key, CancellationToken token = default) => throw Failure();
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => throw Failure();
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => throw Failure();
+    }
+
+    private sealed class WriteFailingCache : IDistributedCache
+    {
+        public byte[]? Get(string key) => null;
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => Task.FromResult<byte[]?>(null);
+        public void Refresh(string key) { }
+        public Task RefreshAsync(string key, CancellationToken token = default) => Task.CompletedTask;
+        public void Remove(string key) { }
+        public Task RemoveAsync(string key, CancellationToken token = default) => Task.CompletedTask;
         public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => throw new IOException("Session store unavailable.");
-        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => throw new IOException("Session store unavailable.");
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) =>
+            throw new IOException("Session store unavailable.");
     }
 
     private sealed class LostSubmissionHandler : HttpMessageHandler
