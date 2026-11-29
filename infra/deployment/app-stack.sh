@@ -349,9 +349,9 @@ RUBY
     fi
     # Capture the stable configuration fingerprint used to detect an unchanged stack for subsequent application deployment stack reconciliation steps.
     fingerprint="$({ cat "$work/template.json" "$work/config.json"; printf '%s' "$secret_fingerprint"; } | openssl dgst -sha256 | awk '{print $NF}')"
-    # Avoid an ARM deployment when the template and all effective parameters are unchanged.
+    # A matching fingerprint is only a no-op while the owned resource still exists.
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
-    if [[ "$exists" == true && "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" == "$fingerprint" ]]; then
+    if [[ "$exists" == true && "$count" == 1 && "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" == "$fingerprint" ]]; then
       # Provide the operator with status or guidance for application deployment stack reconciliation.
       echo "$STACK_SERVICE infrastructure template is unchanged."
       # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.

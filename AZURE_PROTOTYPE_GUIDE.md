@@ -201,7 +201,8 @@ the one-button reconciliation workflow below.
    builds affected images, and runs migrations before dependent apps when
    needed. It updates changed app stacks and images and deletes removed app
    stacks. A shared foundation change reapplies its shared resources together;
-   unchanged application stacks are not reapplied.
+   unchanged application stacks are not reapplied unless their app or job is
+   missing and has been planned for recreation.
 5. Test customer and staff sign-in, a fictional submission, uploads and
    notifications as appropriate. Running resources and image builds cost
    money; the budget is an alert, not a cap.
@@ -214,7 +215,8 @@ workflow cannot prove schema compatibility. A failure may leave partial
 infrastructure, migrations or releases; inspect the error and retry after
 checking the current state. A timed-out bootstrap may still be running.
 Stack fingerprints detect changes to templates and supplied parameters, not
-every manual change or deletion made directly in Azure. If Azure was edited
+every manual change made directly in Azure. Missing apps and the bootstrap
+job are detected separately and planned for recreation. If Azure was edited
 outside the workflows, inspect it and recreate the disposable prototype if needed.
 
 For a new app, register its project and image in `infra/deployment/services.sh`

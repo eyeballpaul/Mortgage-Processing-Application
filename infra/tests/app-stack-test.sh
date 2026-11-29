@@ -117,6 +117,39 @@ if grep -q '^stack group create ' "$TEST_LOG"; then
     exit 1
 fi
 
+# A missing resource must be recreated even if its existing stack fingerprint matches.
+: > "$TEST_LOG"
+TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' TEST_APPS='[]' \
+  STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output"
+grep -q '^stack group create ' "$TEST_LOG"
+
+# The same recovery applies to a missing bootstrap job with an existing stack.
+cat > "$dir/template.json" <<'JSON'
+{"resources":[{"type":"Microsoft.App/jobs","name":"[format('{0}-bootstrap', parameters('environmentName'))]"}]}
+JSON
+cat > "$dir/parameters.json" <<'JSON'
+{"parameters":{"environmentName":{"value":"mortgage-demo-env"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/database-bootstrap:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+JSON
+jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
+  "$STACK_PARAMETERS" > "$dir/config.json"
+job_fingerprint="$(cat "$dir/template.json" "$dir/config.json" | openssl dgst -sha256 | awk '{print $NF}')"
+: > "$TEST_LOG"
+TEST_STACKS='[{"name":"pd-app-database-bootstrap"}]' \
+  TEST_STACK="$(stack_json database-bootstrap "$group/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" "$job_fingerprint")" \
+  STACK_SERVICE=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
+  STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output"
+grep -q '^stack group create ' "$TEST_LOG"
+
+# Restore the application fixture for the remaining safety checks.
+cat > "$dir/template.json" <<'JSON'
+{"resources":[{"type":"Microsoft.App/containerApps","name":"[parameters('name')]"}]}
+JSON
+cat > "$dir/parameters.json" <<'JSON'
+{"parameters":{"name":{"value":"eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+JSON
+jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
+  "$STACK_PARAMETERS" > "$dir/config.json"
+
 # Secret fingerprints require the stable key, detect rotation, and never expose secret material.
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq '.parameters = {"secret":{"type":"secureString"}}' "$dir/template.json" > "$dir/output"
