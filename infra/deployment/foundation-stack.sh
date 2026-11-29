@@ -143,6 +143,14 @@ if [[ -n "$migrated_sha" && "$migrated_sha" != "$fingerprint" ]]; then
   # Stop owned foundation deployment stack when the current validation or operation cannot safely continue.
   exit 1
 fi
+# Do not mark an absent or concurrently changed foundation as migrated.
+if [[ -n "$migrated_sha" && ( "$exists" != true ||
+      "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" != "$migrated_sha" ) ]]; then
+  # Report the changed foundation so it can be inspected before retrying.
+  echo "The deployed foundation changed since bootstrap; migration state was not recorded." >&2
+  # Preserve the migration marker safety boundary.
+  exit 1
+fi
 # Gate owned foundation deployment stack on the prerequisite expressed in this condition.
 if [[ "$exists" == true ]]; then
   # Capture the validated current fingerprint for subsequent owned foundation deployment stack steps.

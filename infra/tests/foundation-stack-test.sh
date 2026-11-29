@@ -188,6 +188,42 @@ if grep -q '^stack group create ' "$TEST_LOG"; then
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
 
+# A valid marker must not overwrite a foundation changed after bootstrap.
+: > "$TEST_LOG"
+if TEST_STACKS='[{"name":"pd-foundation"}]' STACK_MIGRATED_SHA="$fingerprint" \
+  TEST_STACK="$(stack_json "$group/providers/Microsoft.Network/virtualNetworks/demo" "different")" \
+  bash infra/deployment/foundation-stack.sh > "$dir/output" 2>&1; then
+  # Report the safety failure.
+  echo "A changed deployed foundation accepted a stale migration marker." >&2
+  # Fail without allowing an infrastructure deployment.
+  exit 1
+fi
+# Confirm the stale marker did not trigger a stack update.
+if grep -q '^stack group create ' "$TEST_LOG"; then
+  # Report the unexpected deployment.
+  echo "A stale migration marker reapplied the foundation." >&2
+  # Fail the regression scenario.
+  exit 1
+fi
+
+# A valid but mismatched input fingerprint must also be rejected.
+: > "$TEST_LOG"
+if TEST_STACKS='[{"name":"pd-foundation"}]' \
+  STACK_MIGRATED_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+  bash infra/deployment/foundation-stack.sh > "$dir/output" 2>&1; then
+  # Report an incorrect input fingerprint.
+  echo "A different migration fingerprint was accepted." >&2
+  # Fail this regression scenario.
+  exit 1
+fi
+# Confirm no update occurred for the mismatched inputs.
+if grep -q '^stack group create ' "$TEST_LOG"; then
+  # Report the unexpected deployment.
+  echo "A mismatched migration fingerprint reapplied the foundation." >&2
+  # Fail this regression scenario.
+  exit 1
+fi
+
 # The shared foundation template must never take ownership of application workloads.
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq '.resources += [{"type":"Microsoft.App/containerApps","name":"unexpected"}]' "$dir/template.json" > "$dir/output"

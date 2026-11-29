@@ -80,7 +80,7 @@ cleanup() {
   # Capture the exit status of the operation being handled for subsequent prototype infrastructure and application reconciliation steps.
   local status=$?
   # Manage local files required by prototype infrastructure and application reconciliation.
-  rm -f -- "$work/parameters.json" "$work/plan.json" "$work/manifest.json" || status=1
+  rm -f -- "$work/parameters.json" "$work/foundation-parameters.json" "$work/plan.json" "$work/manifest.json" || status=1
   # Manage local files required by prototype infrastructure and application reconciliation.
   rmdir "$work" || status=1
   # Gate prototype infrastructure and application reconciliation on the prerequisite expressed in this condition.
@@ -129,6 +129,23 @@ done < <(jq -r '.[] | select(.tags["pd-owner"] == "mortgage-prototype" and
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
 # Perform the next required step in prototype infrastructure and application reconciliation.
 bash infra/deployment/foundation-stack.sh
+# If the first deployment created SQL, switch to its safe existing-server parameters
+# before bootstrap so the migration marker refers to the stable foundation.
+if jq -e '.parameters.createSqlServer.value == true' "$STACK_PARAMETERS" >/dev/null; then
+  # Rediscover the server created by the foundation deployment.
+  STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
+  # Stop rather than reapply creation-only administrator settings to an existing server.
+  if ! jq -e '.parameters.createSqlServer.value == false' "$STACK_PARAMETERS" >/dev/null; then
+    # Report that the newly created SQL server could not be verified.
+    echo "The SQL server was not found after foundation deployment; retry after verifying Azure." >&2
+    # Prevent bootstrap and app releases against an uncertain foundation.
+    exit 1
+  fi
+  # Apply the existing-server foundation before recording migration state.
+  bash infra/deployment/foundation-stack.sh
+fi
+# Preserve the exact foundation inputs while application parameters are generated.
+cp -- "$STACK_PARAMETERS" "$work/foundation-parameters.json"
 # Perform the next required step in prototype infrastructure and application reconciliation.
 bash infra/deployment/plan-apps.sh
 # Gate prototype infrastructure and application reconciliation on the prerequisite expressed in this condition.
@@ -212,10 +229,9 @@ if [[ "$(jq -r '.bootstrapBuild' "$APP_PLAN")" == true || "$migrated_sha" != "$f
   # Record state needed by subsequent steps in prototype reconciliation.
   RELEASE_SERVICE=database-bootstrap RELEASE_COMMIT="$GITHUB_SHA" RELEASE_DIGEST="$bootstrap_digest" \
     bash infra/deployment/deploy-image.sh
-  # Record state needed by subsequent steps in prototype reconciliation.
-  STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
-  # Record state needed by subsequent steps in prototype reconciliation.
-  STACK_MIGRATED_SHA="$foundation_sha" bash infra/deployment/foundation-stack.sh
+  # Record migration only against the same foundation inputs applied before bootstrap.
+  STACK_PARAMETERS="$work/foundation-parameters.json" STACK_MIGRATED_SHA="$foundation_sha" \
+    bash infra/deployment/foundation-stack.sh
 fi
 
 # Apply each app's stack, then release its digest when the plan requires an update.

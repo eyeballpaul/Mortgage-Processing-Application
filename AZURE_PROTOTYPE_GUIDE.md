@@ -223,6 +223,12 @@ expand-and-contract migrations: old and new app versions may coexist, and the
 workflow cannot prove schema compatibility. A failure may leave partial
 infrastructure, migrations or releases; inspect the error and retry after
 checking the current state. A timed-out bootstrap may still be running.
+If migration-marker validation fails after bootstrap succeeds, inspect the
+foundation stack and bootstrap execution before retrying; app releases have
+not yet run, but infrastructure and database changes may already be present.
+The workflow preserves the applied foundation inputs for the marker and
+refuses to record it if the foundation changed. A retry can run bootstrap
+again when no matching marker was recorded.
 Stack fingerprints detect changes to templates and supplied parameters, not
 every manual change made directly in Azure. Missing apps and the bootstrap
 job are detected separately and planned for recreation. If Azure was edited

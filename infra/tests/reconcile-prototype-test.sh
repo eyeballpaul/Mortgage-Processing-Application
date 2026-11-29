@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 # Configure the test inputs or expected state for the scenario under test.
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-reconcile-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/log" "$dir/output" "$dir/migrated"; rmdir "$dir"' EXIT
+trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/log" "$dir/output" "$dir/migrated" "$dir/sql-created"; rmdir "$dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/gh" <<'MOCK'
@@ -42,9 +42,27 @@ cat > "$dir/bash" <<'MOCK'
 set -euo pipefail
 echo "helper $* ${STACK_TARGET:-} ${STACK_SERVICE:-} ${STACK_ACTION:-} ${RELEASE_SERVICE:-} ${ALLOW_CREATE:-} ${STACK_MIGRATED_SHA:-}" >> "$TEST_LOG"
 case "$1" in
-  infra/deployment/stack-parameters.sh) echo '{}' > "$STACK_PARAMETERS" ;;
+  infra/deployment/stack-parameters.sh)
+    if [[ "${STACK_TARGET:-}" == foundation ]]; then
+      if [[ "${TEST_SQL_TRANSITION:-false}" == true &&
+            ( "${TEST_SQL_STAYS_MISSING:-false}" == true || ! -f "$TEST_DIR/sql-created" ) ]]; then
+        echo '{"parameters":{"createSqlServer":{"value":true}}}' > "$STACK_PARAMETERS"
+      else
+        echo '{"parameters":{"createSqlServer":{"value":false}}}' > "$STACK_PARAMETERS"
+      fi
+    else
+      echo '{"applicationParameters":true}' > "$STACK_PARAMETERS"
+    fi ;;
   infra/deployment/foundation-stack.sh)
+    # Assert the foundation never receives overwritten application parameters.
+    jq -e '.parameters.createSqlServer.value | type == "boolean"' "$STACK_PARAMETERS" >/dev/null
+    create_sql="$(jq -r '.parameters.createSqlServer.value' "$STACK_PARAMETERS")"
+    echo "foundation createSqlServer=$create_sql marker=${STACK_MIGRATED_SHA:-}" >> "$TEST_LOG"
+    if [[ "$create_sql" == true ]]; then
+      touch "$TEST_DIR/sql-created"
+    fi
     if [[ -n "${STACK_MIGRATED_SHA:-}" ]]; then
+      [[ "$create_sql" == false ]]
       printf '%s' "$STACK_MIGRATED_SHA" > "$TEST_DIR/migrated"
     fi
     ;;
@@ -129,7 +147,35 @@ foundation_parameters_line="$(grep -n 'helper infra/deployment/stack-parameters.
 # Configure the test inputs or expected state for the scenario under test.
 foundation_marker_line="$(grep -n "helper infra/deployment/foundation-stack.sh .* $TEST_FOUNDATION_SHA$" "$TEST_LOG" | tail -n1 | cut -d: -f1)"
 # Check the expected outcome or safety condition for this regression scenario.
-[[ "$bootstrap_line" -lt "$foundation_parameters_line" && "$foundation_parameters_line" -lt "$foundation_marker_line" ]]
+[[ "$foundation_parameters_line" -lt "$bootstrap_line" && "$bootstrap_line" -lt "$foundation_marker_line" ]]
+
+# A newly created SQL server must use stable existing-server parameters before migration.
+: > "$TEST_LOG"
+printf '%s' old > "$dir/migrated"
+TEST_SQL_TRANSITION=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+grep -q '^foundation createSqlServer=true marker=$' "$TEST_LOG"
+grep -q '^foundation createSqlServer=false marker=$' "$TEST_LOG"
+grep -q "^foundation createSqlServer=false marker=$TEST_FOUNDATION_SHA$" "$TEST_LOG"
+existing_foundation_line="$(grep -n '^foundation createSqlServer=false marker=$' "$TEST_LOG" | cut -d: -f1)"
+bootstrap_line="$(grep -n 'helper infra/deployment/deploy-image.sh .*database-bootstrap' "$TEST_LOG" | tail -n1 | cut -d: -f1)"
+[[ "$existing_foundation_line" -lt "$bootstrap_line" ]]
+
+# An undiscoverable server after foundation deployment must block bootstrap.
+: > "$TEST_LOG"
+if TEST_SQL_TRANSITION=true TEST_SQL_STAYS_MISSING=true \
+  /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  # Report a failure to enforce the SQL rediscovery check.
+  echo "Missing SQL server did not stop reconciliation." >&2
+  # Fail this regression scenario.
+  exit 1
+fi
+# Confirm the workflow stopped before database migration.
+if grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"; then
+  # Report a potentially unsafe bootstrap.
+  echo "Bootstrap ran without a verified SQL server." >&2
+  # Fail this regression scenario.
+  exit 1
+fi
 
 # Migration failure blocks app changes; a later partial release retries without rerunning migration.
 # Prepare the fixture or captured output used by the following regression checks.
