@@ -80,7 +80,7 @@ namespace, following [Microsoft's KEDA example](https://learn.microsoft.com/azur
 That role can manage the namespace's entities and send and receive messages:
 it is broader than receiver access. Container Apps sets that identity's
 lifecycle to `None`, so application containers cannot use it. See
-[managed identity lifecycle](https://learn.microsoft.com/azure/container-apps/managed-identity#configure-managed-identity-lifecycle).
+[managed identity lifecycle](https://learn.microsoft.com/azure/container-apps/managed-identity#control-managed-identity-availability).
 The worker identity itself has only queue-scoped receive access. The exact
 scale-to-zero behavior, including the permissions and isolation, has **not
 yet been tested in Azure**.
