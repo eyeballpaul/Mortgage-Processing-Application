@@ -475,6 +475,16 @@ export AUTOMATED_DEPLOYMENT=true AZURE_CLIENT_ID=github-client AZURE_SUBSCRIPTIO
   STAFF_CLIENT_SECRET=staff-secret PRODUCTS_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   ELIGIBILITY_API_KEY=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb TEST_EXPECTED_PRINCIPAL=github-principal \
   TEST_EXPECTED_TYPE=ServicePrincipal
+if OPERATOR_HEALTH_KEY=invalid TEST_AUTOMATED_ASSIGNMENT=true \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Invalid operator key was accepted." >&2
+  exit 1
+fi
+if grep -q '^deployment group create' "$TEST_LOG"; then
+  echo "Deployment started despite an invalid operator key." >&2
+  exit 1
+fi
+reset_state
 # Configure the test inputs or expected state for the scenario under test.
 TEST_AUTOMATED_ASSIGNMENT=true bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.

@@ -39,6 +39,11 @@ if [[ "$STACK_TARGET" != foundation ]]; then
   # Fail fast when required configuration is unavailable for deployment parameter generation.
   : "${ELIGIBILITY_API_KEY:?Missing ELIGIBILITY_API_KEY}"
 fi
+if [[ "$STACK_TARGET" == mortgages-web && -n "${OPERATOR_HEALTH_KEY:-}" &&
+      ! "$OPERATOR_HEALTH_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "OPERATOR_HEALTH_KEY must be 32 random bytes encoded as hexadecimal." >&2
+  exit 1
+fi
 
 # Fail before querying Azure if the telemetry protocol is unsupported.
 case "${OTLP_PROTOCOL:-grpc}" in
@@ -332,6 +337,7 @@ else
       mortgageApiClientId:env.MORTGAGE_API_CLIENT_ID, staffClientId:env.STAFF_CLIENT_ID,
       staffClientSecret:env.STAFF_CLIENT_SECRET, productServiceApiKey:env.PRODUCTS_API_KEY,
       eligibilityServiceApiKey:env.ELIGIBILITY_API_KEY,
+      operatorHealthKey:(env.OPERATOR_HEALTH_KEY // ""),
       environmentName:"mortgage-demo-env", otlpEndpoint:(env.OTLP_ENDPOINT // ""),
       otlpProtocol:(env.OTLP_PROTOCOL | if . == null or . == "" then "grpc" else . end),
       imageTag:"latest", imageRef:$image,

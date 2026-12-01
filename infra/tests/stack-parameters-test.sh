@@ -54,7 +54,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -136,6 +136,19 @@ STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
+OPERATOR_HEALTH_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+  STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.operatorHealthKey.value == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"' "$STACK_PARAMETERS" >/dev/null
+if grep -q '0123456789abcdef0123456789abcdef' "$TEST_LOG" "$dir/output"; then
+  echo "Operator key appeared in command logs." >&2
+  exit 1
+fi
+if OPERATOR_HEALTH_KEY=invalid STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Invalid operator key was accepted." >&2
+  exit 1
+fi
 # Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"

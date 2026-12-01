@@ -26,8 +26,9 @@ security boundary. In particular:
 - SQL and Blob Storage use private endpoints, but the Service Bus Basic
   namespace and container registry are public endpoints. Basic Service Bus
   does not support Private Link.
-- Customer abuse limiting is in-process and per replica. It is not a
-  distributed control or a reliable client-identity boundary behind a proxy.
+- Web request limiting is in-process and per replica. It is not a distributed
+  control or a reliable client-identity boundary behind a proxy. Shared
+  replica-wide limits can also reject legitimate visitors.
 - Staff token caching is in memory. The event-driven publisher, separate
   notification worker and their scale-to-zero behavior still need live Azure
   validation.
@@ -57,7 +58,7 @@ level or a guarantee of savings. Before using these designs for a real service:
   customer and staff journeys, and alerts for dependency failure, latency,
   replica availability and SQL exhaustion. Restrict deep-check access and
   response detail, and select frequency and timeouts deliberately; the
-  prototype's public, per-replica rate-limited deep check is not a production
+  prototype's operator-key and per-replica rate limits are not a production
   monitoring or access-control strategy.
 - **Capacity and availability:** Set minimum and maximum replicas, warm
   capacity, scaling rules, zones and database capacity from agreed availability
@@ -147,6 +148,15 @@ architecture decision record with accountable owners.
   Expose customer traffic through an approved edge with WAF, bot/abuse
   protection and DDoS controls; prevent direct access to origins that bypasses
   those controls.
+- Assess Azure Front Door Premium with managed WAF rules and Private Link to a
+  workload-profile Container Apps environment with public network access
+  disabled. Configure private endpoints, DNS, approved origins and certificates;
+  verify the default origin hostname cannot bypass the edge. Tune managed rules,
+  bot controls, request-body inspection limits and distributed rate limits,
+  test false positives and upload handling, and monitor blocked traffic. Front
+  Door Standard only supports custom WAF rules and does not provide Private
+  Link origins. Azure Firewall or an approved equivalent controls network
+  egress; it is not a substitute for an HTTP WAF.
 - Restrict staff access according to the bank's operating model: workforce
   identity, phishing-resistant MFA where required, Conditional Access,
   managed-device and risk policies, privileged access controls, and an
@@ -167,7 +177,8 @@ architecture decision record with accountable owners.
 
 **Deliverables:** approved landing-zone deployment, network and identity
 design, access matrix, privileged-access process and tested environment
-separation.
+separation. The [proposed production diagram](architecture.md#proposed-production-deployment)
+contrasts with the current prototype; neither diagram is proof of live controls.
 
 ### 3. Harden application and data handling
 

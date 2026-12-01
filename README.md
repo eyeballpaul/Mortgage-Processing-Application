@@ -65,13 +65,13 @@ For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` o
 
 Customer submissions are anonymous. A random server-side session actor owns each draft; the customer cannot reopen it after submission. A submission can be safely retried using the same session-bound attempt key and application version; a minimal reference and submission time can be recovered for 24 hours in the same session. Losing the session prevents recovery. Staff must sign in with Entra and have the `MortgageStaff` role. The API validates both the calling app and the delegated staff identity, scope and role; audit entries use the validated tenant/object IDs. In Azure the customer app uses a managed identity with the API's `MortgageCustomer` application role. Browser-supplied identity or role headers are not accepted as staff identity.
 
-Starting or restarting a customer application requires an anti-forgery-protected POST and is limited to five attempts per observed remote address per ten minutes per web replica. Behind a reverse proxy, this may be the proxy's address, so multiple customers can share a limit. This in-process limit is a basic demo safeguard, not a distributed abuse-prevention boundary; use a trusted edge rate limiter for production.
+Starting or restarting a customer application requires an anti-forgery-protected POST and is limited to five attempts per observed remote address per ten minutes per web replica. Each web replica also limits dynamic requests to 300 per minute, excluding liveness and readiness probes. Behind a reverse proxy, observed addresses may be shared or untrusted; the replica-wide limit is shared by all visitors and can deny legitimate requests. These in-process limits are basic demo safeguards, not a WAF or distributed abuse-prevention boundary; use a trusted edge rate limiter for production.
 
 In-progress customer and staff drafts expire after 30 days without authorized customer or staff activity; rejected reads do not extend retention, and submitted applications are not expired. Deletion or expiry records an audit event and leaves a minimal tombstone without the application details. While the Mortgage API is running, it retries document cleanup in the background and rechecks tombstones daily to remove any late-arriving uploads; cleanup waits if the API is stopped. Audit events and tombstones are retained; choose an appropriate retention policy before using real data.
 
 An uncertain document upload or database commit retains the uploaded content instead of risking deletion of a committed document. The API logs the application and document IDs for investigation. Orphaned content for active applications is **not automatically reconciled**: inspect these warnings, confirm the final application metadata and wait for any in-flight operations before manually removing unreferenced blobs. Do not rely on this prototype for important documents without durable upload reconciliation and tested Blob recovery.
 
-See [architecture.md](docs/architecture.md) for boundaries, local and Azure hosting, security and limitations.
+See the [prototype and proposed production diagrams](docs/architecture.md#azure-deployment) for boundaries, hosting, security and limitations. The production diagram is a target design, not an available deployment.
 
 ## Local development with Aspire
 
@@ -284,9 +284,11 @@ free-limit exhaustion; once the allowance is used, a database is unavailable
 until the next month. The web apps, APIs and queue-driven publisher and worker
 are configured to scale to zero; this configuration has not been validated
 live. The platform's liveness and readiness probes are lightweight and do not
-query SQL. An operator can request `https://<customer-host>/health/deep` to
+query SQL. An operator with the configured key can request `https://<customer-host>/health/deep` to
 check customer sessions, mortgage SQL, Products and Eligibility; this can
-wake them and does not check the full notification or sign-in flows. Maintenance,
+wake them and does not check the full notification or sign-in flows. Without
+the key, customer dependency checks are disabled. See the [operator instructions](docs/azure-advanced-deployment.md#submission-notifications).
+Maintenance,
 connections and external traffic can still keep databases or apps active.
 Registry, image builds, the Container Apps environment, private endpoints,
 logging and other resources may incur charges; an Azure budget is an alert,

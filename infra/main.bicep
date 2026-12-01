@@ -88,6 +88,10 @@ param staffClientId string
 // Entra client secret used by the staff web app.
 param staffClientSecret string
 
+@secure()
+@description('Optional operator key for customer dependency checks; leave empty to disable them.')
+param operatorHealthKey string = ''
+
 // Selects which built images Container Apps runs; quickstart defaults to latest.
 @description('Image tag produced by the pipeline.')
 // Image tag used when an immutable image reference is not supplied.
@@ -502,6 +506,7 @@ module mortgagesWeb './apps/mortgages-web.bicep' = if (deployApps) {
     appName: mortgagesWebAppName
     // Passes entra application client ID identifying Mortgage API.
     mortgageApiClientId: mortgageApiClientId
+    operatorHealthKey: operatorHealthKey
     // Passes optional endpoint receiving OpenTelemetry exports.
     otlpEndpoint: otlpEndpoint
     // Passes transport protocol used for OpenTelemetry exports.

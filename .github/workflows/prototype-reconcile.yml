@@ -49,5 +49,6 @@ jobs:
           STAFF_CLIENT_SECRET: ${{ secrets.STAFF_CLIENT_SECRET }}
           PRODUCTS_API_KEY: ${{ secrets.PRODUCTS_API_KEY }}
           ELIGIBILITY_API_KEY: ${{ secrets.ELIGIBILITY_API_KEY }}
+          OPERATOR_HEALTH_KEY: ${{ secrets.OPERATOR_HEALTH_KEY }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
         run: bash infra/deployment/reconcile-prototype.sh

@@ -16,7 +16,7 @@ builder.Services.AddOptionalTracing(builder.Environment, "customer-web");
 builder.Services.AddControllersWithViews();
 builder.Services.AddRateLimiter(options =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    PrototypeRequestRateLimiting.Configure(options);
     options.AddPolicy("application-creation", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -36,6 +36,7 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 });
+builder.Services.AddSingleton<OperatorHealthCheckKey>();
 builder.Services.AddProblemDetails();
 builder.Services.AddAzureBlobDataProtection(builder.Configuration);
 ProductionConfigurationValidator.Validate(builder.Environment, builder.Configuration);
@@ -91,6 +92,7 @@ builder.Services.AddScoped<IMortgageApiCredentials, CustomerMortgageApiCredentia
 builder.Services.AddMortgageApiClient(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+var operatorHealthCheckKey = app.Services.GetRequiredService<OperatorHealthCheckKey>();
 if (string.Equals(sessionProvider, "SqlServer", StringComparison.OrdinalIgnoreCase) &&
     builder.Configuration.GetValue<bool>("Session:RunMigrationsOnStartup"))
 {
@@ -110,6 +112,9 @@ app.UseMiddleware<TemporaryUnavailableMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/health/deep") ||
+                       context.Request.Path.StartsWithSegments("/health/dependencies"),
+    branch => branch.Use(operatorHealthCheckKey.InvokeAsync));
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), branch =>
 {
     branch.UseSession();

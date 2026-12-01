@@ -184,6 +184,19 @@ In Aspire, the Mortgage API, Products API and customer web app apply their own d
 
 ## Azure deployment
 
+The diagram below is the **current prototype deployment**. The
+[production target](#proposed-production-deployment) is a design to assess,
+not a second deployment currently implemented by this repository.
+
+| Area | Prototype | Proposed production target |
+| --- | --- | --- |
+| Customer edge | Direct public Container Apps HTTPS; no WAF | Front Door Premium, managed WAF and private origin |
+| Staff | Public HTTPS and Entra role checks | Approved private workforce access, MFA and Conditional Access |
+| App isolation | One shared Container Apps environment | Boundaries and segmentation chosen from a threat model |
+| Data and messaging | Private SQL/Blob; public identity-protected Basic Service Bus and registry | Private service access, monitored egress and approved tiers |
+| Availability | Zero minimum replicas and SQL free-limit pause | Warm capacity and recovery selected from agreed objectives |
+| Delivery | On-demand create/delete of fictional data | Isolated, controlled releases and protected recovery |
+
 ### Network and hosting
 
 ```mermaid
@@ -284,6 +297,58 @@ separate worker and scale rule have not yet been tested live. See the
 identity setup, and the [advanced deployment guide](azure-advanced-deployment.md)
 for cost notes and operational details.
 
+### Proposed production deployment
+
+This is a target for assessment, **not an implemented or approved deployment**.
+The bank must select regions, environments, segmentation, capacity and
+resilience against its own threat model and service objectives.
+
+```mermaid
+flowchart LR
+    Browser[Customer browser] -->|HTTPS| Edge[Front Door Premium and managed WAF]
+    StaffUser[Staff on managed device] -->|MFA and approved private access| Staff[Staff web]
+    StaffUser <-->|Workforce authentication| Entra[Microsoft Entra ID]
+    Edge -->|Private Link| Web[Customer web]
+
+    subgraph LandingZone["Production landing zone: private application and data networks"]
+        Web --> API[Mortgage API]
+        Staff --> API
+        API --> Products[Products API]
+        API --> Eligibility[Eligibility API]
+        API --> Sql[(Private SQL)]
+        Products --> Sql
+        Web --> Sql
+        API --> Blob[(Private Blob)]
+        Web --> Blob
+        Staff --> Blob
+        API --> Bus[Private Service Bus]
+        Bus --> Publisher[Outbox publisher and recovery]
+        Publisher --> Sql
+        Publisher --> Bus
+        Bus --> Worker[Notification worker]
+        Worker --> Sql
+        Registry[Private container registry] -.-> Web
+        Registry -.-> API
+        Registry -.-> Worker
+        Firewall[Controlled egress and firewall policy]
+        Dns[Private DNS]
+    end
+    Monitor[Central security monitoring and SIEM] -.-> Edge
+    Monitor -.-> LandingZone
+    Backups[Protected backups and tested recovery] -.-> Sql
+    Backups -.-> Blob
+    Pipeline[Approved deployment pipeline via private access] -.-> Registry
+```
+
+Arrows are logical flows, not a complete network or queue topology. The
+customer origin must not be publicly reachable around the WAF. Staff access,
+egress routing, environment boundaries and private DNS must be designed and
+tested; the diagram does not imply these controls exist today. Private
+Service Bus requires an appropriate tier. Capacity, private connectivity,
+monitoring and recovery add ongoing costs. See the
+[productionisation roadmap](production-readiness-roadmap.md) for identity,
+application, operational and assurance work.
+
 ### Creation, updates and deletion
 
 ```mermaid
@@ -369,12 +434,20 @@ not a production availability design. While replicas are running, the platform
 probes the five HTTP apps' readiness every 10 seconds and liveness every 30
 seconds. Both check only process responsiveness; they do not access SQL.
 Customer web bypasses session middleware for health endpoints.
-The rate-limited public customer `/health/deep` endpoint manually checks its
+The customer `/health/deep` endpoint requires an operator key and manually checks its
 session store and the Mortgage API's mortgage SQL, Products and Eligibility.
 It can wake apps and databases. It does not check Blob storage, notification
 processing or staff sign-in; retry after cold starts. Staff `/health/deep`
-requires staff authentication. `/health/dependencies` retains its existing
-Products and Eligibility checks.
+requires staff authentication. Customer `/health/dependencies` also requires
+the key and retains its Products and Eligibility checks. Without a configured
+key, both customer dependency checks return 503 and log a startup warning;
+the platform probes remain available.
+
+Each web replica allows 300 dynamic requests per minute, shared among visitors,
+and excludes the lightweight platform probe paths. Static files served before
+the limiter are not covered. The separate customer start and dependency limits
+remain per observed address and per replica. These are not a distributed edge
+limiter or a WAF, and shared limits can affect legitimate visitors.
 
 Both app release paths wait for the intended sole active revision and check
 public readiness for selected web apps. They do not test internal APIs, the

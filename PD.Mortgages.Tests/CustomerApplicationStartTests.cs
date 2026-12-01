@@ -18,6 +18,8 @@ namespace PD.Mortgages.Tests;
 
 public sealed class CustomerApplicationStartTests
 {
+    private const string OperatorKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     private static HttpClient CreateSessionTestClient(WebApplicationFactory<WizardController> factory, bool useKestrel)
     {
         if (useKestrel)
@@ -91,6 +93,11 @@ public sealed class CustomerApplicationStartTests
         using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["HealthChecks:OperatorKey"] = OperatorKey
+                }));
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IDistributedCache>();
@@ -99,11 +106,92 @@ public sealed class CustomerApplicationStartTests
             });
         });
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Operator-Key", OperatorKey);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(0, cache.CallCount);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/deep", TestContext.Current.CancellationToken)).StatusCode);
         Assert.True(cache.CallCount > 0);
+    }
+
+    [Theory]
+    [InlineData("/health/deep")]
+    [InlineData("/health/deep/")]
+    [InlineData("/health/dependencies")]
+    [InlineData("/health/dependencies/")]
+    public async Task CustomerDependencyChecksRequireOperatorKey(string path)
+    {
+        var cache = new UnavailableCache();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["HealthChecks:OperatorKey"] = OperatorKey
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddSingleton<IDistributedCache>(cache);
+            });
+        });
+        using var client = factory.CreateClient();
+        using var missing = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, missing.StatusCode);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("X-Operator-Key", new string('a', 64));
+        using var invalid = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, invalid.StatusCode);
+        using var duplicate = new HttpRequestMessage(HttpMethod.Get, path);
+        duplicate.Headers.Add("X-Operator-Key", [OperatorKey, OperatorKey]);
+        using var ambiguous = await client.SendAsync(duplicate, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, ambiguous.StatusCode);
+        Assert.Equal(0, cache.CallCount);
+    }
+
+    [Fact]
+    public void InvalidOperatorKeyFailsStartup()
+    {
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["HealthChecks:OperatorKey"] = "too-short"
+                }));
+        });
+        Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public async Task CustomerDependencyChecksFailClosedWithoutConfiguredKey()
+    {
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Development"));
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/health/deep", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("not configured", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ReplicaRequestLimitDoesNotBlockPlatformProbes()
+    {
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Development"));
+        using var client = factory.CreateClient();
+        for (var i = 0; i < 300; i++)
+        {
+            using var response = await client.GetAsync("/not-a-route", TestContext.Current.CancellationToken);
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+        }
+        using var rejected = await client.GetAsync("/not-a-route", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]

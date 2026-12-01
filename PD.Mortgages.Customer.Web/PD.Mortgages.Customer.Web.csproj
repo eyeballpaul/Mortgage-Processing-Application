@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <Compile Include="..\PD.Shared\RequestTelemetryMiddleware.cs" Link="RequestTelemetryMiddleware.cs" />
+    <Compile Include="..\PD.Shared\PrototypeRequestRateLimiting.cs" Link="PrototypeRequestRateLimiting.cs" />
     <Compile Include="..\PD.Shared\TemporaryUnavailableMiddleware.cs" Link="TemporaryUnavailableMiddleware.cs" />
     <Compile Include="..\PD.Shared\TracingRegistration.cs" Link="TracingRegistration.cs" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />

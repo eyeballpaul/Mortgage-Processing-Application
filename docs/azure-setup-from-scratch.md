@@ -277,6 +277,19 @@ those objects before running bootstrap.
    rather than creating duplicates. The quickstart assigns the separate
    `MortgageCustomer` role to the new customer managed identity.
 
+### Staff multifactor authentication
+
+The app's staff role checks do not themselves enforce MFA. An authorised Entra
+administrator should review tenant licensing and existing policies, then
+configure an appropriately scoped Conditional Access policy requiring MFA for
+the Staff Web enterprise application and its intended users. Review exclusions,
+emergency access and report-only results before enforcement to avoid lockout.
+Verify an actual staff sign-in and its authentication details in Entra sign-in
+logs. Security defaults can also require MFA, but affect the tenant more broadly
+and must not be enabled without reviewing their impact. See
+[Conditional Access MFA guidance](https://learn.microsoft.com/entra/identity/authentication/how-to-mandatory-multifactor-authentication).
+No tenant MFA policy is created by these deployment scripts.
+
 ## 4. Create the resource group and deploy
 
 1. Choose a resource group name and region. The quickstart creates a missing

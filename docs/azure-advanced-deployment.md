@@ -188,17 +188,35 @@ To recover manually after the underlying issue is fixed:
    Inspect the outbox and logs; a successful send alone does not prove delivery.
    Inspect dead letters separately and do not discard them without review.
 
-For an on-demand deep check, request `https://<customer-host>/health/deep`. It
-tests customer sessions, mortgage SQL, Products and Eligibility, and can wake
-them from idle. Retry after cold starts. It does not test Blob, the notification
-pipeline or staff sign-in. This public endpoint is rate-limited per replica.
-For example, replace the host and run:
+For an on-demand deep check, configure a separate `OPERATOR_HEALTH_KEY`:
+generate 32 random bytes with `openssl rand -hex 32`, store the output in a
+password manager, and add it as a GitHub Actions repository secret of that
+name. Run **Deploy prototype changes** to apply it, or set the exported
+`OPERATOR_HEALTH_KEY` environment variable when running the interactive
+quickstart. Do not reuse another application's key. If the key is absent,
+customer `/health/deep` and `/health/dependencies` return 503 without checking
+dependencies; a startup warning is logged. An invalid configured key prevents
+startup. The key must be 64 hexadecimal characters.
+
+The deep check tests customer sessions, mortgage SQL, Products and Eligibility,
+and can wake them from idle. Retry after cold starts. It does not test Blob,
+the notification pipeline or staff sign-in. Both customer dependency endpoints
+require the key in `X-Operator-Key` and are rate-limited per replica. On a
+trusted computer, enter the hostname and key at the prompts:
 
 ```bash
-curl -i "https://<customer-host>/health/deep"
+read -r -p "Customer hostname (without https://): " customer_host
+read -r -s -p "Operator key: " operator_health_key; echo
+printf 'header = "X-Operator-Key: %s"\nurl = "https://%s/health/deep"\n' \
+  "$operator_health_key" "$customer_host" | curl --config - --include
+unset operator_health_key
 ```
 
-An unhealthy dependency returns HTTP 503; HTTP 200 does not prove the complete
+The key is passed to curl on standard input, not as a command argument. Never
+include it in URLs, logs or chat. Rotate it by updating the repository secret
+and reconciling; the new key takes effect with the new app revision. A wrong or
+missing key returns 403 when configured; an absent configuration or unhealthy
+dependency returns 503. HTTP 200 does not prove the complete
 customer journey is working. Staff `/health/deep` requires staff authentication.
 When a required service is unavailable, the web apps display a temporary
 unavailability message; for an uncertain submission result, check the

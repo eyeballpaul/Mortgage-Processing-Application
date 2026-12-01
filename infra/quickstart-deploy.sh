@@ -310,6 +310,13 @@ else
   echo
 fi
 
+# An absent key leaves manual customer dependency checks disabled.
+operator_health_key="${OPERATOR_HEALTH_KEY:-}"
+if [[ -n "$operator_health_key" && ! "$operator_health_key" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "OPERATOR_HEALTH_KEY must be 32 random bytes encoded as hexadecimal." >&2
+  exit 1
+fi
+
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
 if [[ -z "$api_client_id" || -z "$staff_client_id" || -z "$staff_secret" ]]; then
   # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
@@ -591,7 +598,7 @@ parameter_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-parameters.XXXXXXXX")"
 chmod 600 "$parameter_file"
 
 # Prepare scoped state needed by prototype deployment and prerequisite checks.
-export location registry sql_server storage api_client_id staff_client_id staff_secret principal_id principal_type products_key eligibility_key
+export location registry sql_server storage api_client_id staff_client_id staff_secret principal_id principal_type products_key eligibility_key operator_health_key
 # Extract or validate structured deployment state for prototype deployment and prerequisite checks.
 jq -n '{
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
@@ -614,11 +621,12 @@ jq -n '{
     pipelinePrincipalType: {value: env.principal_type},
     productServiceApiKey: {value: env.products_key},
     eligibilityServiceApiKey: {value: env.eligibility_key},
+    operatorHealthKey: {value: env.operator_health_key},
     imageTag: {value: "latest"}
   }
 }' > "$parameter_file"
 # Perform the next required step in prototype deployment and prerequisite checks.
-unset staff_secret products_key eligibility_key
+unset staff_secret products_key eligibility_key operator_health_key
 
 # Run one deployment phase; the arguments control the deployment name, app
 # creation, bootstrap-job creation, and whether a new SQL server is created.

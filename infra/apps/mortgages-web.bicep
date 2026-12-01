@@ -28,6 +28,8 @@ param storageName string
 param appName string
 // Entra application client ID identifying Mortgage API.
 param mortgageApiClientId string
+@secure()
+param operatorHealthKey string = ''
 // Optional distributed tracing settings.
 // Optional endpoint receiving OpenTelemetry exports.
 param otlpEndpoint string
@@ -82,6 +84,12 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 		  identity: pullIdentityId
 		}
 	  ]
+      secrets: empty(operatorHealthKey) ? [] : [
+        {
+          name: 'operator-health-key'
+          value: operatorHealthKey
+        }
+      ]
 	  // Configures HTTP access to the application.
 	  ingress: {
 		// Public HTTPS is intentional for the customer browser journey.
@@ -106,7 +114,7 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 		  // Selects the container image, preferring an immutable reference when supplied.
 		  image: empty(imageRef) ? '${registryServer}/mortgages-web:${imageTag}' : imageRef
 		  // Passes configuration and secret references to the container.
-		  env: [
+		  env: concat([
             // Configure telemetry and production proxy handling, then select
             // the customer identity and request its application API scope.
             // The remaining settings use private SQL sessions and Blob keys.
@@ -160,7 +168,12 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 			  // Configures the shared data-protection key blob location.
 			  value: 'https://${storageName}.blob.${environment().suffixes.storage}/data-protection/keys.xml'
 			}
-		  ]
+		  ], empty(operatorHealthKey) ? [] : [
+            {
+              name: 'HealthChecks__OperatorKey'
+              secretRef: 'operator-health-key'
+            }
+          ])
 		  // Allocates compute resources to the container.
 		  resources: {
 			// Allocates CPU cores to the container.

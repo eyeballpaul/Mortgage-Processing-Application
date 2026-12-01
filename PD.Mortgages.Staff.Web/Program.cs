@@ -33,6 +33,7 @@ if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Co
 
 builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AuthorizeForScopesAttribute { ScopeKeySection = "MortgageApi:Scope" }));
+builder.Services.AddRateLimiter(PrototypeRequestRateLimiting.Configure);
 builder.Services.AddProblemDetails();
 builder.Services.AddAzureBlobDataProtection(builder.Configuration);
 builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
@@ -90,6 +91,7 @@ app.UseHttpsRedirection();
 app.UseMiddleware<TemporaryUnavailableMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets().AllowAnonymous();

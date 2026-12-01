@@ -93,6 +93,10 @@ names.
    the same staff secret value and matching service keys as the deployment.
    GitHub will not show their values after saving them. Never put them in
    variables, Git or chat.
+   Optionally add a separate `OPERATOR_HEALTH_KEY`, generated with
+   `openssl rand -hex 32`, to enable customer deep and dependency checks.
+   Without it those checks are disabled. Keep a copy in a password manager;
+   see the [operator instructions](../docs/azure-advanced-deployment.md#submission-notifications).
 
 The workflow uses an Entra federated credential for this repository's immutable
 GitHub OIDC subject instead of a deployment client secret. The regular

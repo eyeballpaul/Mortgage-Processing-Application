@@ -21,6 +21,22 @@ namespace PD.Mortgages.Tests;
 public sealed class StaffConcurrencyWebTests
 {
     [Fact]
+    public async Task StaffReplicaRequestLimitDoesNotBlockPlatformProbes()
+    {
+        using var factory = CreateFactory(new ConflictHandler());
+        using var client = factory.CreateClient();
+        for (var i = 0; i < 300; i++)
+        {
+            using var response = await client.GetAsync("/not-a-route", TestContext.Current.CancellationToken);
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+        }
+        using var rejected = await client.GetAsync("/not-a-route", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task StaffSeesTemporaryUnavailableWhenApiIsUnavailable()
     {
         using var factory = CreateFactory(new ConflictHandler { Unavailable = true });
