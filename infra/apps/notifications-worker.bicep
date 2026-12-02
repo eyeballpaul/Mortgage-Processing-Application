@@ -1,5 +1,5 @@
 // Deploy the queue consumer as a private background Container App. It records
-// simulated notifications in SQL; it does not send email or expose HTTP ingress.
+// simulated notifications by default; optional Resend delivery has no HTTP ingress.
 // Deploys this template at resource-group scope.
 targetScope = 'resourceGroup'
 
@@ -38,6 +38,16 @@ param appTags object
 // Azure region in which resources are deployed.
 param location string
 
+@allowed(['simulation', 'resend'])
+param notificationsMode string = 'simulation'
+param resendKeyVaultSecretUri string = ''
+param resendFrom string = ''
+@secure()
+param resendRecipient string = ''
+@minValue(1)
+@maxValue(100)
+param resendDailyLimit int = 10
+
 // Attach the pull, worker and scaler identities for distinct platform/runtime
 // purposes; identitySettings below keeps privileged identities out of the app.
 resource notificationsWorker 'Microsoft.App/containerApps@2026-07-01' = {
@@ -71,6 +81,17 @@ resource notificationsWorker 'Microsoft.App/containerApps@2026-07-01' = {
       // Pull the container image through the dedicated registry identity.
       // Configures authenticated container image pulls.
       registries: [{ /* Identifies the container registry used for image pulls. */ server: registryServer, /* Selects the managed identity for this operation. */ identity: pullIdentityId }]
+      secrets: !empty(resendKeyVaultSecretUri) && !empty(resendRecipient) ? [
+        {
+          name: 'resend-api-key'
+          keyVaultUrl: resendKeyVaultSecretUri
+          identity: notificationsIdentityId
+        }
+        {
+          name: 'resend-demo-recipient'
+          value: resendRecipient
+        }
+      ] : []
       // Controls how assigned identities are exposed to the workload.
       identitySettings: [
         // The platform may use these identities for scaling and image pulls,
@@ -89,15 +110,21 @@ resource notificationsWorker 'Microsoft.App/containerApps@2026-07-01' = {
         // Selects the container image, preferring an immutable reference when supplied.
         image: empty(imageRef) ? '${registryServer}/notifications-worker:${imageTag}' : imageRef
         // Passes configuration and secret references to the container.
-        env: [
+        env: concat([
           // Double underscores map to nested .NET configuration settings.
           // Select the worker identity, queue and encrypted SQL connection.
           { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: notificationsIdentityClientId }
           { /* Identifies the setting for the notification processing switch. */ name: 'Notifications__Enabled', /* Configures the notification processing switch. */ value: 'true' }
+          { name: 'Notifications__Mode', value: notificationsMode }
           { /* Identifies the setting for the notification messaging namespace. */ name: 'Notifications__ServiceBusNamespace', /* Configures the notification messaging namespace. */ value: serviceBusFqdn }
           { /* Identifies the setting for the notification queue. */ name: 'Notifications__QueueName', /* Configures the notification queue. */ value: serviceBusQueueName }
           { /* Identifies the setting for the notifications SQL connection. */ name: 'ConnectionStrings__notifications', /* Configures the notifications SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=notifications;Authentication=Active Directory Managed Identity;User Id=${notificationsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
-        ]
+        ], notificationsMode == 'resend' ? [
+          { name: 'Notifications__Resend__ApiKey', secretRef: 'resend-api-key' }
+          { name: 'Notifications__Resend__From', value: resendFrom }
+          { name: 'Notifications__Resend__Recipient', secretRef: 'resend-demo-recipient' }
+          { name: 'Notifications__Resend__DailyLimit', value: string(resendDailyLimit) }
+        ] : [])
         // A small allocation is sufficient for the prototype's simulated work.
         // Allocates compute resources to the container.
         resources: { /* Allocates CPU cores to the container. */ cpu: json('0.25'), /* Allocates memory to the container. */ memory: '0.5Gi' }

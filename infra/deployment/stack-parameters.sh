@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by deployment parameter generation.
 source infra/deployment/services.sh
+source infra/deployment/resend-settings.sh
 
 # Fail fast when required configuration is unavailable for deployment parameter generation.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -338,6 +339,10 @@ else
       staffClientSecret:env.STAFF_CLIENT_SECRET, productServiceApiKey:env.PRODUCTS_API_KEY,
       eligibilityServiceApiKey:env.ELIGIBILITY_API_KEY,
       operatorHealthKey:(env.OPERATOR_HEALTH_KEY // ""),
+      notificationsMode:env.NOTIFICATIONS_MODE,
+      resendKeyVaultSecretUri:env.RESEND_VAULT_SECRET_URI,
+      resendFrom:env.RESEND_FROM, resendRecipient:env.RESEND_RECIPIENT,
+      resendDailyLimit:(env.RESEND_DAILY_LIMIT | tonumber),
       environmentName:"mortgage-demo-env", otlpEndpoint:(env.OTLP_ENDPOINT // ""),
       otlpProtocol:(env.OTLP_PROTOCOL | if . == null or . == "" then "grpc" else . end),
       imageTag:"latest", imageRef:$image,

@@ -86,6 +86,10 @@ names.
 | `AZURE_ALERT_EMAIL` | Optional alert recipient; enables a paid Azure Monitor alert |
 | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
 | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
+| `NOTIFICATIONS_MODE` | Optional `simulation` (default) or `resend` |
+| `RESEND_VAULT_NAME` | Optional dedicated Key Vault name; retained for guarded deletion |
+| `RESEND_FROM` | Single verified Resend sender address |
+| `RESEND_DAILY_LIMIT` | Optional provider-request attempt limit, 1–100 per UTC day; default 10 |
 
 4. Select **Secrets → New repository secret** and add `STAFF_CLIENT_SECRET`,
    `PRODUCTS_API_KEY`, `ELIGIBILITY_API_KEY` and `DEPLOYMENT_FINGERPRINT_KEY`.
@@ -97,6 +101,9 @@ names.
    `openssl rand -hex 32`, to enable customer deep and dependency checks.
    Without it those checks are disabled. Keep a copy in a password manager;
    see the [operator instructions](../docs/azure-advanced-deployment.md#submission-notifications).
+   When enabling Resend, also add `RESEND_RECIPIENT` as a secret containing
+   the single controlled demo inbox. The Resend API key belongs in Key Vault,
+   not GitHub. Follow the [Resend setup](../docs/azure-advanced-deployment.md#optional-resend-demo-email).
 
 The workflow uses an Entra federated credential for this repository's immutable
 GitHub OIDC subject instead of a deployment client secret. The regular

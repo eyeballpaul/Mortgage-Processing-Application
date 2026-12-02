@@ -332,7 +332,9 @@ No tenant MFA policy is created by these deployment scripts.
    the error; partial resources remain billable. A retry reapplies the template
    and can overwrite app settings, images and secrets. Use the intended source
    revision, existing names and matching secrets.
-   The notification flow records a simulation only; it sends no email. An
+   The notification flow records a simulation by default. An optional
+   [Resend demo email](azure-advanced-deployment.md#optional-resend-demo-email)
+   can be configured separately. An
    earlier API-hosted simulation was observed in Azure; the event-driven
    publisher and separate worker have not yet been tested live. See
    [notification setup and operations](azure-advanced-deployment.md#submission-notifications).
@@ -361,7 +363,7 @@ No tenant MFA policy is created by these deployment scripts.
 3. Submit an application using fictional data and check that it appears in
    Staff Web. For the notification check, follow the
    [worker verification steps](azure-advanced-deployment.md#check-a-submission-notification);
-   no email is sent. The publisher, worker and scaling rules still need live
+   no email is sent unless the optional Resend mode is enabled. The publisher, worker and scaling rules still need live
    validation. Lightweight readiness checks do not verify SQL, sign-in,
    document upload or submission; the optional
    [deep check](azure-advanced-deployment.md#monitoring-retries-and-cost)

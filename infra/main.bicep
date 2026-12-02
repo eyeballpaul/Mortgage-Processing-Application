@@ -92,6 +92,16 @@ param staffClientSecret string
 @description('Optional operator key for customer dependency checks; leave empty to disable them.')
 param operatorHealthKey string = ''
 
+@allowed(['simulation', 'resend'])
+param notificationsMode string = 'simulation'
+param resendKeyVaultSecretUri string = ''
+param resendFrom string = ''
+@secure()
+param resendRecipient string = ''
+@minValue(1)
+@maxValue(100)
+param resendDailyLimit int = 10
+
 // Selects which built images Container Apps runs; quickstart defaults to latest.
 @description('Image tag produced by the pipeline.')
 // Image tag used when an immutable image reference is not supplied.
@@ -278,8 +288,8 @@ module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
 }
 
 // Run the separate queue consumer without HTTP ingress. The worker identity
-// receives messages and writes simulations to its own SQL database; no email is
-// sent. The separate scaler identity has namespace-scoped Data Owner access
+// receives messages and writes notifications to its own SQL database.
+// Email remains opt-in. The separate scaler identity has namespace-scoped Data Owner access
 // and lifecycle None keeps it unavailable to the container. KEDA is configured
 // for 0-1 replicas and one queued message; actual Azure behavior is unverified.
 module notificationsWorker './apps/notifications-worker.bicep' = if (deployApps) {
@@ -307,6 +317,11 @@ module notificationsWorker './apps/notifications-worker.bicep' = if (deployApps)
     notificationsScalerIdentityId: foundation.outputs.notificationsScalerIdentityId
     // Passes resource ID of the managed identity used by the notification worker.
     notificationsIdentityId: foundation.outputs.notificationsIdentityId
+    notificationsMode: notificationsMode
+    resendKeyVaultSecretUri: resendKeyVaultSecretUri
+    resendFrom: resendFrom
+    resendRecipient: resendRecipient
+    resendDailyLimit: resendDailyLimit
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
     // Passes shared metadata applied to deployed resources.

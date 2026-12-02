@@ -99,7 +99,9 @@ reviewed separately.
 6. Submit an application with **fictional data only** and check it appears in
    Staff Web. For notifications, follow the
    [worker verification steps](docs/azure-advanced-deployment.md#check-a-submission-notification).
-   Processing may take time; **no email is sent**. Also test a staff
+   Processing may take time; by default no email is sent. If explicitly enabled,
+   [Resend demo email](docs/azure-advanced-deployment.md#optional-resend-demo-email)
+   goes only to the configured demo inbox. Also test a staff
    submission and document upload if needed.
 
 #### Delete when finished

@@ -37,5 +37,6 @@ jobs:
           AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
           AZURE_SQL_SERVER: ${{ vars.AZURE_SQL_SERVER }}
           AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+          RESEND_VAULT_NAME: ${{ vars.RESEND_VAULT_NAME }}
           STAFF_CLIENT_ID: ${{ vars.STAFF_CLIENT_ID }}
         run: bash infra/deployment/delete-prototype.sh

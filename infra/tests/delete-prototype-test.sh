@@ -177,6 +177,23 @@ if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
     exit 1
 fi
 
+# Only the explicitly configured, tagged demo vault can be deleted.
+reset_state
+jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/demovault",
+  type:"Microsoft.KeyVault/vaults",name:"demovault",tags:{application:"pd-mortgages-demo",managedBy:"bicep"}}]' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "An unconfigured vault was accepted for deletion." >&2
+  exit 1
+fi
+if grep -q '^resource delete ' "$TEST_LOG"; then
+  echo "Cleanup deleted resources before rejecting an unconfigured vault." >&2
+  exit 1
+fi
+RESEND_VAULT_NAME=demovault bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+grep -q 'resource delete .*Microsoft.KeyVault/vaults/demovault' "$TEST_LOG"
+
 # Deployment stacks must be detached before their resources are deleted.
 # Set up or exercise the behavior covered by this regression test.
 reset_state

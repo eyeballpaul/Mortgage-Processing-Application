@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # Load shared helpers used by prototype deployment and prerequisite checks.
 source infra/deployment/services.sh
+source infra/deployment/resend-settings.sh
 
 # Apply the prototype deployment and prerequisite checks step to every item in the declared set.
 for command in az jq openssl curl; do
@@ -622,11 +623,16 @@ jq -n '{
     productServiceApiKey: {value: env.products_key},
     eligibilityServiceApiKey: {value: env.eligibility_key},
     operatorHealthKey: {value: env.operator_health_key},
+    notificationsMode: {value: env.NOTIFICATIONS_MODE},
+    resendKeyVaultSecretUri: {value: env.RESEND_VAULT_SECRET_URI},
+    resendFrom: {value: env.RESEND_FROM},
+    resendRecipient: {value: env.RESEND_RECIPIENT},
+    resendDailyLimit: {value: (env.RESEND_DAILY_LIMIT | tonumber)},
     imageTag: {value: "latest"}
   }
 }' > "$parameter_file"
 # Perform the next required step in prototype deployment and prerequisite checks.
-unset staff_secret products_key eligibility_key operator_health_key
+unset staff_secret products_key eligibility_key operator_health_key RESEND_RECIPIENT
 
 # Run one deployment phase; the arguments control the deployment name, app
 # creation, bootstrap-job creation, and whether a new SQL server is created.

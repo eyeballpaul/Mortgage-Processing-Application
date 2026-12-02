@@ -11,9 +11,11 @@ journey, data and operating arrangements.
 ## What this prototype is (and is not)
 
 The application uses fictional products and indicative eligibility rules. It
-does not contact a credit bureau, make a real lending decision, send email, or
+does not contact a credit bureau, make a real lending decision, or
 connect to a lender's systems. Do not enter real customer information or use it
 to originate, assess or service a real mortgage.
+The optional Resend integration sends only generic demo email to an
+operator-configured inbox; it is not a customer notification service.
 
 The Azure deployment is a development/interview prototype, not a production
 security boundary. In particular:
@@ -32,6 +34,9 @@ security boundary. In particular:
 - Staff token caching is in memory. The event-driven publisher, separate
   notification worker and their scale-to-zero behavior still need live Azure
   validation.
+- Resend delivery, Key Vault integration and the email recovery procedure need
+  live validation. Provider acceptance does not prove inbox delivery, and an
+  ambiguous result can lead to duplicates.
 - Audit entries are stored with application data; that alone does not provide
   a tamper-evident, centrally monitored security audit service.
 - The deployment is single-region and does not provide a complete, tested
@@ -244,6 +249,45 @@ decisioning/integration design.
 **Deliverables:** approved continuity and recovery plans, tested backups and
 failover, operational queue runbooks, and performance evidence against agreed
 targets.
+
+### External email provider assessment
+
+The optional prototype Resend path is not a production customer notification
+service. Before adopting it:
+
+- Perform supplier, privacy and contractual due diligence, including the DPA,
+  subprocessors, international transfers, retention, breach notification,
+  support, exit and continuity requirements. Resend states that account data,
+  including email metadata, logs and API records, is stored in the United
+  States even when email is sent from Ireland. See its
+  [region documentation](https://resend.com/docs/dashboard/domains/regions)
+  and [privacy information](https://resend.com/security/gdpr). Assess this
+  against the bank's UK data-protection and data-residency requirements; select
+  another provider if it cannot meet them.
+- Design an authorised, immutable submission-time recipient snapshot, minimal
+  message content, retention and deletion. The current worker only sends to
+  one configured demo inbox and does not resolve a customer recipient.
+- Protect provider credentials in an approved vault with least-privilege
+  identities, separate environments, access monitoring, rotation and recovery.
+  Protect app deployment and secret-list permissions as well as direct vault
+  access. Use approved private vault connectivity and controlled egress where
+  required; the prototype vault and outbound provider connection are public.
+- Engineer durable scheduled retries, queue-age and dead-letter alerts,
+  reconciliation, and a tested recovery process. A Resend acceptance ID is not
+  proof of delivery. Use authenticated, replay-protected delivery/bounce
+  webhooks if needed; secure and monitor the new inbound endpoint. Handle
+  uncertain outcomes, provider idempotency expiry, duplicate delivery,
+  suppression and provider outages explicitly.
+- Verify the sender domain, SPF, DKIM and DMARC, monitor deliverability, and
+  define customer support and an alternative provider or manual process if
+  required by the service objectives.
+- Forecast Resend subscription, overages, transactional volume, Azure worker,
+  SQL, vault, egress, alerting and support costs. Set accountable usage limits
+  and alerts across both vendors; an Azure budget does not cap Resend charges.
+
+The prototype records attempts and a payload fingerprint in SQL, does not
+automatically prune them, and requires operator intervention for dead letters.
+Replace these demo policies with approved data and operational lifecycles.
 
 ### 5. Operate it as a financial service
 

@@ -61,7 +61,7 @@ Aspire uses a development-only customer credential, local document files and,
 by default, a local Service Bus emulator. See the separate local and Azure
 diagrams in the [architecture guide](docs/architecture.md).
 
-For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` outbox entry with the application and audit entry. In Azure the API then sends a wake-up to Service Bus; a scale-to-zero publisher drains the SQL outbox into the notifications queue. Wake-up delivery is not transactional with SQL: a lost wake-up can require manual recovery. Aspire still runs the publisher's 30-second polling loop locally. A separate Notifications Worker records a simulation in its own database. **No email is sent.** Delivery is at least once; duplicate messages are deduplicated when recording the simulation. See [architecture.md](docs/architecture.md) and the [Azure deployment guide](docs/azure-advanced-deployment.md#submission-notifications) for limitations and operation.
+For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` outbox entry with the application and audit entry. In Azure the API then sends a wake-up to Service Bus; a scale-to-zero publisher drains the SQL outbox into the notifications queue. Wake-up delivery is not transactional with SQL: a lost wake-up can require manual recovery. Aspire still runs the publisher's 30-second polling loop locally. The separate Notifications Worker records a simulation by default; optional Resend mode sends a generic demo email only to a configured operator-controlled inbox. Email acceptance is not inbox delivery, and uncertain outcomes require care before replay. See [architecture.md](docs/architecture.md) and the [Azure deployment guide](docs/azure-advanced-deployment.md#optional-resend-demo-email) for setup, cost, security and limitations.
 
 Customer submissions are anonymous. A random server-side session actor owns each draft; the customer cannot reopen it after submission. A submission can be safely retried using the same session-bound attempt key and application version; a minimal reference and submission time can be recovered for 24 hours in the same session. Losing the session prevents recovery. Staff must sign in with Entra and have the `MortgageStaff` role. The API validates both the calling app and the delegated staff identity, scope and role; audit entries use the validated tenant/object IDs. In Azure the customer app uses a managed identity with the API's `MortgageCustomer` application role. Browser-supplied identity or role headers are not accepted as staff identity.
 
@@ -152,7 +152,7 @@ To check the flow:
    submission can appear before its notification is processed.
 3. Return to the dashboard, find `notifications-worker` in the resources
    list and open its console logs. Look for `Simulated notification recorded`.
-   The local publisher polls roughly every 30 seconds; **no email is sent**.
+   The local publisher polls roughly every 30 seconds; by default no email is sent.
 4. Stop the local apps with **Ctrl+C** in the terminal running Aspire when
    finished.
 

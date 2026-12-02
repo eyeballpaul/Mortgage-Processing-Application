@@ -48,6 +48,11 @@ jobs:
           PRODUCTS_API_KEY: ${{ secrets.PRODUCTS_API_KEY }}
           ELIGIBILITY_API_KEY: ${{ secrets.ELIGIBILITY_API_KEY }}
           OPERATOR_HEALTH_KEY: ${{ secrets.OPERATOR_HEALTH_KEY }}
+          NOTIFICATIONS_MODE: ${{ vars.NOTIFICATIONS_MODE }}
+          RESEND_VAULT_NAME: ${{ vars.RESEND_VAULT_NAME }}
+          RESEND_FROM: ${{ vars.RESEND_FROM }}
+          RESEND_RECIPIENT: ${{ secrets.RESEND_RECIPIENT }}
+          RESEND_DAILY_LIMIT: ${{ vars.RESEND_DAILY_LIMIT }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
         run: |
           if [[ ! "$DEPLOYMENT_FINGERPRINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then

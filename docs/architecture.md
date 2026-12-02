@@ -74,6 +74,8 @@ flowchart LR
     Publisher -->|Send| Bus[Service Bus notifications queue]
     Bus -->|Receive| Worker[Notifications Worker]
     Worker --> Notifications[(notifications SQL)]
+    Worker -.->|Optional HTTPS| Resend[Resend email API]
+    Worker -.->|Optional secret reference| Vault[Azure Key Vault]
     API --> Documents[(Mortgage document storage)]
     API -->|Internal product lookup| Products[Internal Products API]
     API -->|Indicative decision| Eligibility[Internal Eligibility API]
@@ -138,8 +140,8 @@ scaling. Its messages are not retained across container restarts.
 2. The local publisher checks the outbox roughly every 30 seconds and sends
    pending events to the local emulator. This includes older pending events.
 3. The worker receives each event and records a simulated notification in
-   `notifications` SQL. It then completes the queue message; **no email is
-   sent**. A repeated event does not create another record.
+   `notifications` SQL. It then completes the queue message; by default no
+   email is sent. A repeated event does not create another record.
 4. To see the result, open the Aspire dashboard and inspect the
    `notifications-worker` logs for `Simulated notification recorded`.
    If the emulator is disabled, events remain pending in SQL instead.
@@ -164,7 +166,7 @@ Staff can look up retained audit history, including deleted drafts, using the fu
 
 The file persistence provider is for development only: unlike SQL, its audit and tombstone writes are not transactional across files.
 
-For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic: failures are logged and can require manual recovery if another wake-up does not arrive. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. The separate worker atomically records one `SimulatedNotifications` row per event in its own database before completing the message; it does not send an email. Invalid messages are dead-lettered; repeated processing failures are eventually dead-lettered by Service Bus. This is at-least-once delivery, not exactly once. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
+For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic: failures are logged and can require manual recovery if another wake-up does not arrive. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
 
 Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums and their display names, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
 
@@ -230,7 +232,9 @@ flowchart LR
         Registry[Container Registry: public endpoint]
         Bus[Service Bus Basic: public endpoint]
         Logs[Log Analytics workspace]
+        Vault[Optional Key Vault: public endpoint]
     end
+    Resend[Optional external Resend API]
 
     Customer -->|Internal HTTPS| API
     Staff -->|Internal HTTPS| API
@@ -253,10 +257,16 @@ flowchart LR
     Bus -->|Wake-up receiver and scaler| Publisher
     Publisher -->|Send notification| Bus
     Bus -->|Receiver identity| Worker
+    Worker -.->|HTTPS when enabled| Resend
+    Worker -.->|Managed identity secret reference| Vault
     Registry -.->|Images pulled with identity| AppEnvironment
     AppEnvironment -.->|Console logs| Logs
 ```
 
+The optional Key Vault is separately provisioned; its endpoint is public and
+access is controlled by Azure RBAC, not a private endpoint. The worker's Resend
+HTTPS traffic leaves Azure through normal outbound internet access; there is no
+dedicated egress firewall. See [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
 The arrows show logical connections, not every DNS query or network hop. The
 customer and staff web apps have public HTTPS ingress in the shared environment.
 The APIs use internal app-level ingress, so they can be reached by apps in that

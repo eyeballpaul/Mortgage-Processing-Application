@@ -262,6 +262,10 @@ Do not share the full response or authentication details.
    | `AZURE_ALERT_EMAIL` | Optional alert recipient; enabling the alert can add cost |
    | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
    | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
+   | `NOTIFICATIONS_MODE` | Optional `simulation` (default) or `resend` |
+   | `RESEND_VAULT_NAME` | Optional dedicated Key Vault name, also required for guarded vault cleanup |
+   | `RESEND_FROM` | Optional verified Resend sender address |
+   | `RESEND_DAILY_LIMIT` | Optional daily request-attempt limit, 1–100; default 10 |
 
 2. On the same GitHub Actions settings page, select **Secrets → New repository
    secret** and add `STAFF_CLIENT_SECRET`, `PRODUCTS_API_KEY`,
@@ -282,6 +286,9 @@ Do not share the full response or authentication details.
    `OPERATOR_HEALTH_KEY` repository secret and in a password manager. Without
    it those checks return 503; readiness and normal customer access still work.
    See [operator instructions](azure-advanced-deployment.md#submission-notifications).
+   Resend mode also requires `RESEND_RECIPIENT` as a repository secret. Do
+   not put the Resend API key in GitHub; create the vault, key and permissions
+   using the [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
 4. Verify that the deployment app's federated credential matches the repository
    and `main` branch; see [create the GitHub deployment identity](azure-setup-from-scratch.md#6-create-the-github-deployment-identity).
    Restrict who can change trusted workflows and run them. Rotate the staff
@@ -290,6 +297,6 @@ Do not share the full response or authentication details.
 Image builds and manual release and infrastructure workflows use only the first
 five variables above.
 The create and reconcile workflows also need the other four required variables
-and four required secrets; `OPERATOR_HEALTH_KEY` is optional. The final three variables are optional. All must be
+and four required secrets; `OPERATOR_HEALTH_KEY` and the Resend settings are optional. All must be
 **repository** settings, not environment-only settings.
 

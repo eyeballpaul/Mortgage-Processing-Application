@@ -9,10 +9,23 @@ using PD.Mortgages.Events;
 var builder = Host.CreateApplicationBuilder(args);
 if (builder.Configuration.GetValue<bool>("Notifications:Enabled"))
 {
+    var mode = builder.Configuration["Notifications:Mode"] ?? "simulation";
+    if (mode is not ("simulation" or "resend"))
+        throw new InvalidOperationException("Notifications:Mode must be simulation or resend.");
     var connectionString = builder.Configuration.GetConnectionString("notifications")
         ?? throw new InvalidOperationException("ConnectionStrings:notifications is required.");
     builder.Services.AddDbContext<NotificationsDbContext>(options => options.UseSqlServer(connectionString));
     builder.Services.AddScoped<SimulatedNotificationStore>();
+    if (mode == "resend")
+    {
+        builder.Services.AddSingleton(ResendOptions.FromConfiguration(builder.Configuration));
+        builder.Services.AddScoped<EmailDeliveryStore>();
+        builder.Services.AddHttpClient<ResendEmailSender>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.MaxResponseContentBufferSize = 65536;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    }
     builder.Services.AddSingleton(NotificationServiceBus.Create(builder.Configuration, builder.Environment));
     builder.Services.AddHostedService<SubmissionNotificationWorker>();
 }

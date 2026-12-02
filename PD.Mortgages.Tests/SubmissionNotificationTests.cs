@@ -3,6 +3,7 @@ extern alias NotificationWorker;
 extern alias OutboxPublisher;
 
 using System.Runtime.CompilerServices;
+using System.Net;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -29,6 +30,12 @@ using NotificationsDbContext = NotificationWorker::PD.Notifications.Worker.Notif
 using WorkerMessage = NotificationWorker::PD.Mortgages.Events.SubmissionMessage;
 using WorkerStore = NotificationWorker::PD.Notifications.Worker.SimulatedNotificationStore;
 using Worker = NotificationWorker::PD.Notifications.Worker.SubmissionNotificationWorker;
+using EmailStore = NotificationWorker::PD.Notifications.Worker.EmailDeliveryStore;
+using ReservationStatus = NotificationWorker::PD.Notifications.Worker.ReservationStatus;
+using ResendOptions = NotificationWorker::PD.Notifications.Worker.ResendOptions;
+using ResendEmailSender = NotificationWorker::PD.Notifications.Worker.ResendEmailSender;
+using SendStatus = NotificationWorker::PD.Notifications.Worker.SendStatus;
+using EmailDeliveryPendingException = NotificationWorker::PD.Notifications.Worker.EmailDeliveryPendingException;
 
 namespace PD.Mortgages.Tests;
 
@@ -59,6 +66,205 @@ public sealed class ServiceBusEmulatorFactAttribute : FactAttribute
 
 public sealed class SubmissionNotificationTests
 {
+    [Fact]
+    public async Task ResendSendsOnlyConfiguredDemoRecipientWithStableIdempotencyKey()
+    {
+        var requests = new List<(string? Key, string? Authorization, string Body)>();
+        var handler = new FakeResendHandler(async request =>
+        {
+            requests.Add((request.Headers.GetValues("Idempotency-Key").Single(),
+                request.Headers.Authorization?.ToString(), await request.Content!.ReadAsStringAsync()));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"id\":\"provider-id\"}", System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+        var options = new ResendOptions("test-key", "sender@example.com", "demo@example.com", 10);
+        var sender = new ResendEmailSender(new HttpClient(handler), options);
+        var message = new WorkerMessage(Guid.NewGuid(), Guid.NewGuid(), WorkerMessage.Type, 1, DateTime.UtcNow);
+        Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(message, CancellationToken.None)).Status);
+        Assert.Equal(SendStatus.Accepted, (await sender.SendAsync(message, CancellationToken.None)).Status);
+        Assert.Equal(requests[0], requests[1]);
+        Assert.Equal($"submission/{message.EventId:D}", requests[0].Key);
+        Assert.Equal("Bearer test-key", requests[0].Authorization);
+        Assert.Contains("demo@example.com", requests[0].Body);
+        Assert.DoesNotContain(message.ApplicationId.ToString(), requests[0].Body);
+    }
+
+    [Fact]
+    public async Task ResendDistinguishesQuotaAndPermanentFailures()
+    {
+        var handler = new FakeResendHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("{\"name\":\"daily_quota_exceeded\"}", System.Text.Encoding.UTF8, "application/json")
+        }));
+        var sender = new ResendEmailSender(new HttpClient(handler),
+            new ResendOptions("test-key", "sender@example.com", "demo@example.com", 10));
+        var message = new WorkerMessage(Guid.NewGuid(), Guid.NewGuid(), WorkerMessage.Type, 1, DateTime.UtcNow);
+        Assert.Equal(SendStatus.QuotaExceeded, (await sender.SendAsync(message, CancellationToken.None)).Status);
+        handler.Response = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        Assert.Equal(SendStatus.Rejected, (await sender.SendAsync(message, CancellationToken.None)).Status);
+    }
+
+    [Fact]
+    public void ResendConfigurationRequiresOneRecipientAndSafeLimit()
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["Notifications:Resend:ApiKey"] = "test-key",
+            ["Notifications:Resend:From"] = "sender@example.com",
+            ["Notifications:Resend:Recipient"] = "demo@example.com",
+            ["Notifications:Resend:DailyLimit"] = "10"
+        };
+        static IConfiguration Build(Dictionary<string, string?> settings) =>
+            new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        Assert.Equal(10, ResendOptions.FromConfiguration(Build(values)).DailyLimit);
+        values["Notifications:Resend:Recipient"] = "one@example.com,two@example.com";
+        Assert.Throws<InvalidOperationException>(() => ResendOptions.FromConfiguration(Build(values)));
+        values["Notifications:Resend:Recipient"] = "demo@example.com";
+        values["Notifications:Resend:DailyLimit"] = "101";
+        Assert.Throws<InvalidOperationException>(() => ResendOptions.FromConfiguration(Build(values)));
+        values["Notifications:Resend:DailyLimit"] = "10";
+        values["Notifications:Resend:ApiKey"] = "";
+        Assert.Throws<InvalidOperationException>(() => ResendOptions.FromConfiguration(Build(values)));
+    }
+
+    [SqlServerFact]
+    public async Task EmailReservationsProtectAgainstConcurrentDuplicatesAndRespectQuotaAndExpiry()
+    {
+        var builder = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MORTGAGE_TEST_SQL_CONNECTION"))
+        {
+            InitialCatalog = $"notifications_email_test_{Guid.NewGuid():N}"
+        };
+        var options = new DbContextOptionsBuilder<NotificationsDbContext>().UseSqlServer(builder.ConnectionString).Options;
+        await using var first = new NotificationsDbContext(options);
+        try
+        {
+            await first.Database.MigrateAsync();
+            await using var second = new NotificationsDbContext(options);
+            var message = new WorkerMessage(Guid.NewGuid(), Guid.NewGuid(), WorkerMessage.Type, 1, DateTime.UtcNow);
+            var now = DateTime.UtcNow;
+            var reservations = await Task.WhenAll(
+                new EmailStore(first).ReserveAsync(message, "hash", 2, now, CancellationToken.None),
+                new EmailStore(second).ReserveAsync(message, "hash", 2, now, CancellationToken.None));
+            Assert.Single(reservations, reservation => reservation.Status == ReservationStatus.Ready);
+            Assert.Single(reservations, reservation => reservation.Status == ReservationStatus.Busy);
+            await Assert.ThrowsAsync<EmailDeliveryPendingException>(() =>
+                new WorkerStore(second).RecordAsync(message, CancellationToken.None));
+            var lease = reservations.Single(item => item.Status == ReservationStatus.Ready).LeaseId;
+            await new EmailStore(first).FinishAsync(message.EventId, lease, null, CancellationToken.None);
+            Assert.Equal(ReservationStatus.Review, (await new EmailStore(first).ReserveAsync(
+                message, "changed", 2, now, CancellationToken.None)).Status);
+            Assert.Equal(ReservationStatus.Review, (await new EmailStore(first).ReserveAsync(
+                message, "hash", 2, now.AddHours(23), CancellationToken.None)).Status);
+            var retry = await new EmailStore(first).ReserveAsync(message, "hash", 2, now, CancellationToken.None);
+            Assert.Equal(ReservationStatus.Ready, retry.Status);
+            await new EmailStore(first).FinishAsync(message.EventId, retry.LeaseId, "provider-id", CancellationToken.None);
+            Assert.Equal(ReservationStatus.Accepted, (await new EmailStore(first).ReserveAsync(
+                message, "hash", 2, now, CancellationToken.None)).Status);
+            Assert.False(await new WorkerStore(first).RecordAsync(message, CancellationToken.None));
+            var other = message with { EventId = Guid.NewGuid() };
+            Assert.Equal(ReservationStatus.QuotaExceeded, (await new EmailStore(first).ReserveAsync(
+                other, "hash", 2, now, CancellationToken.None)).Status);
+            Assert.Equal(ReservationStatus.Ready, (await new EmailStore(first).ReserveAsync(
+                other, "hash", 2, now.Date.AddDays(1), CancellationToken.None)).Status);
+            var simulated = message with { EventId = Guid.NewGuid() };
+            Assert.True(await new WorkerStore(first).RecordAsync(simulated, CancellationToken.None));
+            Assert.Equal(ReservationStatus.Simulated, (await new EmailStore(first).ReserveAsync(
+                simulated, "hash", 2, now, CancellationToken.None)).Status);
+        }
+        finally
+        {
+            await first.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [SqlServerFact]
+    public async Task WorkerRecordsResendAcceptanceAndDoesNotSendDuplicateQueueMessages()
+    {
+        var builder = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MORTGAGE_TEST_SQL_CONNECTION"))
+        {
+            InitialCatalog = $"notifications_send_test_{Guid.NewGuid():N}"
+        };
+        var options = new DbContextOptionsBuilder<NotificationsDbContext>().UseSqlServer(builder.ConnectionString).Options;
+        await using var db = new NotificationsDbContext(options);
+        try
+        {
+            await db.Database.MigrateAsync();
+            var sends = 0;
+            var handler = new FakeResendHandler(_ =>
+            {
+                sends++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"id\":\"provider-id\"}", System.Text.Encoding.UTF8, "application/json")
+                });
+            });
+            var resendOptions = new ResendOptions("test-key", "sender@example.com", "demo@example.com", 10);
+            await using var services = new ServiceCollection()
+                .AddDbContext<NotificationsDbContext>(dbOptions => dbOptions.UseSqlServer(builder.ConnectionString))
+                .AddScoped<EmailStore>()
+                .AddSingleton(resendOptions)
+                .AddSingleton(new ResendEmailSender(new HttpClient(handler), resendOptions))
+                .BuildServiceProvider();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Notifications:Mode"] = "resend" }).Build();
+            var worker = new Worker(services.GetRequiredService<IServiceScopeFactory>(), null!, configuration, NullLogger<Worker>.Instance);
+            var message = new WorkerMessage(Guid.NewGuid(), Guid.NewGuid(), WorkerMessage.Type, 1, DateTime.UtcNow);
+            var first = new TestMessageArgs(BinaryData.FromString(message.Serialize()), message.EventId.ToString("D"));
+            var duplicate = new TestMessageArgs(BinaryData.FromString(message.Serialize()), message.EventId.ToString("D"));
+            await worker.ProcessMessageAsync(first);
+            await worker.ProcessMessageAsync(duplicate);
+            Assert.True(first.Completed);
+            Assert.True(duplicate.Completed);
+            Assert.Equal(1, sends);
+            Assert.Equal("provider-id", (await db.EmailDeliveries.SingleAsync()).ProviderMessageId);
+            var retryKeys = new List<string>();
+            handler.Response = request =>
+            {
+                sends++;
+                retryKeys.Add(request.Headers.GetValues("Idempotency-Key").Single());
+                if (retryKeys.Count == 1)
+                {
+                    var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                    {
+                        Content = new StringContent("{\"name\":\"rate_limit_exceeded\"}", System.Text.Encoding.UTF8, "application/json")
+                    };
+                    response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                    return Task.FromResult(response);
+                }
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"id\":\"retry-id\"}", System.Text.Encoding.UTF8, "application/json")
+                });
+            };
+            var retryMessage = message with { EventId = Guid.NewGuid() };
+            var retry = new TestMessageArgs(BinaryData.FromString(retryMessage.Serialize()), retryMessage.EventId.ToString("D"));
+            await worker.ProcessMessageAsync(retry);
+            Assert.True(retry.Completed);
+            Assert.Equal(2, retryKeys.Count);
+            Assert.Equal(retryKeys[0], retryKeys[1]);
+            handler.Response = _ =>
+            {
+                sends++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                {
+                    Content = new StringContent("{\"name\":\"daily_quota_exceeded\"}", System.Text.Encoding.UTF8, "application/json")
+                });
+            };
+            var quotaMessage = message with { EventId = Guid.NewGuid() };
+            var quota = new TestMessageArgs(BinaryData.FromString(quotaMessage.Serialize()), quotaMessage.EventId.ToString("D"));
+            await worker.ProcessMessageAsync(quota);
+            Assert.False(quota.Completed);
+            Assert.Equal("ResendQuotaExceeded", quota.DeadLetterReason);
+            Assert.Equal(4, sends);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task WakeupDrainsEveryBatchBeforeCompletingMessage()
     {
@@ -478,6 +684,13 @@ public sealed class SubmissionNotificationTests
             DeadLetterReason = deadLetterReason;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeResendHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> response) : HttpMessageHandler
+    {
+        public Func<HttpRequestMessage, Task<HttpResponseMessage>> Response { get; set; } = response;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Response(request);
     }
 
     private sealed class TestReceiver : ServiceBusReceiver;

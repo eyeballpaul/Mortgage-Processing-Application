@@ -54,7 +54,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -147,6 +147,39 @@ fi
 if OPERATOR_HEALTH_KEY=invalid STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
   echo "Invalid operator key was accepted." >&2
+  exit 1
+fi
+NOTIFICATIONS_MODE=resend RESEND_VAULT_NAME=demovault RESEND_FROM=sender@example.com \
+  RESEND_RECIPIENT=demo@example.com RESEND_DAILY_LIMIT=4 \
+  STACK_TARGET=notifications-worker STACK_IMAGE=test.azurecr.io/notifications-worker:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.notificationsMode.value == "resend" and .parameters.resendDailyLimit.value == 4 and
+  .parameters.resendKeyVaultSecretUri.value == "https://demovault.vault.azure.net/secrets/resend-api-key" and
+  .parameters.resendRecipient.value == "demo@example.com"' "$STACK_PARAMETERS" >/dev/null
+if grep -q 'demo@example.com' "$TEST_LOG" "$dir/output"; then
+  echo "The Resend demo recipient appeared in command logs." >&2
+  exit 1
+fi
+NOTIFICATIONS_MODE=simulation RESEND_VAULT_NAME=demovault RESEND_RECIPIENT=demo@example.com \
+  STACK_TARGET=notifications-worker STACK_IMAGE=test.azurecr.io/notifications-worker:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.notificationsMode.value == "simulation" and
+  .parameters.resendKeyVaultSecretUri.value == "https://demovault.vault.azure.net/secrets/resend-api-key"' \
+  "$STACK_PARAMETERS" >/dev/null
+for bad_limit in 0 101 invalid; do
+  if NOTIFICATIONS_MODE=resend RESEND_VAULT_NAME=demovault RESEND_FROM=sender@example.com \
+    RESEND_RECIPIENT=demo@example.com RESEND_DAILY_LIMIT="$bad_limit" \
+    STACK_TARGET=notifications-worker STACK_IMAGE=test.azurecr.io/notifications-worker:latest \
+    bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+    echo "Invalid Resend daily limit was accepted." >&2
+    exit 1
+  fi
+done
+if NOTIFICATIONS_MODE=resend RESEND_VAULT_NAME=invalid--vault RESEND_FROM=sender@example.com \
+  RESEND_RECIPIENT=demo@example.com STACK_TARGET=notifications-worker \
+  STACK_IMAGE=test.azurecr.io/notifications-worker:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Invalid Resend vault name was accepted." >&2
   exit 1
 fi
 # Configure the test inputs or expected state for the scenario under test.

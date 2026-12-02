@@ -69,10 +69,10 @@ instant. The configured budget is not a spending cap.
 The identity receives only `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` and
 queue-scoped Service Bus Data Sender on the notification queue and Data
 Receiver on the wake-up queue. The API has sender access to the wake-up queue.
-The separate Notifications Worker
-receives with its own identity and records a simulation in its own SQL
-database. **No email is sent.** Messages contain an event ID, application ID,
-type/version and timestamp.
+The separate Notifications Worker receives with its own identity and records
+a simulation in its own SQL database by default. Optional Resend mode sends a
+generic email only to a configured demo inbox. Messages contain an event ID,
+application ID, type/version and timestamp, not the applicant's email address.
 
 The worker has no ingress and is configured to scale from zero to one replica.
 Its separate scaler identity has **Azure Service Bus Data Owner** on the
@@ -97,8 +97,9 @@ the flow.
 2. In Azure Portal, open the `mortgage-demo-env` Container Apps environment and select the
    `outbox-publisher` app. Inspect its replica and container
    logs for a publish count or error. Then inspect
-   `notifications-worker` logs for `Simulated notification recorded`. No
-   email is sent.
+   `notifications-worker` logs for `Simulated notification recorded`. In
+   optional Resend mode, look for `Resend accepted email` instead and check
+   the controlled inbox; acceptance does not prove delivery.
 3. If there is no record, inspect publisher and worker logs, unpublished
    `SubmissionOutbox` rows, and the queue's active and dead-letter counts as
    described under
@@ -166,9 +167,9 @@ interrupted claim becomes available after its five-minute lease. A SQL commit
 and Service Bus wake-up are not atomic; if the API logs `Outbox wake-up failed`
 or a wake-up is lost, the outbox remains pending until another wake-up or
 manual recovery. There is no automatic scheduled recovery. Sending followed by a crash can produce
-duplicates. The SQL simulation record
-deduplicates by event ID, but this is **at-least-once**, not exactly-once
-delivery. Processing errors are retried by Service Bus and eventually
+duplicates. The SQL simulation record deduplicates by event ID; Resend mode
+uses separate durable state and the safeguards described below. This is
+**at-least-once**, not exactly-once delivery. Processing errors are retried by Service Bus and eventually
 dead-lettered; invalid events are dead-lettered immediately. Active messages
 expire after 14 days and are moved to the dead-letter queue. Dead-lettered
 messages are not automatically deleted.
@@ -184,9 +185,111 @@ To recover manually after the underlying issue is fixed:
    must grant your user Azure Service Bus Data Sender on this queue (or another
    suitable data-plane role); management Contributor alone is insufficient.
 3. Send a message containing `publish-outbox`. Verify the publisher scales up,
-   drains pending rows and the notification worker records the simulations.
+   drains pending rows and the notification worker processes the notifications.
    Inspect the outbox and logs; a successful send alone does not prove delivery.
    Inspect dead letters separately and do not discard them without review.
+
+### Optional Resend demo email
+
+The default is `simulation`: no email is sent. The optional `resend` mode
+sends a fixed generic message to **one operator-controlled inbox**, never to
+the applicant address entered by a visitor. Do not enter real mortgage data.
+The outbound HTTPS connection to `api.resend.com` uses the ordinary public
+internet path; there is no dedicated egress firewall. The worker has no inbound
+HTTP endpoint. This integration, its Key Vault reference, SQL migration and
+scale-from-zero behavior have **not been validated in Azure or with Resend**.
+
+1. Deploy the prototype in simulation mode first. Create a Resend account,
+   enable MFA and create a sending-only API key, scoped to your sending domain
+   where supported. Verify a domain and its DNS records to send to other
+   addresses. Resend's `onboarding@resend.dev` test sender can only send to
+   the account's own address. See [Resend API keys](https://resend.com/docs/create-an-api-key)
+   and [test sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+2. Select a globally unique, unused Key Vault name. In a terminal at the
+   repository root, set `AZURE_RESOURCE_GROUP` to the existing prototype group
+   and `RESEND_VAULT_NAME` to that name, then run:
+
+   ```bash
+   az deployment group create --resource-group "$AZURE_RESOURCE_GROUP" \
+     --template-file infra/resend-vault.bicep \
+     --parameters vaultName="$RESEND_VAULT_NAME"
+   ```
+
+   This is a separate, optional deployment, not part of the foundation stack.
+   Verify the name and group before deploying; don't apply it to an unrelated
+   existing vault. The vault uses public network access and Azure RBAC, not a
+   private endpoint. It contains no secret automatically.
+3. An Azure role administrator must grant the operator appropriate secret
+   management access, and grant **Key Vault Secrets User** on this dedicated
+   vault to the retained `mortgage-demo-env-notifications` managed identity.
+   Allow for role propagation. In the Azure portal, add a secret named
+   `resend-api-key` and enter the Resend key value there. Never put the key
+   in GitHub variables, shell commands, a committed file or logs. The
+   deployment identity does not need Key Vault secret-read access; however,
+   anyone able to change the worker image or list its Container Apps secrets
+   may be able to obtain the value. Review management permissions.
+4. In GitHub Actions **repository variables**, set `NOTIFICATIONS_MODE` to
+   `resend`, `RESEND_VAULT_NAME` to that vault name, `RESEND_FROM` to a
+   single verified sender address, and optionally `RESEND_DAILY_LIMIT` to
+   1–100 (default 10). Add **repository secret** `RESEND_RECIPIENT` containing
+   your single controlled inbox. The recipient is also stored as a Container
+   Apps secret. Run **Deploy prototype changes** after a successful push build;
+   the bootstrap migration must complete before the worker update.
+   For an interactive quickstart, export those same settings securely in the
+   invoking environment; the API key remains in Key Vault.
+5. Submit fictional data, inspect publisher and worker logs and check the demo
+   inbox. `Resend accepted email` means the provider accepted the request,
+   not that it arrived. There is no delivery webhook. A request can wake
+   SQL and Container Apps and incur Azure charges.
+
+The worker counts **each attempted provider request** against its UTC daily
+limit in notifications SQL, including failed attempts. It reserves a lease and
+a payload fingerprint before sending, uses `submission/<event-id>` as the
+Resend idempotency key and records a provider ID on acceptance. At most three
+attempts are made in one processing pass; long rate-limit delays, quota
+exhaustion, invalid requests and exhausted retries go to the dead-letter queue
+for review. A busy lease, changed sender/recipient or an unconfirmed attempt
+older than 23 hours also requires review. This conservative window is shorter
+than Resend's [24-hour idempotency retention](https://resend.com/docs/dashboard/emails/idempotency-keys).
+The fingerprint is pseudonymous data and must be protected. There is no
+automatic cleanup or scheduled retry for these records.
+
+Before replaying a dead letter, check the event ID, SQL state and Resend
+dashboard, resolve the underlying fault, and determine whether an email might
+already have been accepted. Never assume a timeout means it was not sent.
+After the idempotency window, replay could create a duplicate; an ambiguous
+record is intentionally blocked for operator review. Resetting or deleting
+SQL state can also permit duplicates and resets the daily counter. The limit
+does not cover other applications using the Resend account and is not a
+guaranteed spending cap.
+
+To disable sending, set `NOTIFICATIONS_MODE` to `simulation` and reconcile,
+leaving the vault name and recipient configured for that update. This retains
+the secret references while the old revision is deactivated; only remove the
+recipient configuration in a subsequent reconciliation. It does not delete
+the vault or revoke the provider key. Already simulated events are not emailed
+after switching modes, and an unresolved email attempt cannot be replaced by a
+simulation. In-flight sends may still finish during the transition. For rotation, create
+a new scoped Resend key and add a new Key Vault secret version. The versionless
+reference is refreshed within 30 minutes and active revisions using it in an
+environment variable are restarted; verify the new key works before revoking
+the old key. See [Container Apps secret rotation](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets#reference-secret-from-key-vault).
+Never log the values. The guarded delete workflow deletes a vault in the
+prototype group only when its name matches `RESEND_VAULT_NAME` and it has the
+expected prototype tags. It also deletes its secrets; retain the variable for
+cleanup. An unrecognised vault blocks cleanup. Key Vault soft-delete may
+reserve its name after deletion; an administrator must recover or otherwise
+resolve it before reuse, and verify secret access again. To recreate after
+deleting the vault, set simulation mode and temporarily remove the
+`RESEND_RECIPIENT` GitHub secret before **Create prototype**, so it does not
+try to resolve the missing vault. Retain the inbox address securely, then
+restore/create the vault and key, grant access, restore that GitHub secret and
+re-enable Resend. A vault outside the group is not removed by the prototype workflow.
+
+Resend's [Free plan](https://resend.com/pricing) currently includes 3,000
+emails/month and 100/day; quotas and rates may change. Key Vault operations,
+SQL, worker compute, logs and network usage can incur Azure costs. Azure
+budgets do not cap charges and do not cover a separate Resend bill.
 
 For an on-demand deep check, configure a separate `OPERATOR_HEALTH_KEY`:
 generate 32 random bytes with `openssl rand -hex 32`, store the output in a

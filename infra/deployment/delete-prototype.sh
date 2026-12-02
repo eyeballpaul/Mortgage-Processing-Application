@@ -67,7 +67,7 @@ fi
 classify() {
   # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -ce --arg group "$group_id" --arg registry "$AZURE_CONTAINER_REGISTRY" \
-    --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
+    --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" --arg vault "${RESEND_VAULT_NAME:-}" '
     [ .[] | select((.type | ascii_downcase) == "microsoft.resources/deploymentstacks" and
       .tags["pd-owner"] == "mortgage-prototype" and
       (.name | startswith("pd-app-")) and
@@ -101,6 +101,7 @@ classify() {
       elif $type == "microsoft.sql/servers" and ($name == ($sql | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.storage/storageaccounts" and ($name == ($storage | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.servicebus/namespaces" and ($name | test("^mortgage-sb-[a-z0-9]{13}$")) and tagged then "data"
+      elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "data"
       elif $type == "microsoft.containerregistry/registries" and ($name == ($registry | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.network/virtualnetworks" and $name == "mortgage-demo-env-vnet" and tagged then "network"
       elif $type == "microsoft.network/privatednszones" and
