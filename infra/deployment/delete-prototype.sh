@@ -2,7 +2,7 @@
 # Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
 
-# Delete recognized prototype resources while retaining the resource group and identities.
+# Delete recognized prototype resources while retaining the group, identities and optional vault.
 # This deliberately refuses unknown resources and verifies ownership before deleting data.
 # Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -101,7 +101,7 @@ classify() {
       elif $type == "microsoft.sql/servers" and ($name == ($sql | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.storage/storageaccounts" and ($name == ($storage | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.servicebus/namespaces" and ($name | test("^mortgage-sb-[a-z0-9]{13}$")) and tagged then "data"
-      elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "data"
+      elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "retain"
       elif $type == "microsoft.containerregistry/registries" and ($name == ($registry | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.network/virtualnetworks" and $name == "mortgage-demo-env-vnet" and tagged then "network"
       elif $type == "microsoft.network/privatednszones" and
@@ -138,6 +138,11 @@ classify() {
         if .category == "unknown" then
           (.id | ascii_downcase) as $id |
           if any($classified[];
+            (.id | ascii_downcase) as $parent |
+            .category == "retain" and (.type | ascii_downcase) == "microsoft.keyvault/vaults" and
+            ($id | startswith($parent + "/")))
+          then .category = "retain"
+          elif any($classified[];
             (.id | ascii_downcase) as $parent |
             (.category == "apps" or .category == "environment" or .category == "endpoints" or
              .category == "data" or .category == "network" or .category == "dns" or .category == "logs") and
@@ -375,11 +380,11 @@ if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   exit 1
 fi
 # Provide the operator with status or guidance for guarded prototype cleanup.
-echo "Recognized resources deleted. The resource group and managed identities remain."
+echo "Recognized resources deleted. The resource group, managed identities and configured Resend vault remain."
 # Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
 # Gate guarded prototype cleanup on the prerequisite being checked here.
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   # Provide the operator with status or guidance for guarded prototype cleanup.
-  printf '## Prototype resources deleted\n\nResource group and managed identities retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
+  printf '## Prototype resources deleted\n\nResource group, managed identities and configured Resend vault retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

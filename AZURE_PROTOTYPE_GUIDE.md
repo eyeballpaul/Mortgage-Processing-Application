@@ -58,8 +58,9 @@ but have not yet been tested live.
 The delete workflow removes recognized prototype resources and their data,
 including SQL databases, blobs, the Service Bus queue, images, and the Log
 Analytics workspace and its logs. The workspace is permanently deleted so its
-name can be reused. It retains the resource group, nine managed identities and
-group-scoped permissions. If it finds an unrecognized resource or a resource
+name can be reused. It retains the resource group, nine managed identities,
+group-scoped permissions and, if configured, the tagged Resend vault and its
+key. If it finds an unrecognized resource or a resource
 without the expected prototype tags, it stops **before deleting resources** and
 lists the resource for review; a billable resource may remain. Child resources
 of a recognized prototype resource can be deleted with their parent, even if
@@ -108,7 +109,8 @@ reviewed separately.
 
 **This permanently deletes prototype databases, blobs, queue data, images and
 logs.** Back up anything needed first. The resource group, nine identities,
-Entra registrations, GitHub configuration and group permissions remain.
+Entra registrations, GitHub configuration, group permissions and configured
+Resend vault and its key remain.
 
 1. In GitHub, open **Actions → Delete prototype resources → Run workflow**.
    Select `main`, then **Run workflow** again.
@@ -116,8 +118,9 @@ Entra registrations, GitHub configuration and group permissions remain.
    resources behind. Read its log and follow
    [troubleshooting](#workflow-troubleshooting); do not assume cleanup succeeded.
 3. In Azure Portal, open **Resource groups → your group → Resources** and
-   confirm only the nine named managed identities remain. Check for additional
-   resources and costs elsewhere in the subscription too.
+   confirm only the nine named managed identities and, if configured, the
+   Resend vault remain. Check for additional resources and costs elsewhere in
+   the subscription too.
 4. Open **Cost Management + Billing → Cost analysis** at the subscription
    scope. Review charges by resource, and check again later because charges can
    arrive late. The budget is an alert, not a spending cap.

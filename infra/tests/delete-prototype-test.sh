@@ -177,10 +177,12 @@ if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
     exit 1
 fi
 
-# Only the explicitly configured, tagged demo vault can be deleted.
+# Only the explicitly configured, tagged demo vault is retained.
 reset_state
 jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/demovault",
-  type:"Microsoft.KeyVault/vaults",name:"demovault",tags:{application:"pd-mortgages-demo",managedBy:"bicep"}}]' \
+  type:"Microsoft.KeyVault/vaults",name:"demovault",tags:{application:"pd-mortgages-demo",managedBy:"bicep"}},
+  {id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/demovault/secrets/resend-api-key",
+  type:"Microsoft.KeyVault/vaults/secrets",name:"demovault/resend-api-key"}]' \
   "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
 mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
 if bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
@@ -192,7 +194,12 @@ if grep -q '^resource delete ' "$TEST_LOG"; then
   exit 1
 fi
 RESEND_VAULT_NAME=demovault bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
-grep -q 'resource delete .*Microsoft.KeyVault/vaults/demovault' "$TEST_LOG"
+if grep -q 'resource delete .*Microsoft.KeyVault/vaults/demovault' "$TEST_LOG"; then
+  echo "Deleted the retained Resend vault." >&2
+  exit 1
+fi
+jq -e 'any(.[]; .name == "demovault")' "$TEST_STATE/resources" >/dev/null
+jq -e 'any(.[]; .name == "demovault/resend-api-key")' "$TEST_STATE/resources" >/dev/null
 
 # Deployment stacks must be detached before their resources are deleted.
 # Set up or exercise the behavior covered by this regression test.

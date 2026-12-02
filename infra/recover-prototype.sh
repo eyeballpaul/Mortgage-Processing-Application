@@ -237,3 +237,4 @@ unset DEPLOYMENT_FINGERPRINT_KEY
 
 # Provide the operator with status or guidance for prototype recovery workflow.
 echo "Resource-group recovery completed. Verify the customer and staff URLs printed by the quickstart."
+echo "If using Resend, review the Resend setup guide and run bash infra/setup-resend.sh after restoring the vault."

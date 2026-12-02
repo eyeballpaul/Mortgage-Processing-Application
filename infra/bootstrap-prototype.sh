@@ -553,3 +553,4 @@ unset DEPLOYMENT_FINGERPRINT_KEY deployment_fingerprint_key
 bootstrap_phase="complete"
 # Provide the operator with status or guidance for one-time Azure, Entra, and GitHub bootstrap.
 echo "Fresh prototype setup completed. Test both applications and retain the generated secrets securely."
+echo "For optional free Resend demo emails, run bash infra/setup-resend.sh after reviewing the Resend setup guide."

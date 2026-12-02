@@ -87,7 +87,7 @@ names.
 | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
 | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
 | `NOTIFICATIONS_MODE` | Optional `simulation` (default) or `resend` |
-| `RESEND_VAULT_NAME` | Optional dedicated Key Vault name; retained for guarded deletion |
+| `RESEND_VAULT_NAME` | Optional dedicated Key Vault name; required to retain it during guarded deletion |
 | `RESEND_FROM` | Single verified Resend sender address |
 | `RESEND_DAILY_LIMIT` | Optional provider-request attempt limit, 1–100 per UTC day; default 10 |
 

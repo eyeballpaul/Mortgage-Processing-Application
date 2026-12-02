@@ -263,7 +263,7 @@ Do not share the full response or authentication details.
    | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
    | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
    | `NOTIFICATIONS_MODE` | Optional `simulation` (default) or `resend` |
-   | `RESEND_VAULT_NAME` | Optional dedicated Key Vault name, also required for guarded vault cleanup |
+   | `RESEND_VAULT_NAME` | Optional dedicated Key Vault name; required to retain it during guarded cleanup |
    | `RESEND_FROM` | Optional verified Resend sender address |
    | `RESEND_DAILY_LIMIT` | Optional daily request-attempt limit, 1–100; default 10 |
 
@@ -286,9 +286,10 @@ Do not share the full response or authentication details.
    `OPERATOR_HEALTH_KEY` repository secret and in a password manager. Without
    it those checks return 503; readiness and normal customer access still work.
    See [operator instructions](azure-advanced-deployment.md#submission-notifications).
-   Resend mode also requires `RESEND_RECIPIENT` as a repository secret. Do
-   not put the Resend API key in GitHub; create the vault, key and permissions
-   using the [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
+   For the optional free Resend test sender, the
+   [Resend setup script](azure-advanced-deployment.md#optional-resend-demo-email)
+   configures these settings and the `RESEND_RECIPIENT` secret. Do not put
+   the Resend API key in GitHub; it remains in the retained vault.
 4. Verify that the deployment app's federated credential matches the repository
    and `main` branch; see [create the GitHub deployment identity](azure-setup-from-scratch.md#6-create-the-github-deployment-identity).
    Restrict who can change trusted workflows and run them. Rotate the staff

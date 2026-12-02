@@ -199,48 +199,71 @@ internet path; there is no dedicated egress firewall. The worker has no inbound
 HTTP endpoint. This integration, its Key Vault reference, SQL migration and
 scale-from-zero behavior have **not been validated in Azure or with Resend**.
 
-1. Deploy the prototype in simulation mode first. Create a Resend account,
-   enable MFA and create a sending-only API key, scoped to your sending domain
-   where supported. Verify a domain and its DNS records to send to other
-   addresses. Resend's `onboarding@resend.dev` test sender can only send to
-   the account's own address. See [Resend API keys](https://resend.com/docs/create-an-api-key)
+1. Commit and push these deployment changes to `main` before running setup or
+   using the delete workflow: older versions delete the vault. Complete
+   [first-time prototype setup](azure-setup-from-scratch.md) and
+   [one-time workflow setup](azure-on-demand-setup.md), initially using
+   simulation. Create a Resend account, enable MFA and create a **sending-only**
+   API key. The script uses `onboarding@resend.dev`, which can send only to
+   the email address associated with the Resend account; it cannot send to
+   applicants or other demo viewers. See [Resend API keys](https://resend.com/docs/create-an-api-key)
    and [test sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
-2. Select a globally unique, unused Key Vault name. In a terminal at the
-   repository root, set `AZURE_RESOURCE_GROUP` to the existing prototype group
-   and `RESEND_VAULT_NAME` to that name, then run:
+2. From the repository root in a private local terminal or Azure Cloud Shell,
+   with this repository checked out, sign in as an Azure role administrator
+   and GitHub repository administrator:
 
    ```bash
-   az deployment group create --resource-group "$AZURE_RESOURCE_GROUP" \
-     --template-file infra/resend-vault.bicep \
-     --parameters vaultName="$RESEND_VAULT_NAME"
+   az login
+   az account set --subscription "<subscription-id>"
+   gh auth login --hostname github.com
+   bash infra/setup-resend.sh
    ```
 
-   This is a separate, optional deployment, not part of the foundation stack.
-   Verify the name and group before deploying; don't apply it to an unrelated
-   existing vault. The vault uses public network access and Azure RBAC, not a
-   private endpoint. It contains no secret automatically.
-3. An Azure role administrator must grant the operator appropriate secret
-   management access, and grant **Key Vault Secrets User** on this dedicated
-   vault to the retained `mortgage-demo-env-notifications` managed identity.
-   Allow for role propagation. In the Azure portal, add a secret named
-   `resend-api-key` and enter the Resend key value there. Never put the key
-   in GitHub variables, shell commands, a committed file or logs. The
-   deployment identity does not need Key Vault secret-read access; however,
-   anyone able to change the worker image or list its Container Apps secrets
-   may be able to obtain the value. Review management permissions.
-4. In GitHub Actions **repository variables**, set `NOTIFICATIONS_MODE` to
-   `resend`, `RESEND_VAULT_NAME` to that vault name, `RESEND_FROM` to a
-   single verified sender address, and optionally `RESEND_DAILY_LIMIT` to
-   1–100 (default 10). Add **repository secret** `RESEND_RECIPIENT` containing
-   your single controlled inbox. The recipient is also stored as a Container
-   Apps secret. Run **Deploy prototype changes** after a successful push build;
-   the bootstrap migration must complete before the worker update.
-   For an interactive quickstart, export those same settings securely in the
-   invoking environment; the API key remains in Key Vault.
+   Azure CLI, GitHub CLI and `jq` are required. If already signed in to Cloud
+   Shell, check the selected account rather than signing in again. Enter the
+   configured `owner/repository`, a globally unique Key Vault name, the Resend
+   account email and an optional daily limit. Review the subscription, group,
+   repository, vault and role grants before confirming. Do not run this script
+   concurrently with a deployment or deletion workflow. The script checks the
+   selected subscription and tenant against the GitHub variables and requires
+   the retained notification identity. It creates or verifies a tagged,
+   dedicated Standard vault, grants the signed-in user **Key Vault Secrets
+   Officer** and the worker **Key Vault Secrets User** at vault scope, and
+   waits briefly for secret-access propagation. These grants remain in place.
+   The signed-in administrator must be able to create vaults, list soft-deleted
+   vaults and assign these roles; the script cannot grant itself those rights.
+3. Paste the sending-only API key at the hidden prompt. It is written to a
+   private temporary file for Azure CLI and removed on normal exit; abrupt
+   termination can leave that file behind. It is never passed as a command
+   argument or stored in GitHub. Avoid shared or logged terminals.
+   Save the key securely for recovery. The script sets the recipient as a
+   GitHub secret, configures the sender, vault and limit as repository
+   variables, and enables Resend last. The recipient is also a Container Apps
+   secret. The script does not read or verify the Resend account's address or
+   test the key with Resend. Rerunning preserves an existing key unless you
+   explicitly choose to replace it. It refuses to adopt an unrecognized vault
+   or automatically recover a soft-deleted vault. If any step fails, partial
+   Azure or GitHub changes may remain; review the error and rerun after fixing
+   it. Keep `RESEND_VAULT_NAME` configured for guarded cleanup.
+4. For an existing prototype, wait for a successful push build and run
+   **Deploy prototype changes**; the bootstrap
+   migration runs before the worker update. If the prototype was normally
+   deleted, run **Create prototype** instead. Neither workflow needs the API
+   key in GitHub: the worker reads the retained vault through its managed
+   identity. For a local interactive quickstart, export the notification
+   settings securely in the invoking environment; the API key stays in Key Vault.
 5. Submit fictional data, inspect publisher and worker logs and check the demo
    inbox. `Resend accepted email` means the provider accepted the request,
    not that it arrived. There is no delivery webhook. A request can wake
    SQL and Container Apps and incur Azure charges.
+
+The vault is a separate, optional deployment, not part of the foundation
+stack. Its public endpoint is protected by Azure RBAC, not a private endpoint.
+The deployment identity does not need secret-read access; however, anyone able
+to change the worker image or list its Container Apps secrets may be able to
+obtain the value. Review management permissions. Using a different sender or
+recipient requires the appropriate verified Resend domain and manual settings;
+the setup script deliberately configures only the free test sender.
 
 The worker counts **each attempted provider request** against its UTC daily
 limit in notifications SQL, including failed attempts. It reserves a lease and
@@ -274,22 +297,34 @@ a new scoped Resend key and add a new Key Vault secret version. The versionless
 reference is refreshed within 30 minutes and active revisions using it in an
 environment variable are restarted; verify the new key works before revoking
 the old key. See [Container Apps secret rotation](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets#reference-secret-from-key-vault).
-Never log the values. The guarded delete workflow deletes a vault in the
-prototype group only when its name matches `RESEND_VAULT_NAME` and it has the
-expected prototype tags. It also deletes its secrets; retain the variable for
-cleanup. An unrecognised vault blocks cleanup. Key Vault soft-delete may
-reserve its name after deletion; an administrator must recover or otherwise
-resolve it before reuse, and verify secret access again. To recreate after
-deleting the vault, set simulation mode and temporarily remove the
-`RESEND_RECIPIENT` GitHub secret before **Create prototype**, so it does not
-try to resolve the missing vault. Retain the inbox address securely, then
-restore/create the vault and key, grant access, restore that GitHub secret and
-re-enable Resend. A vault outside the group is not removed by the prototype workflow.
+Never log the values. Normal **Delete prototype resources** retains the vault,
+its key and role assignments when its name matches `RESEND_VAULT_NAME` and
+its tags match the prototype; retain the variable for cleanup. An unrecognized
+vault blocks cleanup. Normal **Create prototype** then reuses it without
+re-entering the key. Deleting the entire resource group also deletes the
+vault and its role assignments. Key Vault soft-delete can reserve its name:
+an administrator must inspect and explicitly recover it before running setup
+again. Alternatively, choose a new vault name; first review and remove the old
+`RESEND_VAULT_NAME` repository variable so the script can configure the new
+one. Do not remove it while the old vault still exists in the group, because
+guarded cleanup would stop. For a deleted group, first run the
+[recovery script](azure-setup-from-scratch.md#recovery-after-deleting-only-the-resource-group)
+in simulation with notification variables cleared from its environment:
+
+```bash
+NOTIFICATIONS_MODE=simulation RESEND_VAULT_NAME= RESEND_RECIPIENT= bash infra/recover-prototype.sh
+```
+
+Then recover the old vault or choose a new one, rerun Resend setup and
+reconcile. Do not run GitHub create/reconcile with the old Resend settings until
+the vault and access are restored. A vault outside the group is not removed by
+the prototype workflow.
 
 Resend's [Free plan](https://resend.com/pricing) currently includes 3,000
-emails/month and 100/day; quotas and rates may change. Key Vault operations,
-SQL, worker compute, logs and network usage can incur Azure costs. Azure
-budgets do not cap charges and do not cover a separate Resend bill.
+emails/month and 100/day; quotas and rates may change. The retained Standard
+vault has no fixed vault charge for this secret, but secret operations are
+billable. SQL, worker compute, logs and network usage can also incur Azure
+costs. Azure budgets do not cap charges and do not cover a separate Resend bill.
 
 For an on-demand deep check, configure a separate `OPERATOR_HEALTH_KEY`:
 generate 32 random bytes with `openssl rand -hex 32`, store the output in a

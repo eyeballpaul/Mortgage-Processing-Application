@@ -150,6 +150,12 @@ deployment fails. Inspect the error and Azure state before retrying. The
 normal GitHub workflows remain the day-to-day create, delete and selective
 deployment path once setup is complete.
 
+For optional free Resend demo emails, run the separate administrator
+[Resend setup script](azure-advanced-deployment.md#optional-resend-demo-email)
+after first-time setup. It retains the dedicated vault and key across normal
+GitHub delete/create runs. If the entire resource group is deleted, recover
+the prototype in simulation mode first, then restore Resend separately.
+
 ## Manual setup path: interactive quickstart
 
 The numbered steps below describe the alternative manual setup using

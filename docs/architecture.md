@@ -263,7 +263,8 @@ flowchart LR
     AppEnvironment -.->|Console logs| Logs
 ```
 
-The optional Key Vault is separately provisioned; its endpoint is public and
+The optional Key Vault is separately provisioned and retained across normal
+prototype delete/create runs; its endpoint is public and
 access is controlled by Azure RBAC, not a private endpoint. The worker's Resend
 HTTPS traffic leaves Azure through normal outbound internet access; there is no
 dedicated egress firewall. See [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
