@@ -281,10 +281,12 @@ Do not share the full response or authentication details.
    more for `DEPLOYMENT_FINGERPRINT_KEY`, save the output securely, and add
    it as that repository secret. This separate key protects fingerprints used
    to detect secret changes; keep it stable between runs.
-   To enable manual customer dependency checks, generate a **different**
+   To enable automatic post-deployment and manual customer dependency checks,
+   generate a **different**
    `openssl rand -hex 32` value and save it as the optional
    `OPERATOR_HEALTH_KEY` repository secret and in a password manager. Without
-   it those checks return 503; readiness and normal customer access still work.
+   it the automatic check is skipped and manual checks return 503; readiness
+   and normal customer access still work.
    See [operator instructions](azure-advanced-deployment.md#submission-notifications).
    For the optional free Resend test sender, the
    [Resend setup script](azure-advanced-deployment.md#optional-resend-demo-email)

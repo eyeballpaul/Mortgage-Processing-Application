@@ -326,7 +326,7 @@ vault has no fixed vault charge for this secret, but secret operations are
 billable. SQL, worker compute, logs and network usage can also incur Azure
 costs. Azure budgets do not cap charges and do not cover a separate Resend bill.
 
-For an on-demand deep check, configure a separate `OPERATOR_HEALTH_KEY`:
+For automatic post-deployment and on-demand deep checks, configure a separate `OPERATOR_HEALTH_KEY`:
 generate 32 random bytes with `openssl rand -hex 32`, store the output in a
 password manager, and add it as a GitHub Actions repository secret of that
 name. Run **Deploy prototype changes** to apply it, or set the exported
@@ -335,6 +335,14 @@ quickstart. Do not reuse another application's key. If the key is absent,
 customer `/health/deep` and `/health/dependencies` return 503 without checking
 dependencies; a startup warning is logged. An invalid configured key prevents
 startup. The key must be 64 hexadecimal characters.
+
+After the deployment steps succeed, **Create prototype** and **Deploy prototype
+changes** perform the check once and report the result in the run summary.
+Without the secret, the check is explicitly skipped. Transient errors are
+retried for up to four minutes, with at most 16 attempts. A failed check fails
+the workflow but does not roll back changes already deployed. Selective release
+workflows do not run it. The check can wake apps and SQL, incurring charges; it
+is not a keep-alive or continuous monitoring.
 
 The deep check tests customer sessions, mortgage SQL, Products and Eligibility,
 and can wake them from idle. Retry after cold starts. It does not test Blob,

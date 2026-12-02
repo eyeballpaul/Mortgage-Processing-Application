@@ -94,6 +94,8 @@ reviewed separately.
    Azure resources can take time and incur charges. If it fails, open the
    failed step, read the first useful error and follow
    [troubleshooting](#workflow-troubleshooting). Partial resources may remain.
+   The final customer deep-health step is described
+   [below](#everyday-changes-one-button).
 5. On the successful run's **Summary**, open **Customer app** and confirm the
    page loads. Open **Staff app**, sign in as an assigned staff user, and
    confirm it loads.
@@ -220,6 +222,19 @@ the one-button reconciliation workflow below.
 5. Test customer and staff sign-in, a fictional submission, uploads and
    notifications as appropriate. Running resources and image builds cost
    money; the budget is an alert, not a cap.
+
+After successful deployment steps, **Create prototype** and **Deploy prototype
+changes** run a one-off customer deep health check if the optional
+`OPERATOR_HEALTH_KEY` repository secret is configured. The run summary reports
+pass, failure or an explicit skip when the key is absent. The check retries
+transient failures for up to four minutes (at most 16 attempts); if it fails,
+the workflow fails, but deployed changes are not rolled back. It can wake apps
+and SQL and incur charges; it is not continuous monitoring. It checks customer
+sessions, mortgage SQL, Products and Eligibility, not staff sign-in, Blob or
+notifications. A pass does not prove a complete user journey or keep services
+warm. Selective release workflows do not run this check. See the
+[operator instructions](docs/azure-advanced-deployment.md#submission-notifications)
+for setup and a manual check.
 
 **Deletion is automatic:** removing a managed resource from its stack's
 template can permanently delete that resource, its children and their data.

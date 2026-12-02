@@ -49,6 +49,7 @@ jobs:
           bash infra/tests/remove-legacy-receiver-test.sh
           bash infra/tests/setup-notification-permissions-test.sh
           bash infra/tests/setup-resend-test.sh
+          bash infra/tests/check-customer-health-test.sh
 
       - name: Check vulnerable NuGet packages
         shell: pwsh

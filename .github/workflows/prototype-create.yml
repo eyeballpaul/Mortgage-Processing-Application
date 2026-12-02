@@ -61,3 +61,9 @@ jobs:
           fi
           bash infra/quickstart-deploy.sh
           bash infra/deployment/initialize-stacks.sh
+      - name: Check customer deep health
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          OPERATOR_HEALTH_KEY: ${{ secrets.OPERATOR_HEALTH_KEY }}
+        run: bash infra/deployment/check-customer-health.sh
