@@ -1,5 +1,5 @@
 # Advanced Azure deployment and operations
-
+ 
 Use this guide for the interactive quickstart, notification operations, and
 deployment of application changes. For first-time setup, start with the
 [setup-from-scratch guide](azure-setup-from-scratch.md). For routine
