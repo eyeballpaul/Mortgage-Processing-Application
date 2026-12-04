@@ -6,10 +6,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,6 +25,7 @@ using PD.Mortgages.Client;
 using PD.Mortgages.Contracts;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Eligibility;
+using PD.Shared.Configuration;
 
 namespace PD.Mortgages.Tests;
 
@@ -429,7 +432,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
                 ["Persistence:Provider"] = "InMemory",
                 ["ProductService:UseMock"] = "true"
             }));
-            builder.ConfigureServices(services =>
+            builder.ConfigureServices((_, services) =>
             {
               services.RemoveAll<IEligibilityClient>();
               services.AddSingleton<IEligibilityClient>(EligibilityOverride ?? new TestEligibilityClient());

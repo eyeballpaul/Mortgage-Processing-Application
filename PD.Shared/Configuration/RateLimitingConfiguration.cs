@@ -51,14 +51,17 @@ public static class RateLimitingConfigurationExtensions
         var rateLimitingSettings = new RateLimitingSettings();
         configuration.GetSection(RateLimitingSettings.SectionName).Bind(rateLimitingSettings);
 
-        if (!rateLimitingSettings.Enabled)
-        {
-            return services;
-        }
-
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            if (!rateLimitingSettings.Enabled)
+            {
+                // If rate limiting is disabled, use a no-op limiter for all requests
+                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
+                    RateLimitPartition.GetNoLimiter("disabled"));
+                return;
+            }
 
             // Global limiter: IP-based rate limiting
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
