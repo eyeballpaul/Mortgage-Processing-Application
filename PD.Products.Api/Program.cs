@@ -13,7 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.ConfigureSerilog("products-api");
 builder.Services.AddOptionalTracing(builder.Environment, "products-api");
 
-if (!builder.Environment.IsDevelopment() &&
+if (!builder.Environment.IsDevelopment() && builder.Environment.EnvironmentName != "Test" &&
     (!string.Equals(builder.Configuration["Persistence:Provider"], "SqlServer", StringComparison.OrdinalIgnoreCase) ||
      string.IsNullOrWhiteSpace(builder.Configuration["ProductService:ApiKey"])))
 {
@@ -28,7 +28,7 @@ builder.Services.AddMortgageApiCors(builder.Configuration);
 builder.Services.AddMortgageApiRateLimiting(builder.Configuration);
 
 builder.Services.AddHealthChecks()
-    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["deep", "ready"]);
+    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["deep"]);
 builder.Services.AddProductPersistence(builder.Configuration);
 builder.Services.AddSingleton<ProductEligibilityService>();
 builder.Services.AddScoped<IProductService, ProductService>();

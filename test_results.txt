@@ -1,0 +1,40 @@
+/Users/pauldavidson/Public/source/github/eyeballpaul/Mortgage-Processing-Application/PD.Mortgages.Tests/bin/Debug/net11.0/PD.Mortgages.Tests.dll (net11.0) Zero tests ran
+Exit code: 5
+  Standard output: Unknown option '--logger'
+  Option '--logger' uses VSTest syntax, which is not supported by Microsoft.Testing.Platform.
+  For comparable console verbosity, use '--output minimal'. MTP console output is configured differently, so this is not an exact replacement.
+  Run '--help' to see the options registered by this test application. If the option belongs to an extension, ensure its package is referenced and the extension is registered.
+  Command line: --logger console;verbosity=minimal --server dotnettestcli --dotnet-test-pipe /tmp/02c12fa88c3f425b8c3d592599620caa
+/Users/pauldavidson/Public/source/github/eyeballpaul/Mortgage-Processing-Application/PD.Products.Tests/bin/Debug/net11.0/PD.Products.Tests.dll (net11.0) Zero tests ran
+Exit code: 5
+  Standard output: Unknown option '--logger'
+  Option '--logger' uses VSTest syntax, which is not supported by Microsoft.Testing.Platform.
+  For comparable console verbosity, use '--output minimal'. MTP console output is configured differently, so this is not an exact replacement.
+  Run '--help' to see the options registered by this test application. If the option belongs to an extension, ensure its package is referenced and the extension is registered.
+  Command line: --logger console;verbosity=minimal --server dotnettestcli --dotnet-test-pipe /tmp/b966c4dc3588400c850b4c2d3aff56a4
+
+Test run summary: Failed!
+  error: 2
+
+  total: 0
+  failed: 0
+  succeeded: 0
+  skipped: 0
+  duration: 82ms
+Test run completed with non-success exit code: 5. The command-line arguments are invalid. See: https://aka.ms/testingplatform/exitcodes
+
+Handshake failures:
+  /Users/pauldavidson/Public/source/github/eyeballpaul/Mortgage-Processing-Application/PD.Mortgages.Tests/bin/Debug/net11.0/PD.Mortgages.Tests.dll (net11.0)
+Exit code: 5
+  Standard output: Unknown option '--logger'
+  Option '--logger' uses VSTest syntax, which is not supported by Microsoft.Testing.Platform.
+  For comparable console verbosity, use '--output minimal'. MTP console output is configured differently, so this is not an exact replacement.
+  Run '--help' to see the options registered by this test application. If the option belongs to an extension, ensure its package is referenced and the extension is registered.
+  Command line: --logger console;verbosity=minimal --server dotnettestcli --dotnet-test-pipe /tmp/02c12fa88c3f425b8c3d592599620caa
+  /Users/pauldavidson/Public/source/github/eyeballpaul/Mortgage-Processing-Application/PD.Products.Tests/bin/Debug/net11.0/PD.Products.Tests.dll (net11.0)
+Exit code: 5
+  Standard output: Unknown option '--logger'
+  Option '--logger' uses VSTest syntax, which is not supported by Microsoft.Testing.Platform.
+  For comparable console verbosity, use '--output minimal'. MTP console output is configured differently, so this is not an exact replacement.
+  Run '--help' to see the options registered by this test application. If the option belongs to an extension, ensure its package is referenced and the extension is registered.
+  Command line: --logger console;verbosity=minimal --server dotnettestcli --dotnet-test-pipe /tmp/b966c4dc3588400c850b4c2d3aff56a4

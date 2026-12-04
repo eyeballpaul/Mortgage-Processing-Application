@@ -11,5 +11,14 @@ public sealed class ProductApiFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
-            .UseEnvironment("Development");
+            .UseEnvironment("Test")
+            .ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ProductService:ApiKey"] = "dev-product-api-key",
+                    ["RateLimiting:Enabled"] = "true",
+                    ["RateLimiting:GlobalRequestsPerMinute"] = "60"
+                });
+            });
 }

@@ -174,8 +174,34 @@ public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials
         };
     }
 
-    private static async Task<ProblemDetails?> ReadProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
-        response.Content.Headers.ContentType?.MediaType == "application/problem+json"
-            ? await response.Content.ReadFromJsonAsync<ProblemDetails>(JsonOptions, cancellationToken)
-            : null;
+    private static async Task<ProblemDetails?> ReadProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var contentType = response.Content.Headers.ContentType?.MediaType;
+        if (contentType == "application/problem+json")
+        {
+            return await response.Content.ReadFromJsonAsync<ProblemDetails>(JsonOptions, cancellationToken);
+        }
+        
+        // Also try to read as ProblemDetails if it looks like one (has 'type' field)
+        if (contentType == "application/json")
+        {
+            try
+            {
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                using var doc = System.Text.Json.JsonDocument.Parse(content);
+                if (doc.RootElement.TryGetProperty("type", out var typeProperty) &&
+                    typeProperty.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    // Looks like a ProblemDetails, try to deserialize it
+                    return System.Text.Json.JsonSerializer.Deserialize<ProblemDetails>(content, JsonOptions);
+                }
+            }
+            catch
+            {
+                // If parsing fails, just return null
+            }
+        }
+        
+        return null;
+    }
 }

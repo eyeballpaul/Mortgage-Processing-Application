@@ -22,7 +22,9 @@ public sealed class MortgageApiExceptionHandler(ILogger<MortgageApiExceptionHand
         };
         logger.LogError(exception, "Mortgage API request failed with status {Status}", status);
         context.Response.StatusCode = status;
-        await context.Response.WriteAsJsonAsync(new ProblemDetails
+        context.Response.ContentType = "application/problem+json";
+        
+        var problemDetails = new ProblemDetails
         {
             Status = status,
             Type = exception switch
@@ -36,7 +38,10 @@ public sealed class MortgageApiExceptionHandler(ILogger<MortgageApiExceptionHand
             Detail = status == StatusCodes.Status503ServiceUnavailable
                 ? "The service is temporarily unavailable. Please try again."
                 : status == StatusCodes.Status500InternalServerError ? "The operation could not be completed." : exception.Message
-        }, options: null, contentType: "application/problem+json", cancellationToken: cancellationToken);
+        };
+        
+        await context.Response.WriteAsJsonAsync(problemDetails, options: null, cancellationToken: cancellationToken);
+        
         return true;
     }
 

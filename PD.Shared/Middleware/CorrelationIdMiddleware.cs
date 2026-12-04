@@ -30,6 +30,16 @@ public class CorrelationIdMiddleware(RequestDelegate next)
             return correlationId.ToString();
         }
 
+        // W3C Trace Context: traceparent = version-traceId-parentSpanId-traceFlags
+        if (context.Request.Headers.TryGetValue("traceparent", out var traceparent))
+        {
+            var parts = traceparent.ToString().Split('-');
+            if (parts.Length >= 2 && parts[1].Length == 32)
+            {
+                return parts[1];
+            }
+        }
+
         return Guid.NewGuid().ToString("N");
     }
 }

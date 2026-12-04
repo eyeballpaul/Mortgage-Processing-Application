@@ -113,7 +113,8 @@ public static class RateLimitingConfigurationExtensions
                 context.HttpContext.Response.Headers["Retry-After"] = "60";
                 
                 // Log the rate limit violation
-                var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger>();
+                var loggerFactory = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>();
+                var logger = loggerFactory.CreateLogger("RateLimiting");
                 var remoteIp = context.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 var path = context.HttpContext.Request.Path.Value ?? "/";
                 logger.LogWarning("Rate limit exceeded for IP {RemoteIp} on path {Path}", remoteIp, path);

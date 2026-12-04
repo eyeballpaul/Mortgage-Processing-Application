@@ -8,6 +8,7 @@ using PD.Mortgages.Api.Health;
 using PD.Mortgages.Api.Security;
 using PD.Mortgages.Api.Services;
 using PD.Mortgages.Application.Security;
+using PD.Mortgages.Contracts;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
@@ -26,7 +27,6 @@ var isDevelopment = builder.Environment.IsDevelopment();
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<MortgageApiExceptionHandler>();
 
 // Add security services
@@ -60,8 +60,8 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddHealthChecks()
     .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["deep", "ready"])
-    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep", "ready"])
-    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep", "ready"]);
+    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep"])
+    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep"]);
 builder.Services.AddMortgagePersistence(builder.Configuration);
 builder.Services.AddHostedService<DraftMaintenanceService>();
 builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(MortgageWorkflowOptions.SectionName)
@@ -131,13 +131,13 @@ if (!isDevelopment &&
 await app.Services.MigrateMortgageDatabaseAsync();
 
 app.UseGlobalExceptionHandler();
+app.UseExceptionHandler(_ => { });
 app.UseCorrelationId();
 // Add security middleware
 app.UseSecurityHeaders();
 app.UseMortgageApiCors(builder.Configuration);
 
 app.UseMiddleware<RequestTelemetryMiddleware>();
-app.UseStatusCodePages();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
