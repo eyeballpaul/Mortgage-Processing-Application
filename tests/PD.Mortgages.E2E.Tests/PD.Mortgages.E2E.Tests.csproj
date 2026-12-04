@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>End-to-end browser tests using Playwright for customer and staff journeys</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Playwright for browser automation -->
+    <PackageReference Include="Microsoft.Playwright" Version="1.46.1" />
+    
+    <!-- xUnit for test framework -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+  </ItemGroup>
+
+</Project>
