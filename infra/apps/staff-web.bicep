@@ -47,6 +47,31 @@ param appTags object
 // Azure region in which resources are deployed.
 param location string
 
+// ============================================================================
+// DEPLOYMENT MODE PARAMETERS (Cold vs. Warm)
+// ============================================================================
+// See main.bicep for detailed explanation of cold/warm deployment modes.
+// These parameters are passed down from main.bicep to control scaling and
+// health checks for this individual app (Staff Web).
+//
+// COLD MODE (deploymentMode='cold'):
+//   - minReplicas: 0 (scales down when idle)
+//   - maxReplicas: 1 (web apps, lower than APIs)
+//   - Health checks: Disabled
+//   - Cost: Minimal
+//   - Use for: Development, cost-conscious deployments
+//
+// WARM MODE (deploymentMode='warm'):
+//   - minReplicas: 1 (always at least 1 running)
+//   - maxReplicas: 2 (web apps, lower than APIs)
+//   - Health checks: Enabled (readiness & liveness probes)
+//   - Cost: Higher but predictable
+//   - Use for: Demos, staging, testing, production
+// ============================================================================
+param deploymentMode string = 'cold'
+param enableHealthChecks bool = true
+param enableLivenessChecks bool = true
+
 // Create the public staff Container App over HTTPS. Its assigned identities
 // separate image pulling from access to staff Data Protection keys.
 resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
@@ -132,17 +157,15 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
           // Use a modest fixed allocation for the prototype portal.
           // Allocates compute resources to the container.
           resources: { /* Allocates CPU cores to the container. */ cpu: json('0.5'), /* Allocates memory to the container. */ memory: '1Gi' }
-          // Readiness controls ingress routing; liveness detects an unhealthy process.
-          // Defines container readiness and liveness checks.
-          probes: [
+          // Health checks disabled in cold mode to reduce startup load; enabled in warm mode.
+          probes: deploymentMode == 'warm' ? [
             { /* Selects the readiness probe used for routing. */ type: 'Readiness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/ready', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 10, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
             { /* Selects the liveness probe used for restarts. */ type: 'Liveness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/live', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 30, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
-          ]
+          ] : []
         }
       ]
-      // Allow the app to scale to zero; cap scale-out at one replica.
-      // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 1 }
+      // Cold mode: scale to 0 when idle. Warm mode: maintain minimum 1 replica for immediate response.
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: deploymentMode == 'warm' ? 1 : 0, /* Caps the number of workload replicas. */ maxReplicas: deploymentMode == 'warm' ? 2 : 1 }
     }
   }
   // Passes metadata applied to deployed resources.

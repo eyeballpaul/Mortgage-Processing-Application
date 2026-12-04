@@ -79,3 +79,16 @@ param alertEmail = ''            // Set to email to enable 5xx alerts (adds cost
 param otlpEndpoint = ''          // Set to OTLP endpoint to enable trace export
 // Transport protocol used for OpenTelemetry exports.
 param otlpProtocol = 'grpc'      // 'grpc' or 'http/protobuf'
+
+// Deployment Mode Settings
+// Choose 'cold' for cost optimization (scales to 0, $25-30/month) or
+// 'warm' for performance (keeps min 1 replica, $180-225/month).
+// See docs/deployment-modes-quick-start.md for detailed comparison.
+// Deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica always on)
+param deploymentMode = 'cold'    // Use 'warm' to keep apps always responsive
+
+// Health check settings for warm deployments (ignored in cold mode)
+// Enable readiness health checks when deployment mode is 'warm'
+param enableHealthChecks = true
+// Enable liveness health checks when deployment mode is 'warm'
+param enableLivenessChecks = true

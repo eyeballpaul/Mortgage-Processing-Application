@@ -33,6 +33,31 @@ param otlpProtocol string
 // Shared secret used to authenticate calls to Eligibility API.
 param eligibilityServiceApiKey string
 
+// ============================================================================
+// DEPLOYMENT MODE PARAMETERS (Cold vs. Warm)
+// ============================================================================
+// See main.bicep for detailed explanation of cold/warm deployment modes.
+// These parameters are passed down from main.bicep to control scaling and
+// health checks for this individual app (Eligibility API).
+//
+// COLD MODE (deploymentMode='cold'):
+//   - minReplicas: 0 (scales down when idle)
+//   - maxReplicas: 3 (APIs)
+//   - Health checks: Disabled
+//   - Cost: Minimal
+//   - Use for: Development, cost-conscious deployments
+//
+// WARM MODE (deploymentMode='warm'):
+//   - minReplicas: 1 (always at least 1 running)
+//   - maxReplicas: 3 (APIs)
+//   - Health checks: Enabled (readiness & liveness probes)
+//   - Cost: Higher but predictable
+//   - Use for: Demos, staging, testing, production
+// ============================================================================
+param deploymentMode string = 'cold'
+param enableHealthChecks bool = true
+param enableLivenessChecks bool = true
+
 // Run an HTTPS app in the shared environment with internal-only app ingress.
 resource eligibilityApi 'Microsoft.App/containerApps@2026-07-01' = {
   // Identifies this Azure resource within its deployment scope.
@@ -85,16 +110,14 @@ resource eligibilityApi 'Microsoft.App/containerApps@2026-07-01' = {
         // Use the smallest configured CPU/memory allocation for this stateless API.
         // Allocates compute resources to the container.
         resources: { /* Allocates CPU cores to the container. */ cpu: json('0.25'), /* Allocates memory to the container. */ memory: '0.5Gi' }
-        // Container Apps uses readiness for routing and liveness for restart decisions.
-        // Defines container readiness and liveness checks.
-        probes: [
+        // Health checks disabled in cold mode to reduce startup load; enabled in warm mode.
+        probes: deploymentMode == 'warm' ? [
           { /* Selects the readiness probe used for routing. */ type: 'Readiness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/ready', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 10, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
           { /* Selects the liveness probe used for restarts. */ type: 'Liveness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/live', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 30, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
-        ]
+        ] : []
       }]
-      // Keep a replica ready and allow at most one extra during demand.
-      // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 2 }
+      // Cold mode: scale to 0 when idle. Warm mode: maintain minimum 1 replica for immediate response.
+      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: deploymentMode == 'warm' ? 1 : 0, /* Caps the number of workload replicas. */ maxReplicas: deploymentMode == 'warm' ? 3 : 2 }
     }
   }
   // Passes metadata applied to deployed resources.

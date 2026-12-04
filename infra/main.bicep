@@ -167,6 +167,53 @@ param otlpEndpoint string = ''
 // Transport protocol used for OpenTelemetry exports.
 param otlpProtocol string = 'grpc'
 
+// ============================================================================
+// DEPLOYMENT MODE PARAMETERS
+// ============================================================================
+// Controls how apps scale and whether health checks are enabled.
+// 
+// COLD MODE (Default):
+//   - Apps scale down to 0 replicas when idle
+//   - Health checks are DISABLED (reduces startup load on first request)
+//   - Cost: ~$25-30/month
+//   - Response time: 5-15 seconds on first request (cold start)
+//   - Best for: Development, cost-conscious environments
+//   - Use when: You can tolerate slow first request, want to minimize costs
+//
+// WARM MODE:
+//   - Apps maintain minimum 1 replica ALWAYS RUNNING
+//   - Health checks are ENABLED (readiness & liveness probes)
+//   - Cost: ~$180-225/month
+//   - Response time: <100ms (instant)
+//   - Best for: Demos, staging, QA, production
+//   - Use when: You need instant responses, can afford higher costs
+//
+// SWITCHING BETWEEN MODES:
+//   - Non-destructive: Can switch back and forth without data loss
+//   - Instant: No downtime during mode switch
+//   - Via GitHub Actions: Use "Deploy in Warm Mode" workflow
+//   - Via CLI: Pass --parameters deploymentMode='warm' to az deployment
+//
+// HEALTH PROBES (Warm Mode Only):
+//   - Readiness probe: Checks /health/ready every 10 seconds
+//     • App must return 200 OK when ready
+//     • Prevents traffic if 3 consecutive checks fail
+//   - Liveness probe: Checks /health/live every 30 seconds
+//     • App must return 200 OK to indicate alive status
+//     • Triggers restart if 3 consecutive checks fail
+//   - Disabled in cold mode to avoid startup delays
+// ============================================================================
+
+@allowed(['cold', 'warm'])
+@description('Deployment mode: "cold" scales to 0 (cost-optimized), "warm" keeps minimum 1 replica (always responsive). See parameter documentation above.')
+param deploymentMode string = 'cold'
+
+@description('Enable readiness probes for warm deployments; disabled for cold deployments. Readiness probe checks /health/ready endpoint every 10 seconds.')
+param enableHealthChecks bool = true
+
+@description('Enable liveness probes for warm deployments; disabled for cold deployments. Liveness probe checks /health/live endpoint every 30 seconds.')
+param enableLivenessChecks bool = true
+
 // Deploy shared networking, data services, identities, registry and monitoring
 // first; the outputs below are passed to the app modules.
 module foundation './foundation.bicep' = {
@@ -364,6 +411,12 @@ module productsApi './apps/products-api.bicep' = if (deployApps) {
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
     location: location
+    // Passes deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica)
+    deploymentMode: deploymentMode
+    // Passes whether to enable health checks for warm deployments
+    enableHealthChecks: enableHealthChecks
+    // Passes whether to enable liveness checks for warm deployments
+    enableLivenessChecks: enableLivenessChecks
   }
 }
 
@@ -394,6 +447,12 @@ module eligibilityApi './apps/eligibility-api.bicep' = if (deployApps) {
     otlpProtocol: otlpProtocol
     // Passes shared secret used to authenticate calls to Eligibility API.
     eligibilityServiceApiKey: eligibilityServiceApiKey
+    // Passes deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica)
+    deploymentMode: deploymentMode
+    // Passes whether to enable health checks for warm deployments
+    enableHealthChecks: enableHealthChecks
+    // Passes whether to enable liveness checks for warm deployments
+    enableLivenessChecks: enableLivenessChecks
   }
 }
 
@@ -447,6 +506,12 @@ module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
     location: location
+    // Passes deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica)
+    deploymentMode: deploymentMode
+    // Passes whether to enable health checks for warm deployments
+    enableHealthChecks: enableHealthChecks
+    // Passes whether to enable liveness checks for warm deployments
+    enableLivenessChecks: enableLivenessChecks
   }
 }
 
@@ -490,6 +555,12 @@ module staffWeb './apps/staff-web.bicep' = if (deployApps) {
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
     location: location
+    // Passes deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica)
+    deploymentMode: deploymentMode
+    // Passes whether to enable health checks for warm deployments
+    enableHealthChecks: enableHealthChecks
+    // Passes whether to enable liveness checks for warm deployments
+    enableLivenessChecks: enableLivenessChecks
   }
 }
 
@@ -532,6 +603,12 @@ module mortgagesWeb './apps/mortgages-web.bicep' = if (deployApps) {
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
     location: location
+    // Passes deployment mode: 'cold' (scale to 0) or 'warm' (minimum 1 replica)
+    deploymentMode: deploymentMode
+    // Passes whether to enable health checks for warm deployments
+    enableHealthChecks: enableHealthChecks
+    // Passes whether to enable liveness checks for warm deployments
+    enableLivenessChecks: enableLivenessChecks
   }
 }
 

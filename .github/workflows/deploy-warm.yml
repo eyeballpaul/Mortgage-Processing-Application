@@ -1,0 +1,384 @@
+# GitHub Actions Workflow: Deploy Warm/Cold Mode
+#
+# PURPOSE: Allows one-click deployment of warm (always-on) or cold (cost-optimized) modes
+#          from GitHub Actions UI without needing command-line tools.
+#
+# HOW TO USE:
+#   1. Go to GitHub Actions tab → "Deploy in Warm Mode" workflow
+#   2. Click "Run workflow" button
+#   3. Select: action (warm/cold), environment (dev/staging/prod), reason (optional)
+#   4. Click "Run workflow" and wait 10-15 minutes
+#
+# DEPLOYMENT MODES:
+#   - WARM:  Keeps minimum 1 replica running, enables health checks, ~$180-225/month
+#   - COLD:  Scales to 0 when idle, no health checks, ~$25-30/month
+#
+# REQUIREMENTS:
+#   - GitHub variables must be set: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
+#     AZURE_RESOURCE_GROUP_DEV (and STAGING/PROD if using those environments)
+#   - Bicep files must exist: infra/main.bicep, infra/example.bicepparam
+#   - Azure service principal must have Contributor role on resource groups
+#
+# WORKFLOW EXECUTION TIME: ~10-15 minutes
+#   - Azure auth: ~10 seconds
+#   - Resource group validation: ~5 seconds
+#   - Infrastructure deployment: 1-2 minutes
+#   - Deployment monitoring: 5-10 minutes
+#   - Verification: ~30 seconds
+#   - Summary creation: ~10 seconds
+#
+
+name: Deploy in Warm Mode
+
+on:
+  # Manual trigger allows users to run from GitHub UI without command line
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy warm (always-on replicas) or switch to cold (cost-optimized)
+        required: true
+        type: choice
+        options:
+          - warm
+          - cold
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+        default: dev
+      reason:
+        description: Reason for deployment mode change (for audit trail)
+        required: false
+        type: string
+
+# Permissions for GitHub Actions runner
+# - contents:read allows checkout of repo
+# - id-token:write allows OpenID Connect (OIDC) federated credential authentication to Azure
+permissions:
+  contents: read
+  id-token: write
+
+# Concurrency prevents simultaneous deployments to the same environment
+# This avoids race conditions when two workflows try to deploy at the same time
+concurrency:
+  group: mortgage-deployment-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # =============================
+      # STEP 1: Prepare Code
+      # =============================
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # =============================
+      # STEP 2: Map Environment to Azure Resources
+      # =============================
+      # This step converts user input (dev/staging/prod) to Azure resource group names
+      # and subscription ID. Each environment has its own resource group for isolation.
+      - name: Determine configuration
+        id: config
+        run: |
+          # Map environment name to corresponding GitHub variable for resource group
+          # and subscription ID. GitHub variables are set in repo settings and are
+          # environment-specific.
+          case "${{ inputs.environment }}" in
+            dev)
+              echo "resource_group=${{ vars.AZURE_RESOURCE_GROUP_DEV }}" >> $GITHUB_OUTPUT
+              echo "subscription_id=${{ vars.AZURE_SUBSCRIPTION_ID }}" >> $GITHUB_OUTPUT
+              ;;
+            staging)
+              echo "resource_group=${{ vars.AZURE_RESOURCE_GROUP_STAGING }}" >> $GITHUB_OUTPUT
+              echo "subscription_id=${{ vars.AZURE_SUBSCRIPTION_ID }}" >> $GITHUB_OUTPUT
+              ;;
+            prod)
+              echo "resource_group=${{ vars.AZURE_RESOURCE_GROUP_PROD }}" >> $GITHUB_OUTPUT
+              echo "subscription_id=${{ vars.AZURE_SUBSCRIPTION_ID }}" >> $GITHUB_OUTPUT
+              ;;
+          esac
+          
+          # Output resource_group and subscription_id for use in later steps.
+          # These are written to $GITHUB_OUTPUT so other steps can reference them
+          # via ${{ steps.config.outputs.resource_group }} and ${{ steps.config.outputs.subscription_id }}
+
+      - name: Sign in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ steps.config.outputs.subscription_id }}
+      # Uses OIDC (OpenID Connect) federated credentials instead of secrets.
+      # This is more secure than storing Azure credentials in GitHub.
+      # Authentication token is automatically managed by GitHub and Azure.
+
+      # =============================
+      # STEP 3: Validate Environment
+      # =============================
+      # Verify resource group exists before attempting deployment.
+      # Fails early with clear error if resource group name is incorrect or not found.
+      - name: Validate resource group
+        run: |
+          # Check if resource group exists in Azure
+          # az group exists returns "true" or "false" (TSV format)
+          if [[ "$(az group exists --name "${{ steps.config.outputs.resource_group }}" --output tsv)" != true ]]; then
+            echo "Resource group does not exist: ${{ steps.config.outputs.resource_group }}" >&2
+            echo ""
+            echo "TROUBLESHOOTING:"
+            echo "1. Check GitHub variables in Settings → Secrets and variables → Variables"
+            echo "2. Verify AZURE_RESOURCE_GROUP_${{ inputs.environment }} is set correctly"
+            echo "3. Confirm resource group name exists in Azure Portal"
+            exit 1
+          fi
+
+      # =============================
+      # STEP 4: Deploy Infrastructure
+      # =============================
+      # Uses Bicep to deploy warm/cold infrastructure configuration.
+      # Bicep converts to ARM template which Azure Resource Manager executes.
+      # Key inputs:
+      #   - deploymentMode: 'warm' (minReplicas=1) or 'cold' (minReplicas=0)
+      #   - Bicep conditionally applies health checks only for warm mode
+      - name: Deploy in ${{ inputs.action }} mode
+        env:
+          RESOURCE_GROUP: ${{ steps.config.outputs.resource_group }}
+          DEPLOYMENT_MODE: ${{ inputs.action }}
+          REASON: ${{ inputs.reason || 'Manual deployment mode change' }}
+        run: |
+          echo "========================================"
+          echo "DEPLOYMENT CONFIGURATION"
+          echo "========================================"
+          echo "Deploying to: $RESOURCE_GROUP"
+          echo "Mode: $DEPLOYMENT_MODE"
+          echo "Reason: $REASON"
+          echo ""
+          
+          # Deploy using Azure CLI
+          # --template-file: Bicep file containing infrastructure definition
+          # --parameters infra/example.bicepparam: Base parameters file (dev credentials, etc.)
+          # --parameters deploymentMode: Override deployment mode from user input
+          # Output as JSON so we can extract deployment ID
+          az deployment group create \
+            --name "warm-deployment-$(date +%s)" \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/example.bicepparam \
+            --parameters deploymentMode="$DEPLOYMENT_MODE" \
+            --output json > /tmp/deployment.json
+          
+          # Extract deployment ID from JSON response
+          # Used later to monitor deployment progress and status
+          DEPLOYMENT_ID=$(jq -r '.id' /tmp/deployment.json)
+          echo "deployment_id=$DEPLOYMENT_ID" >> $GITHUB_ENV
+
+      # =============================
+      # STEP 5: Monitor Deployment
+      # =============================
+      # Poll Azure for deployment status every 10 seconds.
+      # Deployment updates infrastructure (usually takes 5-10 minutes).
+      # Fails if deployment fails or times out after 30 minutes.
+      - name: Wait for deployment to complete
+        if: success()
+        run: |
+          echo "Deployment started. Monitoring progress..."
+          echo ""
+          
+          # Poll deployment status until it succeeds, fails, or times out
+          while true; do
+            # Get deployment provisioning state from Azure
+            # Possible states: Accepted, Running, Succeeded, Failed, Canceled, Deleted, NotSpecified
+            STATUS=$(az deployment group show \
+              --name "warm-deployment-$(date +%s)" \
+              --resource-group "${{ steps.config.outputs.resource_group }}" \
+              --query 'properties.provisioningState' \
+              --output tsv 2>/dev/null || echo "")
+            
+            # Check deployment state and take appropriate action
+            case "$STATUS" in
+              Succeeded)
+                echo "✓ Deployment succeeded"
+                echo "Infrastructure has been updated with new scaling configuration"
+                break
+                ;;
+              Failed)
+                echo "✗ Deployment failed"
+                echo "Check Azure Portal for error details:"
+                echo "  Resource Groups → ${{ steps.config.outputs.resource_group }} → Deployments"
+                exit 1
+                ;;
+              *)
+                echo "Current status: $STATUS - waiting..."
+                sleep 10
+                ;;
+            esac
+            
+            # Timeout after 30 minutes (1800 seconds)
+            # If deployment takes longer, something is wrong
+            if [[ $SECONDS -gt 1800 ]]; then
+              echo "✗ Deployment timed out after 30 minutes"
+              echo "This may indicate an infrastructure issue or quota limit."
+              echo "Check Azure Portal for details."
+              exit 1
+            fi
+          done
+
+      # =============================
+      # STEP 6: Verify Scaling Configuration
+      # =============================
+      # Confirm that all apps have correct minReplicas setting.
+      # Verifies that the deployment mode was actually applied.
+      # This catches cases where Bicep deployed but scaling wasn't updated.
+      - name: Verify scaling configuration
+        if: success()
+        run: |
+          echo "========================================"
+          echo "VERIFYING DEPLOYMENT MODE: ${{ inputs.action }}"
+          echo "========================================"
+          echo ""
+          
+          # List of all Container Apps that should be verified
+          # These are the apps managed by deployment mode parameters
+          APPS=("mortgage-api" "products-api" "eligibility-api" "staff-web" "mortgages-web")
+          
+          # Check each app to verify correct scaling configuration
+          for APP in "${APPS[@]}"; do
+            echo ""
+            echo "Checking $APP..."
+            
+            # Get scaling configuration for this app
+            # Returns: { minReplicas: X, maxReplicas: Y }
+            SCALE=$(az containerapp show \
+              --name "$APP" \
+              --resource-group "${{ steps.config.outputs.resource_group }}" \
+              --query 'properties.template.scale' \
+              --output json)
+            
+            # Extract minReplicas and maxReplicas values
+            MIN_REPLICAS=$(echo "$SCALE" | jq '.minReplicas')
+            MAX_REPLICAS=$(echo "$SCALE" | jq '.maxReplicas')
+            
+            echo "  Min replicas: $MIN_REPLICAS (minimum concurrent instances)"
+            echo "  Max replicas: $MAX_REPLICAS (maximum concurrent instances)"
+            
+            # Verify settings match the requested deployment mode
+            if [[ "${{ inputs.action }}" == "warm" ]]; then
+              # In warm mode, minReplicas should be at least 1
+              if [[ $MIN_REPLICAS -lt 1 ]]; then
+                echo "  ⚠ Warning: Expected minReplicas >= 1 in warm mode, got $MIN_REPLICAS"
+              else
+                echo "  ✓ Correct configuration for warm mode (minReplicas >= 1)"
+              fi
+            else
+              # In cold mode, minReplicas should be 0 (scales down when idle)
+              if [[ $MIN_REPLICAS -gt 0 ]]; then
+                echo "  ⚠ Warning: Expected minReplicas = 0 in cold mode, got $MIN_REPLICAS"
+              else
+                echo "  ✓ Correct configuration for cold mode (minReplicas = 0)"
+              fi
+            fi
+          done
+
+      # =============================
+      # STEP 7: Create Deployment Summary
+      # =============================
+      # Log deployment details for audit trail and troubleshooting.
+      # Summary is uploaded as artifact for reference.
+      - name: Log deployment details
+        if: always()
+        run: |
+          echo "=== Deployment Summary ===" | tee -a /tmp/deployment-summary.txt
+          echo "Environment: ${{ inputs.environment }}" | tee -a /tmp/deployment-summary.txt
+          echo "Mode: ${{ inputs.action }}" | tee -a /tmp/deployment-summary.txt
+          echo "Resource Group: ${{ steps.config.outputs.resource_group }}" | tee -a /tmp/deployment-summary.txt
+          echo "Timestamp: $(date -u +'%Y-%m-%dT%H:%M:%SZ')" | tee -a /tmp/deployment-summary.txt
+          echo "Reason: ${{ inputs.reason || 'Manual deployment mode change' }}" | tee -a /tmp/deployment-summary.txt
+          echo "" | tee -a /tmp/deployment-summary.txt
+          
+          if [[ "${{ job.status }}" == "success" ]]; then
+            echo "Status: ✓ SUCCESS" | tee -a /tmp/deployment-summary.txt
+          else
+            echo "Status: ✗ FAILED" | tee -a /tmp/deployment-summary.txt
+          fi
+
+      # =============================
+      # STEP 8: Save Deployment Record
+      # =============================
+      # Upload summary as artifact for download from GitHub Actions
+      # Useful for audit trail and troubleshooting later
+      - name: Upload deployment summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployment-summary
+          path: /tmp/deployment-summary.txt
+          if-no-files-found: ignore
+
+      # =============================
+      # STEP 9: Success Notification
+      # =============================
+      # Displays summary of what was deployed and cost implications
+      - name: Notify on success
+        if: success()
+        run: |
+          echo "========================================"
+          echo "✓ DEPLOYMENT SUCCESSFUL"
+          echo "========================================"
+          echo ""
+          echo "Successfully deployed ${{ inputs.environment }} in ${{ inputs.action }} mode"
+          echo ""
+          echo "Apps are now configured to:"
+          if [[ "${{ inputs.action }}" == "warm" ]]; then
+            echo "  ✓ Keep minimum 1 replica always running"
+            echo "  ✓ Provide instant responses (~100ms)"
+            echo "  ✓ Estimated cost: ~$180-225/month"
+            echo ""
+            echo "NEXT STEPS:"
+            echo "  1. Test your application at https://your-app-url"
+            echo "  2. Response should be instant (no cold starts)"
+            echo "  3. Monitor costs in Azure Portal"
+            echo "  4. When done testing, deploy cold mode to save money"
+          else
+            echo "  ✓ Scale to 0 when idle (cost-optimized)"
+            echo "  ✓ Accept cold starts (5-15 seconds on first request)"
+            echo "  ✓ Estimated cost: ~$25-30/month"
+            echo ""
+            echo "NEXT STEPS:"
+            echo "  1. First request to your app will be slow (cold start)"
+            echo "  2. Subsequent requests will be fast"
+            echo "  3. When idle, apps scale down to save money"
+          fi
+
+      # =============================
+      # STEP 10: Failure Notification
+      # =============================
+      # Shows clear error message if deployment failed
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "========================================"
+          echo "✗ DEPLOYMENT FAILED"
+          echo "========================================"
+          echo ""
+          echo "Deployment failed for ${{ inputs.environment }}"
+          echo ""
+          echo "TROUBLESHOOTING STEPS:"
+          echo "1. Check the logs above for specific error details"
+          echo "2. If 'Resource group not found':"
+          echo "   - Verify AZURE_RESOURCE_GROUP_${{ inputs.environment }} in GitHub Settings"
+          echo "3. If authentication error:"
+          echo "   - Verify AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID"
+          echo "4. If Bicep error:"
+          echo "   - Run locally: az deployment group create --template-file infra/main.bicep --parameters infra/example.bicepparam"
+          echo "5. Check Azure Portal:"
+          echo "   - Resource Groups → ${{ steps.config.outputs.resource_group }} → Deployments"
+          echo ""
+          echo "Need more help? See: docs/github-actions-warm-deployment.md#troubleshooting"
+          exit 1

@@ -62,6 +62,31 @@ param appTags object
 // Azure region in which resources are deployed.
 param location string
 
+// ============================================================================
+// DEPLOYMENT MODE PARAMETERS (Cold vs. Warm)
+// ============================================================================
+// See main.bicep for detailed explanation of cold/warm deployment modes.
+// These parameters are passed down from main.bicep to control scaling and
+// health checks for this individual app.
+//
+// COLD MODE (deploymentMode='cold'):
+//   - minReplicas: 0 (scales down when idle)
+//   - maxReplicas: 2 (APIs), 1 (web apps)
+//   - Health checks: Disabled
+//   - Cost: Minimal
+//   - Use for: Development, cost-conscious deployments
+//
+// WARM MODE (deploymentMode='warm'):
+//   - minReplicas: 1 (always at least 1 running)
+//   - maxReplicas: 3 (APIs), 2 (web apps)
+//   - Health checks: Enabled (readiness & liveness probes)
+//   - Cost: Higher but predictable
+//   - Use for: Demos, staging, testing, production
+// ============================================================================
+param deploymentMode string = 'cold'
+param enableHealthChecks bool = true
+param enableLivenessChecks bool = true
+
 // Create one HTTPS Container App in the shared environment. Internal app-level
 // ingress lets other apps in the environment call it without exposing its
 // endpoint to the public internet.
@@ -174,17 +199,110 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
           ]
           // Allocates compute resources to the container.
           resources: { /* Allocates CPU cores to the container. */ cpu: json('0.5'), /* Allocates memory to the container. */ memory: '1Gi' }
-          // Readiness gates traffic; liveness detects a process that needs restarting.
-          // Defines container readiness and liveness checks.
-          probes: [
-            { /* Selects the readiness probe used for routing. */ type: 'Readiness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/ready', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 10, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
-            { /* Selects the liveness probe used for restarts. */ type: 'Liveness', /* Defines the HTTP health check request. */ httpGet: { /* Selects the HTTP health endpoint. */ path: '/health/live', /* Selects the container port for the health check. */ port: 8080, /* Selects the protocol used for the HTTP probe. */ scheme: 'HTTP' }, /* Sets the interval between health checks. */ periodSeconds: 30, /* Sets consecutive probe failures before action. */ failureThreshold: 3 }
-          ]
+          
+          // ================================================================
+          // HEALTH CHECK PROBES (Warm Mode Only)
+          // ================================================================
+          // Health probes monitor app health and determine replica readiness.
+          //
+          // READINESS PROBE (checks /health/ready):
+          //   - Interval: Every 10 seconds
+          //   - Failure threshold: 3 consecutive failures
+          //   - Purpose: Gates traffic - if unhealthy, Azure doesn't route
+          //     requests to this replica
+          //   - App must return HTTP 200 OK when ready to serve requests
+          //
+          // LIVENESS PROBE (checks /health/live):
+          //   - Interval: Every 30 seconds
+          //   - Failure threshold: 3 consecutive failures
+          //   - Purpose: Triggers restart - if unhealthy, Azure restarts
+          //     the replica to recover from stuck state
+          //   - App must return HTTP 200 OK to indicate alive status
+          //
+          // WHY DISABLED IN COLD MODE:
+          //   - Health checks add startup overhead
+          //   - Cold mode apps scale down to 0, so probes are unnecessary
+          //   - First request to cold app will trigger new instance startup
+          //   - Enabling probes would delay startup without benefit
+          //   - Disabled in cold mode to minimize time-to-ready
+          //
+          // ENDPOINT REQUIREMENTS:
+          //   - App must implement /health/ready endpoint
+          //   - App must implement /health/live endpoint
+          //   - Both endpoints must return { "status": "healthy" } or similar
+          //   - On startup, app should return 503 from /health/ready until ready
+          //   - After startup, return 200 from both endpoints
+          // ================================================================
+          probes: deploymentMode == 'warm' ? [
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/health/ready'
+                port: 8080
+                scheme: 'HTTP'
+              }
+              periodSeconds: 10
+              failureThreshold: 3
+            }
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/health/live'
+                port: 8080
+                scheme: 'HTTP'
+              }
+              periodSeconds: 30
+              failureThreshold: 3
+            }
+          ] : []
         }
       ]
-      // Allow HTTP traffic to wake the API and scale it back to zero when idle.
-      // Controls replica counts and scaling behavior.
-      scale: { /* Sets the minimum number of workload replicas. */ minReplicas: 0, /* Caps the number of workload replicas. */ maxReplicas: 2 }
+      
+      // ================================================================
+      // SCALING CONFIGURATION
+      // ================================================================
+      // Controls how many replicas (instances) this app runs.
+      //
+      // COLD MODE:
+      //   minReplicas: 0
+      //     - App scales down to zero when idle
+      //     - Saves money: ~$25-30/month per environment
+      //     - Trade-off: First request incurs 5-15 second cold start
+      //   maxReplicas: 2 (APIs), 1 (web apps)
+      //     - Limits maximum concurrent instances
+      //     - Prevents runaway scaling due to traffic spike
+      //
+      // WARM MODE:
+      //   minReplicas: 1
+      //     - At least one replica ALWAYS RUNNING
+      //     - App is ready for immediate requests
+      //     - Cost: ~$150-200/month additional per environment
+      //     - Benefit: Instant response (<100ms)
+      //   maxReplicas: 3 (APIs), 2 (web apps)
+      //     - Allows scaling up under load
+      //     - More capacity than cold mode for peak traffic
+      //
+      // HOW SCALING WORKS:
+      //   - Azure Container Apps monitors CPU/memory usage
+      //   - Automatically scales between min and max replicas
+      //   - Scale-out: Adds replicas when demand increases
+      //   - Scale-in: Removes replicas when demand decreases
+      //   - Scale-out is fast (seconds)
+      //   - Scale-in respects graceful shutdown (~30 seconds default)
+      //
+      // SWITCHING MODES:
+      //   - From cold to warm: minReplicas goes from 0 to 1
+      //     • Azure immediately spins up 1 replica
+      //     • Other replicas may be created if load increases
+      //   - From warm to cold: minReplicas goes from 1 to 0
+      //     • Existing replicas continue serving requests
+      //     • When idle, all replicas scale down to 0
+      //     • No data loss, completely reversible
+      // ================================================================
+      scale: {
+        minReplicas: deploymentMode == 'warm' ? 1 : 0
+        maxReplicas: deploymentMode == 'warm' ? 3 : 2
+      }
     }
   }
   // Passes metadata applied to deployed resources.

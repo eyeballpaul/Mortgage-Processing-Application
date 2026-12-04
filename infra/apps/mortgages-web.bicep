@@ -46,6 +46,31 @@ param appTags object
 // Azure region in which resources are deployed.
 param location string
 
+// ============================================================================
+// DEPLOYMENT MODE PARAMETERS (Cold vs. Warm)
+// ============================================================================
+// See main.bicep for detailed explanation of cold/warm deployment modes.
+// These parameters are passed down from main.bicep to control scaling and
+// health checks for this individual app (Mortgages Web - Customer Portal).
+//
+// COLD MODE (deploymentMode='cold'):
+//   - minReplicas: 0 (scales down when idle)
+//   - maxReplicas: 1 (web apps, lower than APIs)
+//   - Health checks: Disabled
+//   - Cost: Minimal
+//   - Use for: Development, cost-conscious deployments
+//
+// WARM MODE (deploymentMode='warm'):
+//   - minReplicas: 1 (always at least 1 running)
+//   - maxReplicas: 2 (web apps, lower than APIs)
+//   - Health checks: Enabled (readiness & liveness probes)
+//   - Cost: Higher but predictable
+//   - Use for: Demos, staging, testing, production
+// ============================================================================
+param deploymentMode string = 'cold'
+param enableHealthChecks bool = true
+param enableLivenessChecks bool = true
+
 // Expose the customer web app publicly over HTTPS while retaining a private
 // connection to SQL, Blob and the internal Mortgage API.
 resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
@@ -181,9 +206,8 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 			// Allocates memory to the container.
 			memory: '1Gi'
 		  }
-		  // Readiness gates public traffic; liveness detects a stuck process.
-		  // Defines container readiness and liveness checks.
-		  probes: [
+		  // Health checks disabled in cold mode to reduce startup load; enabled in warm mode.
+		  probes: deploymentMode == 'warm' ? [
 			{
 			  // Selects the readiness probe used for routing.
 			  type: 'Readiness'
@@ -218,16 +242,15 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 			  // Sets consecutive probe failures before action.
 			  failureThreshold: 3
 			}
-		  ]
+		  ] : []
 		}
 	  ]
-	  // Controls replica counts and scaling behavior.
+	  // Cold mode: scale to 0 when idle. Warm mode: maintain minimum 1 replica for immediate response.
 	  scale: {
-		// Allow HTTP traffic to wake the app, while limiting prototype compute.
 		// Sets the minimum number of workload replicas.
-		minReplicas: 0
+		minReplicas: deploymentMode == 'warm' ? 1 : 0
 		// Caps the number of workload replicas.
-		maxReplicas: 1
+		maxReplicas: deploymentMode == 'warm' ? 2 : 1
 	  }
 	}
   }
