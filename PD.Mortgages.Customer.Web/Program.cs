@@ -8,9 +8,11 @@ using PD.Mortgages.Web.Services;
 using PD.Mortgages.Web.Security;
 using PD.Mortgages.Web.Configuration;
 using PD.Mortgages.Web.Health;
+using PD.Shared.Middleware;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.ConfigureSerilog("customer-web");
 builder.Services.AddOptionalTracing(builder.Environment, "customer-web");
 
 builder.Services.AddControllersWithViews();
@@ -106,6 +108,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseCorrelationId();
 app.UseHttpsRedirection();
 app.UseMiddleware<RequestTelemetryMiddleware>();
 app.UseMiddleware<TemporaryUnavailableMiddleware>();

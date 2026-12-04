@@ -5,8 +5,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PD.Notifications.Worker;
 using PD.Mortgages.Events;
+using PD.Shared.Middleware;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.ConfigureSerilogForWorker("notifications-worker");
 if (builder.Configuration.GetValue<bool>("Notifications:Enabled"))
 {
     var mode = builder.Configuration["Notifications:Mode"] ?? "simulation";

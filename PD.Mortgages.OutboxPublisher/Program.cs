@@ -7,8 +7,10 @@ using Microsoft.Extensions.Logging;
 using PD.Mortgages.Events;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.OutboxPublisher;
+using PD.Shared.Middleware;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.ConfigureSerilogForWorker("outbox-publisher");
 var notificationsEnabled = builder.Configuration.GetValue<bool>("Notifications:Enabled");
 var runOnce = builder.Configuration.GetValue<bool>("OutboxPublisher:RunOnce");
 

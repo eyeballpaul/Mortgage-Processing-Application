@@ -1,0 +1,199 @@
+name: Deploy in cold mode
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_name:
+        description: 'Deployment name/reason'
+        required: true
+        default: 'Manual cold deployment'
+      
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    environment:
+      name: Production-Cold-Approval
+    steps:
+      - name: Deployment approved
+        run: echo "Deployment to production (cold mode) approved by ${{ github.actor }}"
+
+  build-and-deploy:
+    needs: approval
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mortgage-production-deployment
+      cancel-in-progress: false
+    
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.x
+
+      - name: Sign in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set deployment mode
+        run: |
+          echo "SCALING_MODE=cold" >> $GITHUB_ENV
+          echo "MIN_REPLICAS=0" >> $GITHUB_ENV
+          echo "MAX_REPLICAS=10" >> $GITHUB_ENV
+          echo "HEALTH_CHECKS_ENABLED=false" >> $GITHUB_ENV
+
+      - name: Plan application changes (cold mode)
+        id: plan
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+          APP_PLAN: ${{ runner.temp }}/app-plan.json
+          SCALING_MODE: ${{ env.SCALING_MODE }}
+          MIN_REPLICAS: ${{ env.MIN_REPLICAS }}
+          MAX_REPLICAS: ${{ env.MAX_REPLICAS }}
+        run: |
+          bash infra/deployment/plan-apps.sh
+          if [[ -f "$APP_PLAN" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build affected images
+        id: images
+        env:
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+          BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
+          BUILD_ALL: 'true'
+          RELEASE_MANIFEST: ${{ runner.temp }}/release-manifest.json
+          APP_PLAN: ${{ runner.temp }}/app-plan.json
+        run: |
+          bash infra/deployment/build-images.sh
+          if [[ -f "$RELEASE_MANIFEST" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Show deployment plan
+        if: steps.plan.outputs.available == 'true'
+        env:
+          APP_PLAN: ${{ runner.temp }}/app-plan.json
+          RELEASE_MANIFEST: ${{ runner.temp }}/release-manifest.json
+        run: |
+          {
+            echo "## 🚀 Cold Mode Deployment Plan"
+            echo "**Scaling Mode**: 0-10 replicas (scales to 0 when idle)"
+            echo "**Health Checks**: Disabled (cost optimization)"
+            echo "**Use Case**: Dev/test/staging, not production"
+            echo ""
+            echo "### Application Targets"
+            echo "| Target | Decision | Reason |"
+            echo "| --- | --- | --- |"
+            jq -r '.targets[] | "| \(.service) | \(.status) | \(.reason) |"' "$APP_PLAN"
+            echo ""
+            jq -r '"**Database**: \(.bootstrapReason). **Outbox Publisher**: Included with application. **Infrastructure**: Requires manual review."' "$APP_PLAN"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy infrastructure (cold mode)
+        if: steps.plan.outputs.available == 'true'
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          SCALING_MODE: 'cold'
+          MIN_REPLICAS: 0
+          MAX_REPLICAS: 10
+          HEALTH_CHECKS_ENABLED: 'false'
+        run: |
+          bash infra/deployment/deploy-infrastructure.sh
+
+      - name: Migrate database
+        if: steps.plan.outputs.available == 'true'
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          bash infra/deployment/migrate-database.sh
+
+      - name: Deploy applications (cold mode)
+        if: steps.images.outputs.available == 'true'
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+          RELEASE_MANIFEST: ${{ runner.temp }}/release-manifest.json
+          SCALING_MODE: 'cold'
+          MIN_REPLICAS: 0
+          MAX_REPLICAS: 10
+        run: |
+          bash infra/deployment/deploy-applications.sh
+
+      - name: Verify deployment
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          bash infra/deployment/verify-deployment.sh
+
+      - name: Save release manifest
+        if: steps.images.outputs.available == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest-cold-${{ github.run_number }}
+          path: ${{ runner.temp }}/release-manifest.json
+          retention-days: 30
+
+      - name: Deployment summary
+        if: success()
+        run: |
+          {
+            echo "## ✅ Deployment Complete (Cold Mode)"
+            echo ""
+            echo "**Deployment**: ${{ github.event.inputs.deployment_name }}"
+            echo "**Mode**: Cold (scales to 0 when idle)"
+            echo "**Triggered by**: ${{ github.actor }}"
+            echo "**Commit**: ${{ github.sha }}"
+            echo ""
+            echo "### Next Steps"
+            echo "1. Test application at https://api.example.com/health"
+            echo "2. Monitor logs in Application Insights"
+            echo "3. Run smoke tests"
+            echo "4. If issues, trigger rollback workflow"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  notify-on-failure:
+    if: failure()
+    needs: build-and-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deployment failed
+        run: |
+          {
+            echo "## ❌ Deployment Failed (Cold Mode)"
+            echo ""
+            echo "**Deployment**: ${{ github.event.inputs.deployment_name }}"
+            echo "**Failed by**: ${{ github.actor }}"
+            echo "**Commit**: ${{ github.sha }}"
+            echo ""
+            echo "### Actions"
+            echo "1. Check workflow logs for detailed error"
+            echo "2. Fix issues locally"
+            echo "3. Push corrected code"
+            echo "4. Trigger deployment again"
+            echo ""
+            echo "[View Workflow Logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

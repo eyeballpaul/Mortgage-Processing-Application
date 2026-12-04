@@ -1,0 +1,99 @@
+using System.Data.Common;
+using Microsoft.AspNetCore.Mvc;
+using Serilog;
+
+namespace PD.Shared.Middleware;
+
+public class GlobalExceptionHandlerMiddleware(RequestDelegate next, ILogger<GlobalExceptionHandlerMiddleware> logger)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception exception)
+        {
+            var correlationId = context.Items["CorrelationId"]?.ToString() ?? Guid.NewGuid().ToString("N");
+            await HandleExceptionAsync(context, exception, correlationId, logger);
+        }
+    }
+
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception, string correlationId, ILogger logger)
+    {
+        var (statusCode, errorType, title) = MapExceptionToResponse(exception);
+
+        logger.LogError(exception, 
+            "Unhandled exception - Method: {Method}, Path: {Path}, CorrelationId: {CorrelationId}, StatusCode: {StatusCode}",
+            context.Request.Method,
+            context.Request.Path,
+            correlationId,
+            statusCode);
+
+        context.Response.ContentType = "application/problem+json";
+        context.Response.StatusCode = statusCode;
+
+        var problemDetails = new ProblemDetails
+        {
+            Type = errorType,
+            Title = title,
+            Status = statusCode,
+            Detail = GetDetailMessage(exception, context.RequestServices.GetRequiredService<IWebHostEnvironment>().IsProduction()),
+            Instance = $"{context.Request.Method} {context.Request.Path}",
+            Extensions = new Dictionary<string, object?>
+            {
+                { "traceId", correlationId }
+            }
+        };
+
+        return context.Response.WriteAsJsonAsync(problemDetails);
+    }
+
+    private static (int statusCode, string? errorType, string title) MapExceptionToResponse(Exception exception)
+    {
+        return exception switch
+        {
+            KeyNotFoundException => (StatusCodes.Status404NotFound, "https://api.example.com/errors/not-found", "Resource Not Found"),
+            UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "https://api.example.com/errors/forbidden", "Access Forbidden"),
+            ArgumentException => (StatusCodes.Status400BadRequest, "https://api.example.com/errors/validation", "Invalid Request"),
+            InvalidOperationException => (StatusCodes.Status400BadRequest, "https://api.example.com/errors/operation", "Operation Failed"),
+            _ when IsDatabaseFailure(exception) => (StatusCodes.Status503ServiceUnavailable, "https://api.example.com/errors/service-unavailable", "Service Temporarily Unavailable"),
+            _ => (StatusCodes.Status500InternalServerError, "https://api.example.com/errors/internal", "Internal Server Error")
+        };
+    }
+
+    private static string GetDetailMessage(Exception exception, bool isProduction)
+    {
+        if (isProduction)
+        {
+            return exception switch
+            {
+                KeyNotFoundException => "The requested resource could not be found.",
+                UnauthorizedAccessException => "You do not have permission to access this resource.",
+                InvalidOperationException or ArgumentException => exception.Message,
+                _ when IsDatabaseFailure(exception) => "The service is temporarily unavailable. Please try again later.",
+                _ => "An unexpected error occurred. Please try again later."
+            };
+        }
+
+        return exception.Message;
+    }
+
+    private static bool IsDatabaseFailure(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is DbException)
+                return true;
+        }
+        return false;
+    }
+}
+
+public static class GlobalExceptionHandlerMiddlewareExtensions
+{
+    public static IApplicationBuilder UseGlobalExceptionHandler(this IApplicationBuilder app)
+    {
+        return app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+    }
+}

@@ -8,6 +8,7 @@ using PD.Products.Infrastructure.Persistence;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.ConfigureSerilog("products-api");
 builder.Services.AddOptionalTracing(builder.Environment, "products-api");
 
 if (!builder.Environment.IsDevelopment() &&
@@ -19,21 +20,13 @@ if (!builder.Environment.IsDevelopment() &&
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 60,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0
-            }));
-});
+
+// Add security services
+builder.Services.AddMortgageApiCors(builder.Configuration);
+builder.Services.AddMortgageApiRateLimiting(builder.Configuration);
+
 builder.Services.AddHealthChecks()
-    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["deep"]);
+    .AddCheck<ProductCatalogHealthCheck>("product-catalog", tags: ["deep", "ready"]);
 builder.Services.AddProductPersistence(builder.Configuration);
 builder.Services.AddSingleton<ProductEligibilityService>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -42,23 +35,36 @@ var app = builder.Build();
 await app.Services.MigrateProductDatabaseAsync(builder.Configuration);
 
 app.UseHttpsRedirection();
-app.UseExceptionHandler();
+
+app.UseGlobalExceptionHandler();
+app.UseCorrelationId();
+// Add security middleware
+app.UseSecurityHeaders();
+app.UseMortgageApiCors(builder.Configuration);
+
 app.UseMiddleware<RequestTelemetryMiddleware>();
 app.UseMiddleware<ProductApiKeyMiddleware>();
 app.UseRateLimiter();
 app.MapControllers();
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
-    Predicate = _ => false
-}).DisableRateLimiting();
+    Predicate = _ => false,
+    ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync
+}).AllowAnonymous().DisableRateLimiting();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
-    Predicate = _ => false
-}).DisableRateLimiting();
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync
+}).AllowAnonymous().DisableRateLimiting();
 app.MapHealthChecks("/health/deep", new HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("deep")
-}).DisableRateLimiting();
+    Predicate = check => check.Tags.Contains("deep"),
+    ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync
+}).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync
+}).AllowAnonymous().DisableRateLimiting();
 
 app.Run();
 

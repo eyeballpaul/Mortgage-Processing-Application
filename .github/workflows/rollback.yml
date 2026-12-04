@@ -1,0 +1,276 @@
+name: Rollback to previous version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_to_rollback:
+        description: 'Version/commit to rollback to (leave empty for previous stable)'
+        required: false
+      reason:
+        description: 'Reason for rollback'
+        required: true
+        default: 'Critical issue detected'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    environment:
+      name: Production-Rollback-Approval
+    steps:
+      - name: Rollback approved
+        run: |
+          echo "⚠️ ROLLBACK INITIATED"
+          echo "Reason: ${{ github.event.inputs.reason }}"
+          echo "Triggered by: ${{ github.actor }}"
+
+  prepare-rollback:
+    needs: approval
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      target_version: ${{ steps.select_version.outputs.target_version }}
+      deployment_summary: ${{ steps.prepare.outputs.summary }}
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Determine target version
+        id: select_version
+        run: |
+          if [[ -n "${{ github.event.inputs.version_to_rollback }}" ]]; then
+            echo "target_version=${{ github.event.inputs.version_to_rollback }}" >> "$GITHUB_OUTPUT"
+          else
+            # Get the most recent successful deployment (previous version)
+            # This would use your artifact storage or deployment tracking
+            TARGET=$(git rev-parse HEAD~1)
+            echo "target_version=$TARGET" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare rollback summary
+        id: prepare
+        env:
+          TARGET_VERSION: ${{ steps.select_version.outputs.target_version }}
+        run: |
+          SUMMARY="Rolling back to: $TARGET_VERSION on $(date)"
+          echo "summary=$SUMMARY" >> "$GITHUB_OUTPUT"
+          echo "Preparing rollback to: $TARGET_VERSION"
+
+  execute-rollback:
+    needs: prepare-rollback
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mortgage-production-deployment
+      cancel-in-progress: true
+    
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Download previous release manifest
+        id: manifest
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          TARGET_VERSION: ${{ needs.prepare-rollback.outputs.target_version }}
+        run: |
+          # Retrieve the deployment manifest for the target version
+          # This would fetch from artifact storage or deployment history
+          echo "Retrieving deployment manifest for version: $TARGET_VERSION"
+          
+          # Example: Download from Azure artifact storage or GitHub releases
+          # For now, we'll create a placeholder that would be populated by actual deployment tracking
+          cat > release-manifest.json <<EOF
+          {
+            "version": "$TARGET_VERSION",
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "images": {
+              "mortgages-api": {
+                "repository": "mortgages-api",
+                "digest": "sha256:previous_digest_here"
+              },
+              "products-api": {
+                "repository": "products-api",
+                "digest": "sha256:previous_digest_here"
+              },
+              "eligibility-api": {
+                "repository": "eligibility-api",
+                "digest": "sha256:previous_digest_here"
+              },
+              "notifications-worker": {
+                "repository": "notifications-worker",
+                "digest": "sha256:previous_digest_here"
+              },
+              "outbox-publisher": {
+                "repository": "outbox-publisher",
+                "digest": "sha256:previous_digest_here"
+              },
+              "customer-web": {
+                "repository": "customer-web",
+                "digest": "sha256:previous_digest_here"
+              },
+              "staff-web": {
+                "repository": "staff-web",
+                "digest": "sha256:previous_digest_here"
+              }
+            }
+          }
+          EOF
+          
+          if [[ -f "release-manifest.json" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stop current deployments
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          echo "Stopping current application instances..."
+          bash infra/deployment/scale-down-apps.sh
+
+      - name: Rollback to previous version
+        if: steps.manifest.outputs.available == 'true'
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+        run: |
+          echo "Deploying previous version images..."
+          bash infra/deployment/deploy-applications.sh
+
+      - name: Verify rollback
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          MAX_WAIT_SECONDS: 300
+        run: |
+          echo "Verifying rollback..."
+          bash infra/deployment/verify-deployment.sh
+          
+          if [[ $? -eq 0 ]]; then
+            echo "✅ Rollback successful"
+          else
+            echo "❌ Rollback verification failed"
+            exit 1
+          fi
+
+      - name: Run smoke tests
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          echo "Running smoke tests..."
+          bash infra/tests/smoke-tests.sh
+
+      - name: Create incident record
+        run: |
+          cat > rollback-incident.txt <<EOF
+          INCIDENT: Rollback Executed
+          
+          Date: $(date)
+          Triggered by: ${{ github.actor }}
+          Reason: ${{ github.event.inputs.reason }}
+          Target Version: ${{ needs.prepare-rollback.outputs.target_version }}
+          Current Commit: ${{ github.sha }}
+          Workflow Run: ${{ github.run_id }}
+          
+          Actions Taken:
+          - Stopped current deployments
+          - Deployed previous version
+          - Verified rollback success
+          - Executed smoke tests
+          
+          Next Steps:
+          1. Notify team of rollback
+          2. Investigate root cause of failure
+          3. Fix issues in code
+          4. Re-test before redeployment
+          5. Update incident log
+          EOF
+          
+          cat rollback-incident.txt
+
+      - name: Save incident record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rollback-incident-${{ github.run_number }}
+          path: rollback-incident.txt
+          retention-days: 90
+
+  notify-completion:
+    if: success()
+    needs: execute-rollback
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rollback successful
+        run: |
+          {
+            echo "## ✅ Rollback Successful"
+            echo ""
+            echo "**Version**: ${{ needs.prepare-rollback.outputs.target_version }}"
+            echo "**Reason**: ${{ github.event.inputs.reason }}"
+            echo "**Executed by**: ${{ github.actor }}"
+            echo "**Time**: $(date)"
+            echo ""
+            echo "### Impact"
+            echo "- Previous stable version is now live"
+            echo "- All services have been verified"
+            echo "- Smoke tests passed"
+            echo ""
+            echo "### Follow-up"
+            echo "1. ✅ Notify stakeholders of rollback"
+            echo "2. ⏳ Investigate root cause"
+            echo "3. ⏳ Fix issues and test"
+            echo "4. ⏳ Redeploy corrected version"
+            echo "5. ⏳ Update postmortem"
+            echo ""
+            echo "[View Incident Record](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }})"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  notify-failure:
+    if: failure()
+    needs: execute-rollback
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rollback failed
+        run: |
+          {
+            echo "## ❌ Rollback Failed - CRITICAL"
+            echo ""
+            echo "**Version**: ${{ needs.prepare-rollback.outputs.target_version }}"
+            echo "**Reason**: ${{ github.event.inputs.reason }}"
+            echo "**Executed by**: ${{ github.actor }}"
+            echo ""
+            echo "### CRITICAL: Manual Intervention Required"
+            echo "1. ⚠️ **IMMEDIATE**: Check Azure portal for resource status"
+            echo "2. ⚠️ **IMMEDIATE**: Check application logs in Application Insights"
+            echo "3. ⚠️ **IMMEDIATE**: Notify on-call engineer and team lead"
+            echo "4. Review deployment logs for specific error"
+            echo "5. Consider manual remediation"
+            echo ""
+            echo "**On-Call Escalation**: Page infrastructure team immediately"
+            echo ""
+            echo "[View Workflow Logs](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

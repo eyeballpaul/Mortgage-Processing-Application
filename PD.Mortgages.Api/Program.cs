@@ -13,8 +13,10 @@ using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Eligibility;
 using PD.Shared;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.ConfigureSerilog("mortgage-api");
 builder.Services.AddOptionalTracing(builder.Environment, "mortgage-api");
 
 var isDevelopment = builder.Environment.IsDevelopment();
@@ -24,6 +26,11 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<MortgageApiExceptionHandler>();
+
+// Add security services
+builder.Services.AddMortgageApiCors(builder.Configuration);
+builder.Services.AddMortgageApiRateLimiting(builder.Configuration);
+
 var authentication = builder.Services.AddAuthentication(options =>
 {
     options.DefaultScheme = "MortgageAuthentication";
@@ -50,9 +57,9 @@ builder.Services.AddAuthorization(options =>
         .RequireAssertion(context => MortgageCallerAuthorization.IsStaff(context.User, builder.Configuration)));
 });
 builder.Services.AddHealthChecks()
-    .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["deep"])
-    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep"])
-    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep"]);
+    .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["deep", "ready"])
+    .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep", "ready"])
+    .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep", "ready"]);
 builder.Services.AddMortgagePersistence(builder.Configuration);
 builder.Services.AddHostedService<DraftMaintenanceService>();
 builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(MortgageWorkflowOptions.SectionName)
@@ -120,16 +127,24 @@ if (!isDevelopment &&
     throw new InvalidOperationException("The Mortgage API requires SQL Server, Azure Blob document storage and the real Products API outside Development.");
 }
 await app.Services.MigrateMortgageDatabaseAsync();
+
+app.UseGlobalExceptionHandler();
+app.UseCorrelationId();
+// Add security middleware
+app.UseSecurityHeaders();
+app.UseMortgageApiCors(builder.Configuration);
+
 app.UseMiddleware<RequestTelemetryMiddleware>();
-app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/dependencies", new HealthCheckOptions { Predicate = check => check.Tags.Contains("dependencies") }).AllowAnonymous();
-app.MapHealthChecks("/health/deep", new HealthCheckOptions { Predicate = check => check.Tags.Contains("deep") }).AllowAnonymous();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync }).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready"), ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync }).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health/dependencies", new HealthCheckOptions { Predicate = check => check.Tags.Contains("dependencies"), ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync }).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health/deep", new HealthCheckOptions { Predicate = check => check.Tags.Contains("deep"), ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync }).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteResponseAsync }).AllowAnonymous().DisableRateLimiting();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();

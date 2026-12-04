@@ -11,12 +11,14 @@ using PD.Mortgages.Application.Services;
 using PD.Mortgages.Staff.Web.Configuration;
 using PD.Mortgages.Staff.Web.Security;
 using PD.Shared;
+using PD.Shared.Middleware;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
     WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
 });
+builder.ConfigureSerilog("staff-web");
 builder.Services.AddOptionalTracing(builder.Environment, "staff-web");
 
 if (!Guid.TryParse(builder.Configuration["AzureAd:TenantId"], out _) ||
@@ -85,8 +87,9 @@ builder.Services.AddScoped<IMortgageApiCredentials, StaffMortgageApiCredentials>
 builder.Services.AddMortgageApiClient(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+app.UseGlobalExceptionHandler();
+app.UseCorrelationId();
 app.UseMiddleware<RequestTelemetryMiddleware>();
-app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseMiddleware<TemporaryUnavailableMiddleware>();
 app.UseStaticFiles();
