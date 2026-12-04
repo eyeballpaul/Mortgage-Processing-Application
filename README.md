@@ -27,7 +27,7 @@ The customer and staff journeys record an optional credit-check choice. Declinin
    [setup-from-scratch guide](docs/azure-setup-from-scratch.md), which has
    separate scripts for a fresh Entra/GitHub setup and recovery/retry of Azure resources.
 4. **Create or remove an already configured Azure prototype:** use the
-   [on-demand workflow instructions](AZURE_PROTOTYPE_GUIDE.md#run-the-workflows).
+   [on-demand workflow instructions](docs/AZURE_PROTOTYPE_GUIDE.md#run-the-workflows).
 5. **Configure on-demand workflows:** follow the
    [one-time setup guide](docs/azure-on-demand-setup.md).
 6. **Use the manual quickstart or troubleshoot notifications:** see the
