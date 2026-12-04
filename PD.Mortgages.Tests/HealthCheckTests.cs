@@ -15,7 +15,7 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
@@ -28,7 +28,7 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
@@ -47,7 +47,7 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
         }));
         using var client = failingFactory.CreateClient();
         using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
@@ -60,17 +60,17 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health/deep", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
-        
+
         Assert.NotNull(healthCheck);
         Assert.Equal("Healthy", healthCheck.Status);
         Assert.NotNull(healthCheck.Runtime);
         Assert.NotNull(healthCheck.Environment);
         Assert.NotEmpty(healthCheck.Checks);
-        
+
         // Verify all checks have response time data
         foreach (var (name, check) in healthCheck.Checks)
         {
@@ -85,11 +85,11 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
-        
+
         Assert.NotNull(healthCheck);
         Assert.Equal("Healthy", healthCheck.Status);
         Assert.NotNull(healthCheck.Timestamp);
@@ -102,14 +102,14 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health/dependencies", TestContext.Current.CancellationToken);
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
-        
+
         Assert.NotNull(healthCheck);
         Assert.NotEmpty(healthCheck.Checks);
-        
+
         // Should include products and eligibility checks
         Assert.True(healthCheck.Checks.ContainsKey("products-api") || healthCheck.Checks.ContainsKey("eligibility-api"));
     }
@@ -119,10 +119,10 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = _factory.CreateClient();
         using var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
-        
+
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var healthCheck = JsonSerializer.Deserialize<HealthCheckResponse>(json);
-        
+
         Assert.NotNull(healthCheck);
         Assert.NotNull(healthCheck.Version);
         Assert.NotNull(healthCheck.Runtime);
@@ -134,11 +134,11 @@ public sealed class HealthCheckTests : IClassFixture<MortgageApiIntegrationTests
     {
         using var client = new HttpClient();
         client.BaseAddress = new Uri("http://localhost:5000");
-        
+
         // The factory should allow anonymous access, but we test the endpoint exists
         using var factory = _factory.CreateClient();
         using var response = await factory.GetAsync("/health/live", TestContext.Current.CancellationToken);
-        
+
         // Should not return 401 Unauthorized
         Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
     }

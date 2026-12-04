@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json.Serialization;
 using PD.Eligibility.Api;
 using PD.Shared;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using PD.Shared.Middleware;
 using PD.Shared.Configuration;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.ConfigureSerilog("eligibility-api");

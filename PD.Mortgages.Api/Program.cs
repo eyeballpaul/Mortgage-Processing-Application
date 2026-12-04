@@ -13,6 +13,8 @@ using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Eligibility;
 using PD.Shared;
+using PD.Shared.Middleware;
+using PD.Shared.Configuration;
 using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);

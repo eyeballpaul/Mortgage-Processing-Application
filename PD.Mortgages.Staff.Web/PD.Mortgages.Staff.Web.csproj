@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <PackageReference Include="Serilog" Version="4.4.2" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
@@ -12,6 +12,12 @@
     <Compile Include="..\PD.Shared\PrototypeRequestRateLimiting.cs" Link="PrototypeRequestRateLimiting.cs" />
     <Compile Include="..\PD.Shared\TemporaryUnavailableMiddleware.cs" Link="TemporaryUnavailableMiddleware.cs" />
     <Compile Include="..\PD.Shared\TracingRegistration.cs" Link="TracingRegistration.cs" />
+    <Compile Include="..\PD.Shared\Middleware\LoggingConfiguration.cs" Link="Middleware/LoggingConfiguration.cs" />
+    <Compile Include="..\PD.Shared\Middleware\CorsConfigurationExtensions.cs" Link="Middleware/CorsConfigurationExtensions.cs" />
+    <Compile Include="..\PD.Shared\Configuration\RateLimitingConfiguration.cs" Link="Configuration/RateLimitingConfiguration.cs" />
+    <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
+    <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
+    <Compile Include="..\PD.Shared\Middleware\SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />

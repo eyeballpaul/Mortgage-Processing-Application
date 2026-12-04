@@ -4,6 +4,7 @@ using PD.Mortgages.CustomerSessions;
 using PD.Mortgages.Client;
 using PD.Mortgages.Application.Services;
 using PD.Shared;
+using PD.Shared.Configuration;
 using PD.Mortgages.Web.Services;
 using PD.Mortgages.Web.Security;
 using PD.Mortgages.Web.Configuration;

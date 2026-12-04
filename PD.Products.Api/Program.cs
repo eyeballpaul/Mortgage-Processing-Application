@@ -4,6 +4,8 @@ using PD.Products.Domain.Services;
 using PD.Products.Api.Health;
 using PD.Products.Api.Middleware;
 using PD.Shared;
+using PD.Shared.Middleware;
+using PD.Shared.Configuration;
 using PD.Products.Infrastructure.Persistence;
 using System.Threading.RateLimiting;
 

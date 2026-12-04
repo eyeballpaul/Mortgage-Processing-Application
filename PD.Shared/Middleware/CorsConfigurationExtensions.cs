@@ -78,8 +78,10 @@ public static class CorsConfigurationExtensions
                     .WithOrigins(allowedOrigins)
                     .WithMethods(corsSettings.AllowedMethods ?? [])
                     .WithHeaders(corsSettings.AllowedHeaders ?? [])
-                    .WithExposedHeaders(corsSettings.ExposedHeaders ?? [])
-                    .WithMaxAge(TimeSpan.FromSeconds(corsSettings.MaxAge));
+                    .WithExposedHeaders(corsSettings.ExposedHeaders ?? []);
+                
+                // Set preflight cache max age
+                builder.SetPreflightMaxAge(TimeSpan.FromSeconds(corsSettings.MaxAge));
 
                 if (corsSettings.AllowCredentials)
                 {

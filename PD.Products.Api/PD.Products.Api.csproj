@@ -10,9 +10,12 @@
   <ItemGroup>
     <Compile Include="..\PD.Shared\RequestTelemetryMiddleware.cs" Link="RequestTelemetryMiddleware.cs" />
     <Compile Include="..\PD.Shared\TracingRegistration.cs" Link="TracingRegistration.cs" />
-    <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
-    <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
     <Compile Include="..\PD.Shared\Middleware\LoggingConfiguration.cs" Link="Middleware/LoggingConfiguration.cs" />
+    <Compile Include="..\PD.Shared\Middleware\CorsConfigurationExtensions.cs" Link="Middleware/CorsConfigurationExtensions.cs" />
+    <Compile Include="..\PD.Shared\Configuration\RateLimitingConfiguration.cs" Link="Configuration/RateLimitingConfiguration.cs" />
+    <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
+    <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
+    <Compile Include="..\PD.Shared\Middleware\SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />

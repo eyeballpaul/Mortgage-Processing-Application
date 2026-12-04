@@ -7,17 +7,15 @@
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
   </ItemGroup>
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
   <ItemGroup>
     <Compile Include="../PD.Shared/RequestTelemetryMiddleware.cs" Link="RequestTelemetryMiddleware.cs" />
     <Compile Include="../PD.Shared/TracingRegistration.cs" Link="TracingRegistration.cs" />
-    <Compile Include="../PD.Shared/Middleware/CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
-    <Compile Include="../PD.Shared/Middleware/GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
     <Compile Include="../PD.Shared/Middleware/LoggingConfiguration.cs" Link="Middleware/LoggingConfiguration.cs" />
+    <Compile Include="../PD.Shared/Middleware/CorsConfigurationExtensions.cs" Link="Middleware/CorsConfigurationExtensions.cs" />
+    <Compile Include="../PD.Shared/Configuration/RateLimitingConfiguration.cs" Link="Configuration/RateLimitingConfiguration.cs" />
+    <Compile Include="../PD.Shared/Middleware/GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
+    <Compile Include="../PD.Shared/Middleware/CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
+    <Compile Include="../PD.Shared/Middleware/SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
     <ProjectReference Include="../PD.Eligibility.Contracts/PD.Eligibility.Contracts.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageReference Include="Microsoft.OpenApi" Version="3.11.1" />
@@ -27,4 +25,9 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
   </ItemGroup>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
 </Project>

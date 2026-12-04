@@ -1,10 +1,11 @@
 using System.Data.Common;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Serilog;
 
 namespace PD.Shared.Middleware;
 
-public class GlobalExceptionHandlerMiddleware(RequestDelegate next, ILogger<GlobalExceptionHandlerMiddleware> logger)
+public class GlobalExceptionHandlerMiddleware(RequestDelegate next, Microsoft.Extensions.Logging.ILogger<GlobalExceptionHandlerMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -19,7 +20,7 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next, ILogger<Glob
         }
     }
 
-    private static Task HandleExceptionAsync(HttpContext context, Exception exception, string correlationId, ILogger logger)
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception, string correlationId, Microsoft.Extensions.Logging.ILogger logger)
     {
         var (statusCode, errorType, title) = MapExceptionToResponse(exception);
 
