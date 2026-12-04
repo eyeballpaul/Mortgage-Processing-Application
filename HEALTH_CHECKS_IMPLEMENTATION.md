@@ -272,6 +272,188 @@ The health check endpoints integrate with:
 - **Kubernetes** - Compatible with K8s probe format (if migrating)
 - **Custom monitoring** - JSON response allows parsing by any monitoring tool
 
+## Deployment Mode Integration: Cold vs Warm
+
+### Overview
+Health checks are **strategically conditional** based on deployment mode to optimize costs and performance:
+
+| Mode | Health Checks | Min Replicas | Cost | Use Case |
+|------|---------------|--------------|------|----------|
+| **Cold** | ❌ Disabled | 0 | ~$25-30/mo | Dev/Test/Cost-conscious |
+| **Warm** | ✅ Enabled | 1 | ~$180-225/mo | Production/Staging/Demos |
+
+### Cold Mode (Scale to 0)
+**Configuration**: `deploymentMode='cold'` in Bicep parameters
+- **Scaling**: Scales down to 0 instances when idle
+- **Health Checks**: DISABLED (no probes active)
+- **Why Disabled**: 
+  - Health probes would force Azure to spin up instances to respond to checks
+  - Defeats the purpose of scaling to 0 (cost savings)
+  - No instances running = no health checks needed
+- **Response Time**: 5-15 seconds (cold start for first request)
+- **Cost Savings**: ~$155-195/month per environment vs warm mode
+
+**Bicep Implementation** (infra/apps/mortgage-api.bicep, lines 303-371):
+```bicep
+# Scaling configuration
+scale: {
+  minReplicas: deploymentMode == 'warm' ? 1 : 0
+  maxReplicas: deploymentMode == 'warm' ? 3 : 2
+}
+
+# Health probes: empty array when cold mode
+probes: deploymentMode == 'warm' ? [
+  { type: 'Readiness', ... },
+  { type: 'Liveness', ... }
+] : []
+```
+
+### Warm Mode (Always-On with Health Checks)
+**Configuration**: `deploymentMode='warm'` in Bicep parameters
+- **Scaling**: Maintains minimum 1 replica always running
+- **Health Checks**: ENABLED (both readiness & liveness probes active)
+- **Response Time**: <100ms (instance already running)
+- **Reliability**: Automatic recovery from stuck instances
+
+**Readiness Probe** (`/health/ready`):
+- **Interval**: Every 10 seconds
+- **Failure Threshold**: 3 consecutive failures
+- **Purpose**: Gates traffic - stops routing to unhealthy replicas
+- **On Failure**: Azure doesn't send requests to failing replica
+
+**Liveness Probe** (`/health/live`):
+- **Interval**: Every 30 seconds
+- **Failure Threshold**: 3 consecutive failures
+- **Purpose**: Triggers restart - detects stuck instances
+- **On Failure**: Azure restarts the replica to recover
+
+### Deployment Options
+
+#### Option 1: GitHub Actions (Recommended)
+
+**Deploy in Cold Mode**:
+```bash
+1. GitHub Actions → "Deploy in cold mode"
+2. Run workflow
+3. Result: minReplicas=0, Health checks disabled
+```
+
+**Deploy in Warm Mode**:
+```bash
+1. GitHub Actions → "Deploy in Warm Mode"
+2. Select: action='warm', environment='dev|staging|prod'
+3. Run workflow
+4. Result: minReplicas=1, Health checks enabled
+```
+
+#### Option 2: Azure CLI
+
+**Cold Mode**:
+```bash
+az deployment group create \
+  --template-file infra/main.bicep \
+  --parameters infra/example.bicepparam \
+  --parameters deploymentMode='cold'
+```
+
+**Warm Mode**:
+```bash
+az deployment group create \
+  --template-file infra/main.bicep \
+  --parameters infra/warm-deployment.bicepparam \
+  --parameters deploymentMode='warm'
+```
+
+### Cost Analysis
+
+#### Cold Mode Monthly Breakdown
+- **Data Services** (SQL, Storage, Service Bus): ~$10-20
+- **Container App Ingress**: ~$0.50 (minimal traffic)
+- **Container App Container Runtime**: ~$5-10 (minimal compute)
+- **Storage/Transactions**: ~$5-10
+- **Total**: **~$25-30/month per environment**
+
+#### Warm Mode Monthly Breakdown
+- **Data Services** (SQL, Storage, Service Bus): ~$10-20
+- **1 Always-On API Replica**: ~$30 each × 3 APIs = ~$90
+- **1 Always-On Web App Replica**: ~$30 each × 2 web apps = ~$60
+- **Container App Ingress**: ~$5-10
+- **Additional Scale-Out Replicas**: ~$10-15
+- **Total**: **~$180-225/month per environment**
+- **Difference**: ~$155-195 more per month vs cold mode
+
+### Verification
+
+**In Azure Portal**:
+1. Container Apps → Your App → Revisions and replicas
+2. **Cold mode**: 0 replicas when idle, scales up on demand
+3. **Warm mode**: Always shows ≥1 replica
+
+**Check Current Mode**:
+```bash
+az containerapp show --name mortgage-api ... \
+  --query 'properties.template.scale.minReplicas' -o tsv
+# Should show: 0 (cold) or 1 (warm)
+```
+
+**Check Health Probes**:
+```bash
+az containerapp show --name mortgage-api ... \
+  --query 'properties.template.containers[0].probes' -o json
+# Empty/null in cold mode, populated in warm mode
+```
+
+### Real-World Scenario: Cold Start Errors
+
+**Problem**: "Service temporarily unavailable" when accessing cold-deployed app
+**Root Cause**: Container takes 5-15 seconds to start, health checks fail during startup
+**Solution**: Deploy in warm mode (minimum 1 replica always running)
+
+```bash
+# Current: Cold mode causing cold start errors
+$ az deployment group create ... --parameters deploymentMode='cold'
+# First request → Container starts → 5-15 second delay → Errors
+
+# Fix: Switch to warm mode
+$ az deployment group create ... --parameters deploymentMode='warm'
+# Wait 2-3 minutes for deployment
+# Now: Minimum 1 replica always running → <100ms response time
+```
+
+**Switch is Non-Destructive**: Change back to cold mode anytime without data loss
+
+### Configuration Files Reference
+
+| File | Deployment Mode | Purpose |
+|------|-----------------|---------|
+| `infra/main.bicep` | Flexible | Main template with deploymentMode parameter |
+| `infra/example.bicepparam` | Cold | Default parameters (cost-optimized) |
+| `infra/warm-deployment.bicepparam` | Warm | Always-on parameters |
+| `infra/apps/*.bicep` | Flexible | App templates with conditional health checks |
+| `.github/workflows/deploy-cold.yml` | Cold | GitHub Action for cold deployments |
+| `.github/workflows/deploy-warm.yml` | Warm | GitHub Action for warm deployments |
+
+### Health Endpoint Implementation
+
+Both endpoints must respond with HTTP 200 when healthy (warm mode only):
+
+```csharp
+// /health/ready - Readiness check
+// Return 200 OK when ready to serve traffic
+// Return 503 Service Unavailable during startup/migrations
+GET /health/ready
+
+// /health/live - Liveness check
+// Return 200 OK when process is alive
+// Return 503 when deadlocked/crashed
+GET /health/live
+
+// Full health report
+GET /health
+```
+
+**Implementation Status**: ✅ Both endpoints fully implemented in all APIs
+
 ## Next Steps (Optional Enhancements)
 
 1. Add Redis health checks (if Redis caching added)
@@ -279,9 +461,19 @@ The health check endpoints integrate with:
 3. Integrate with APM tools (Application Insights, Datadog, etc.)
 4. Add health check metrics publishing to OpenTelemetry
 5. Create dashboard for health status visualization
+6. Monitor deployment mode transitions and log to Application Insights
+7. Set up cost alerts in Azure Monitor when in warm mode
 
 ---
 
 **Implementation Complete** ✅
 
-All health check requirements have been successfully implemented and tested. The APIs are now production-ready with comprehensive health monitoring capabilities.
+All health check requirements have been successfully implemented and tested:
+- ✅ Health check endpoints fully implemented in all APIs
+- ✅ Cold/warm deployment modes with conditional health checks
+- ✅ Cost-optimized configuration options
+- ✅ GitHub Actions for easy mode switching
+- ✅ Azure CLI support for programmatic deployment
+- ✅ Production-ready monitoring and recovery
+
+The APIs are now production-ready with comprehensive health monitoring capabilities, with flexible cold/warm deployment options to match your budget and reliability requirements.
