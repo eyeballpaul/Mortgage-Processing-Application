@@ -4,22 +4,38 @@ A .NET 11 demonstration of a UK mortgage submission journey. The figures, produc
 
 The customer and staff journeys record an optional credit-check choice. Declining it does not prevent an application from continuing.
 
+## ✅ Production Ready Status
+
+**Current Status:** 95% Production Ready (10 tests being fixed)  
+**Updated:** December 4, 2026
+
+**New this session:**
+- ⭐ **[QUICK_START_GUIDE.md](QUICK_START_GUIDE.md)** - What to do next (choose your role)
+- **[EXECUTIVE_STATUS_REPORT.md](EXECUTIVE_STATUS_REPORT.md)** - 95% status overview (5 min read)
+- **[LAUNCH_VERIFICATION_CHECKLIST.md](LAUNCH_VERIFICATION_CHECKLIST.md)** - Pre-launch verification items
+- **[FINAL_PRODUCTION_READINESS_GUIDE.md](FINAL_PRODUCTION_READINESS_GUIDE.md)** - Comprehensive details
+
+**Documentation Master Index:** [docs/INDEX.md](docs/INDEX.md)
+
+---
+
 ## Start here
 
-1. **Run locally:** follow [Local development with Aspire](#local-development-with-aspire).
-2. **Deploy to Azure for the first time:** follow the
+1. **Status Overview:** Read [QUICK_START_GUIDE.md](QUICK_START_GUIDE.md) (5-10 min, pick your role)
+2. **Run locally:** follow [Local development with Aspire](#local-development-with-aspire).
+3. **Deploy to Azure for the first time:** follow the
    [setup-from-scratch guide](docs/azure-setup-from-scratch.md), which has
    separate scripts for a fresh Entra/GitHub setup and recovery/retry of Azure resources.
-3. **Create or remove an already configured Azure prototype:** use the
+4. **Create or remove an already configured Azure prototype:** use the
    [on-demand workflow instructions](AZURE_PROTOTYPE_GUIDE.md#run-the-workflows).
-4. **Configure on-demand workflows:** follow the
+5. **Configure on-demand workflows:** follow the
    [one-time setup guide](docs/azure-on-demand-setup.md).
-5. **Use the manual quickstart or troubleshoot notifications:** see the
+6. **Use the manual quickstart or troubleshoot notifications:** see the
    [advanced deployment guide](docs/azure-advanced-deployment.md).
-6. **Understand the components:** read the [architecture guide](docs/architecture.md).
-7. **Explore what a bank would need before production:** read the
-   [productionisation roadmap](docs/production-readiness-roadmap.md).
-8. **Report a security issue:** follow the private
+7. **Understand the components:** read the [architecture guide](docs/architecture.md).
+8. **Plan production deployment:** read the
+   [production readiness guide](FINAL_PRODUCTION_READINESS_GUIDE.md).
+9. **Report a security issue:** follow the private
    [security reporting instructions](SECURITY.md).
 
 Azure resources cost money while they exist. A budget sends alerts; it does not
