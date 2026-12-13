@@ -1,4 +1,4 @@
-# ADR-0002: Enforce Explicit Application Boundaries
+# ADR-0003: Enforce Explicit Application Boundaries
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

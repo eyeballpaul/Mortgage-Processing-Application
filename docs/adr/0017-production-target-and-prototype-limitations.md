@@ -1,4 +1,4 @@
-# ADR-0016: Keep the Prototype Explicitly Separate from the Production Target
+# ADR-0017: Keep the Prototype Explicitly Separate from the Production Target
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13
@@ -89,5 +89,5 @@ authorization review, backup and restore evidence, queue operations, service
 ownership, secure delivery and residual-risk acceptance.
 
 The prototype resource and spending trade-offs are recorded separately in
-[ADR-0017](0017-prototype-cost-bundle-and-production-replacements.md).
+[ADR-0018](0018-prototype-cost-bundle-and-production-replacements.md).
 

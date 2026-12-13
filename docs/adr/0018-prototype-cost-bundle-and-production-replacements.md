@@ -1,4 +1,4 @@
-# ADR-0017: Use an Explicit Prototype Cost Bundle
+# ADR-0018: Use an Explicit Prototype Cost Bundle
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

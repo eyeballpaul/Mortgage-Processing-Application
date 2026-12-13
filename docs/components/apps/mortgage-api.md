@@ -146,9 +146,10 @@ reconciliation mechanism for pending outbox events.
 
 ## Related decisions
 
-- [ADR-0002](../../adr/0002-boundary-layered-architecture.md)
-- [ADR-0007](../../adr/0007-transactional-outbox.md)
-- [ADR-0012](../../adr/0012-migration-and-release-safety.md)
-- [ADR-0013](../../adr/0013-security-controls.md)
+- [ADR-0001](../../adr/0001-domain-driven-design.md)
+- [ADR-0003](../../adr/0003-boundary-layered-architecture.md)
+- [ADR-0008](../../adr/0008-transactional-outbox.md)
+- [ADR-0015](../../adr/0015-migration-and-release-safety.md)
+- [ADR-0011](../../adr/0011-security-controls.md)
 - [Deployment and notification recovery](../../azure-advanced-deployment.md#monitoring-retries-and-cost)
 

@@ -1,4 +1,4 @@
-# ADR-0004: Use Database Resources Owned by Separate Boundaries
+# ADR-0006: Use Database Resources Owned by Separate Boundaries
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

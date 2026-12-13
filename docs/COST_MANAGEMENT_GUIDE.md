@@ -19,7 +19,7 @@ calculator and actual Cost Management data for the target subscription.
 | Recovery | Backups, restored databases, storage and recovery exercises can add charges. |
 
 See [component pages](components/README.md) for per-resource details and
-[ADR-0017](adr/0017-prototype-cost-bundle-and-production-replacements.md) for
+[ADR-0018](adr/0018-prototype-cost-bundle-and-production-replacements.md) for
 prototype trade-offs and production alternatives.
 
 ## Manage spend

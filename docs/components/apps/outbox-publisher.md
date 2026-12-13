@@ -95,6 +95,6 @@ operated processing with its own cost.
 
 ## Related decisions
 
-- [ADR-0007](../../adr/0007-transactional-outbox.md)
-- [ADR-0017](../../adr/0017-prototype-cost-bundle-and-production-replacements.md)
+- [ADR-0008](../../adr/0008-transactional-outbox.md)
+- [ADR-0018](../../adr/0018-prototype-cost-bundle-and-production-replacements.md)
 

@@ -101,6 +101,6 @@ worker; no worker-specific alert is configured.
 
 ## Related decisions
 
-- [ADR-0008](../../adr/0008-notification-worker-at-least-once.md)
-- [ADR-0017](../../adr/0017-prototype-cost-bundle-and-production-replacements.md)
+- [ADR-0009](../../adr/0009-notification-worker-at-least-once.md)
+- [ADR-0018](../../adr/0018-prototype-cost-bundle-and-production-replacements.md)
 

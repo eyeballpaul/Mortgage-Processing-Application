@@ -1,4 +1,4 @@
-# ADR-0011: Support Cold and Warm Deployment Modes
+# ADR-0013: Support Cold and Warm Deployment Modes
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

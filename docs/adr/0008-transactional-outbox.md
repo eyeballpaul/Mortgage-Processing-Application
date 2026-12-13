@@ -1,4 +1,4 @@
-# ADR-0007: Use a Transactional SQL Outbox for Notification Events
+# ADR-0008: Use a Transactional SQL Outbox for Notification Events
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

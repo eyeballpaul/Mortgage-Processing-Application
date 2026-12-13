@@ -1,4 +1,4 @@
-# ADR-0001: Use .NET, ASP.NET Core and .NET Aspire
+# ADR-0004: Use .NET, ASP.NET Core and .NET Aspire
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

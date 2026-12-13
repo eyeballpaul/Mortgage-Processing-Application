@@ -1,4 +1,4 @@
-# ADR-0010: Deploy Azure Resources with Container Apps and Bicep
+# ADR-0012: Deploy Azure Resources with Container Apps and Bicep
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

@@ -1,4 +1,4 @@
-# ADR-0015: Separate Continuous Validation from Manual Deployment
+# ADR-0016: Separate Continuous Validation from Manual Deployment
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

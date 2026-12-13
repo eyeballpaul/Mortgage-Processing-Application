@@ -1,4 +1,4 @@
-# ADR-0009: Use Blob Storage for Documents and SQL for Customer Sessions
+# ADR-0007: Use Blob Storage for Documents and SQL for Customer Sessions
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

@@ -168,8 +168,8 @@ private origin, and centrally retained telemetry.
 ## Related decisions
 
 - [ADR-0005](../../adr/0005-mvc-web-and-internal-api.md)
-- [ADR-0006](../../adr/0006-identities-and-authentication.md)
-- [ADR-0009](../../adr/0009-document-and-session-persistence.md)
-- [ADR-0011](../../adr/0011-cold-and-warm-deployment-modes.md)
+- [ADR-0010](../../adr/0010-identities-and-authentication.md)
+- [ADR-0007](../../adr/0007-document-and-session-persistence.md)
+- [ADR-0013](../../adr/0013-cold-and-warm-deployment-modes.md)
 - [ADR-0014](../../adr/0014-observability-and-health.md)
 

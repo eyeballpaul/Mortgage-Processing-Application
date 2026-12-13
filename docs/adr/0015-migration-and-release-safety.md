@@ -1,4 +1,4 @@
-# ADR-0012: Use Independent EF Core Histories and Expand-and-Contract Releases
+# ADR-0015: Use Independent EF Core Histories and Expand-and-Contract Releases
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

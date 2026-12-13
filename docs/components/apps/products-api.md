@@ -87,7 +87,8 @@ owned latency, stale-catalog, SQL and synthetic-journey alerts.
 
 ## Related decisions
 
-- [ADR-0003](../../adr/0003-service-decomposition.md)
-- [ADR-0004](../../adr/0004-database-per-boundary.md)
-- [ADR-0013](../../adr/0013-security-controls.md)
+- [ADR-0001](../../adr/0001-domain-driven-design.md)
+- [ADR-0002](../../adr/0002-service-decomposition.md)
+- [ADR-0006](../../adr/0006-database-per-boundary.md)
+- [ADR-0011](../../adr/0011-security-controls.md)
 

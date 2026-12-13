@@ -1,4 +1,4 @@
-# ADR-0006: Use Entra ID and Managed Identities with Scoped Authorization
+# ADR-0010: Use Entra ID and Managed Identities with Scoped Authorization
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

@@ -1,4 +1,4 @@
-# ADR-0003: Separate Mortgage, Product, Eligibility and Notification Responsibilities
+# ADR-0002: Separate Mortgage, Product, Eligibility and Notification Responsibilities
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

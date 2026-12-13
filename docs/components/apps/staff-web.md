@@ -127,7 +127,7 @@ Production adds private access, SIEM, MFA and token-cache infrastructure.
 
 ## Related decisions
 
-- [ADR-0006](../../adr/0006-identities-and-authentication.md)
-- [ADR-0013](../../adr/0013-security-controls.md)
-- [ADR-0016](../../adr/0016-production-target-and-prototype-limitations.md)
+- [ADR-0010](../../adr/0010-identities-and-authentication.md)
+- [ADR-0011](../../adr/0011-security-controls.md)
+- [ADR-0017](../../adr/0017-production-target-and-prototype-limitations.md)
 

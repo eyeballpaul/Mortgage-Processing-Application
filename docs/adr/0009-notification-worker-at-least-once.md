@@ -1,4 +1,4 @@
-# ADR-0008: Use Retryable Notification Processing
+# ADR-0009: Use Retryable Notification Processing
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13

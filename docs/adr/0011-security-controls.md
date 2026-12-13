@@ -1,4 +1,4 @@
-# ADR-0013: Apply Defense-in-Depth Controls to the Prototype
+# ADR-0011: Apply Defense-in-Depth Controls to the Prototype
 
 - **Status:** Documented prototype choice
 - **Recorded:** 2026-12-13
