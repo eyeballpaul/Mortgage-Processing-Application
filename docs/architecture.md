@@ -7,6 +7,10 @@ deployment procedure. For the actual clicks and commands, follow the
 For the rationale behind the major choices, trade-offs and alternatives,
 see the [Architecture Decision Records](adr/README.md).
 
+For component-level deployment, startup, scaling, authentication,
+observability and cost details, see the
+[Component Operations Catalog](components/README.md).
+
 ## How to read this page
 
 1. Start with **Runtime boundaries** to see how a browser request travels

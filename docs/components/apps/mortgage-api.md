@@ -1,0 +1,148 @@
+# Mortgage API
+
+## Purpose
+
+The Mortgage API is the runtime owner of mortgage applications, audit history,
+outbox records and document metadata. It implements application workflows and
+coordinates Product and Eligibility services.
+
+- Azure app: `mortgages-api`
+- Local Aspire name: `mortgages-api`
+- Project: `PD.Mortgages.Api`
+
+## Dependencies
+
+- `mortgages` SQL database
+- Mortgage document Blob container
+- Products API
+- Eligibility API
+- Wake-up Service Bus queue
+- Hosted draft-maintenance service
+
+## Startup
+
+1. Configure Serilog and optional tracing.
+2. Validate Authentication, Product, Eligibility, SQL and Blob configuration.
+3. Require SQL, Azure Blob and real supporting services outside Development.
+4. Apply Mortgage database migrations.
+5. Register persistence, document storage, audit, application service and
+   draft maintenance.
+6. Configure ten-second timeout and resilience policy for supporting APIs.
+7. Start HTTP middleware and controllers.
+
+The API does not wait for the publisher or worker before accepting requests.
+The worker and publisher are separate dependencies.
+
+## Prototype deployment
+
+- Internal app-level HTTPS ingress
+- Shared Container Apps environment
+- `mortgages` Azure SQL private endpoint
+- Document private Blob endpoint
+- Entra JWT bearer authentication
+- Development custom header only when Development
+- Managed identity for SQL and Blob
+- Wake-up sender to Service Bus
+- 0-to-2 replicas in cold mode, 1-to-3 in warm mode
+
+## Scaling
+
+Cold mode starts at zero. Warm mode starts at one. Health probes do not query
+SQL or dependencies.
+
+Supported in-app resilience includes HTTP client timeout/retry policies:
+
+- Products: ten-second total timeout across retries
+- Eligibility: ten-second timeout without automatic retry
+- Caller cancellation does not count as a handler circuit-breaker timeout
+
+Production requires measured replica limits, SQL warm capacity and graceful
+degradation from downstream outages.
+
+## Authentication
+
+- Customer: server-generated session actor or Development credential
+- Staff: Entra bearer JWT
+- Customer workload: managed identity with `MortgageCustomer` application role
+- Products: `X-Product-Service-Key`
+- Eligibility: `X-Eligibility-Service-Key`
+- Wake-up queue: managed identity sender
+
+The API validates customer role and client ID, plus staff issuer, audience,
+calling client ID, scope, role and tenant/object IDs.
+
+## Authorization
+
+- `MortgageCaller`: customer or staff
+- `MortgageStaff`: elevated staff operations
+- Customer can only access drafts it owns
+- Submitted customer applications are blocked from reopening
+- Audit entries use validated actor and identity claims
+- Document uploads validate type and size
+- Optimistic concurrency protects application version updates
+
+## Submission behavior
+
+Submission and draft saves are transactional with audit and outbox records.
+A later wake-up message is sent after commit as a best-effort optimization.
+
+Uncertain document upload or SQL outcomes retain uploaded content for
+operator review. The API logs application and document IDs.
+
+## Health and observability
+
+| Endpoint | Behavior |
+| --- | --- |
+| `/health/live` | Process only |
+| `/health/ready` | Mortgage storage check tagged ready |
+| `/health/dependencies` | Products and Eligibility checks |
+| `/health/deep` | Storage, Products and Eligibility |
+
+Logs include request route, status, duration, trace and span IDs.
+Draft maintenance runs in the API process and is not independent of replicas.
+
+## Cost
+
+- Container compute
+- Mortgage SQL
+- Blob storage and private endpoints
+- Wake-up queue operations
+- Log ingestion
+- Optional tracing and alerts
+- Open connections and maintenance can keep SQL active
+
+Production needs independent maintenance, SQL capacity and a monitored
+reconciliation mechanism for pending outbox events.
+
+## Recovery
+
+- SQL saves application, audit and outbox atomically
+- SQL and wake-up delivery are not atomic
+- Lost wake-up can leave events pending until reconciliation or manual recovery
+- Existing submitted applications are not backfilled
+- Historical submitted records remain readable without reconstructing old terms
+
+## Runbook
+
+- Check `/health/live`, `/health/ready` and dependency health
+- Search by W3C trace ID
+- Investigate logged application/document IDs for uncertain upload outcomes
+- Drain or replay outbox events only with the documented SQL/queue safeguards
+- Use expand-and-contract migration sequence
+- Rollback only if migration and contract compatibility are proven
+
+## Known gaps
+
+- Maintenance is inside API replicas
+- Wake-up delivery and scale-from-zero are not live-validated
+- No complete distributed document orphan reconciliation
+- No production tamper-evident audit service
+- Per-replica rate limit is not distributed
+
+## Related decisions
+
+- [ADR-0002](../../adr/0002-boundary-layered-architecture.md)
+- [ADR-0007](../../adr/0007-transactional-outbox.md)
+- [ADR-0012](../../adr/0012-migration-and-release-safety.md)
+- [ADR-0013](../../adr/0013-security-controls.md)
+

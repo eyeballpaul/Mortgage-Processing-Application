@@ -1,0 +1,127 @@
+# Staff Web
+
+## Purpose
+
+The staff MVC application provides Entra-sign-in staff application lookup,
+review and audit operations. It has no independent SQL database.
+
+- Azure app: `mortgages-staff-web`
+- Local Aspire name: `mortgages-staff-web`
+- Project: `PD.Mortgages.Staff.Web`
+
+## Runtime topology
+
+### Local
+
+- Development starts with Aspire
+- Sign-in uses configured Entra settings
+- Calls the local Mortgage API
+- No staff database
+
+### Azure prototype
+
+- Public HTTPS ingress
+- Shared Container Apps environment
+- Staff Data Protection keys in a separate private Blob container
+- Delegated Entra OIDC sign-in
+- Calls the internal Mortgage API
+- No SQL or document data roles
+
+### Proposed production
+
+- Approved managed-device/private workforce access
+- MFA and Conditional Access
+- Private or edge-restricted staff origin
+- Shared protected token cache and session store if required
+- Central privileged-action logging and break-glass controls
+
+## Dependencies
+
+- Microsoft Entra ID
+- Mortgage API
+- Staff Data Protection Blob container
+- Container network and image registry
+
+## Startup
+
+1. Validate Entra tenant, client ID and client secret.
+2. Validate the Blob Data Protection URI outside Development.
+3. Configure OIDC authorization-code flow and delegated API scope.
+4. Install secure HTTP-only staff cookies.
+5. Configure the staff role and tenant/object claim policy.
+6. Configure the typed Mortgage API client.
+7. Start MVC routes and health endpoints.
+
+## Scaling
+
+- Cold: minimum 0 replicas
+- Warm: minimum 1 replica
+- Current prototype maximum is 1 in cold mode and 2 in warm mode
+- Platform probes are process-only
+- The in-memory token cache is lost on restart or replica change
+
+## Authentication
+
+- Entra OpenID Connect authorization code flow
+- Tenant and client IDs must be valid GUIDs
+- Staff client secret is required locally and in Azure
+- Delegated scope: `Mortgage.Staff`
+- Required role: `MortgageStaff`
+- Required tenant and object claims are applied
+
+## Authorization
+
+The API independently validates the staff bearer token. The staff web app does
+not grant API access merely by rendering an authenticated page.
+
+The staff app requires:
+
+- authenticated user
+- `MortgageStaff` role
+- tenant claim
+- object claim
+
+The API also validates issuer, audience, calling client ID and tenant/object IDs.
+
+## Observability
+
+| Endpoint | Behavior |
+| --- | --- |
+| `/health/live` | No dependency checks |
+| `/health/ready` | No dependency checks |
+| `/health/deep` | Requires staff authentication and calls the Mortgage API |
+
+Staff cookies and in-memory tokens require caution in logs. Never log bearer
+tokens or client secrets.
+
+## Cost
+
+- Warm/cold Container App compute
+- Data Protection Blob storage
+- Entra and log dependencies
+- Shared environment and logging cost
+
+Production adds private access, SIEM, MFA and token-cache infrastructure.
+
+## Runbook
+
+- Check Entra app callback URIs after redeployment
+- Check staff sign-in and the `MortgageStaff` role
+- Rotate the staff client secret as a coordinated credential operation
+- Search logs using the correlation or trace ID
+- After restart, expect staff users to authenticate again
+
+## Known gaps
+
+- Staff ingress is public
+- Token cache is replica-local
+- No protected break-glass process
+- No maker-checker workflow
+- No production support or on-call ownership
+
+## Related decisions
+
+- [ADR-0006](../../adr/0006-identities-and-authentication.md)
+- [ADR-0013](../../adr/0013-security-controls.md)
+- [ADR-0016](../../adr/0016-production-target-and-prototype-limitations.md)
+

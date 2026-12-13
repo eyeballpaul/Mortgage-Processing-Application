@@ -74,6 +74,12 @@
 | [Architecture Decision Records](./adr/README.md) | Recorded rationale for the major implemented and proposed architecture decisions |
 | [Architecture Guide](./architecture.md) | Runtime boundaries, persistence, Azure topology and operations |
 
+### Component Operations
+
+| Document | Purpose |
+|----------|---------|
+| [Component Operations Catalog](./components/README.md) | One-page reference for each deployable application and infrastructure type |
+
 ### NEW - December 4, 2026 Session (Production Readiness Updates)
 
 | Document | Purpose | Audience | Priority |

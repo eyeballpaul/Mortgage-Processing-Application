@@ -1,0 +1,94 @@
+# Outbox Publisher
+
+## Purpose
+
+The Outbox Publisher drains committed mortgage submission outbox records and
+publishes notification events to Service Bus.
+
+- Azure app: `outbox-publisher`
+- Local Aspire name: `outbox-publisher`
+- Project: `PD.Mortgages.OutboxPublisher`
+
+## Startup
+
+1. Configure worker Serilog.
+2. Require SQL and Service Bus configuration when publishing is enabled.
+3. Register the Mortgage EF Core context.
+4. Create managed-identity Service Bus client.
+5. Start wake-up or polling hosted service.
+
+In Azure, the wake-up queue triggers scale from zero.
+In local Aspire, a continuous or emulator-backed publisher polls approximately
+every 30 seconds.
+
+## Deployment
+
+- No ingress
+- 0-to-1 replica
+- 0.25 CPU and 0.5 GiB prototype allocation
+- Wake queue: `outbox-wakeups`
+- Notification queue: `submission-notifications`
+- SQL identity receives table-scoped `SELECT` and `UPDATE`
+- Publisher identity receives queue sender/receiver roles
+
+## Scaling
+
+The wake queue KEDA rule requests one replica for one queued wake-up.
+Scale down to zero is after the queue becomes idle, but is not instant.
+
+Live Azure scale behavior, permissions and isolation are not yet validated.
+
+## Processing
+
+1. Lease pending rows for five minutes.
+2. Publish batches of up to 50.
+3. Complete successful rows in SQL.
+4. Retain or retry failed rows.
+
+A crash after Service Bus send but before SQL publication can create duplicates.
+Duplicate consumers must be idempotent.
+
+## Authentication
+
+- Azure SQL through the publisher managed identity
+- Service Bus through Entra managed identity
+- Pull identity is lifecycle `None` and unavailable to app containers
+- Scaler identity is separate and namespace-broad
+
+## Observability
+
+- No HTTP health endpoint
+- Structured worker logs
+- Separate processing and failure logging
+- Search for outbox event IDs and publisher exceptions
+- Queue, oldest event and dead-letter metrics are required in production
+
+## Cost
+
+- Zero idle replica is intended to reduce compute
+- Queue operations and SQL compute
+- Wake-up and notification queue storage
+- Log ingestion
+
+Production needs independent reconciliation and may use scheduled or continuously
+operated processing with its own cost.
+
+## Recovery
+
+- Wake-up loss does not delete SQL outbox rows
+- A scheduled reconciliation or continuous processor is needed in production
+- Wake-up and SQL send are not atomic
+- Avoid replay until published state and queue outcome are understood
+
+## Known gaps
+
+- Azure live scaling not validated
+- No independent reconciliation alert
+- No HTTP health surface
+- Limited queue-age and oldest-event observability
+
+## Related decisions
+
+- [ADR-0007](../../adr/0007-transactional-outbox.md)
+- [ADR-0017](../../adr/0017-prototype-cost-bundle-and-production-replacements.md)
+

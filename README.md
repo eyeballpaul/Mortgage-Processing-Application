@@ -68,6 +68,9 @@ The customer and staff MVC apps call the internal **Mortgage API**; neither conn
 The rationale, alternatives and consequences of major choices are recorded in
 the [Architecture Decision Records](docs/adr/README.md).
 
+For one-place component runbooks and operational detail, use the
+[Component Operations Catalog](docs/components/README.md).
+
 In Azure, the main connections are:
 
 ```text
