@@ -18,6 +18,7 @@
     <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
     <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
     <Compile Include="..\PD.Shared\Middleware\SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
