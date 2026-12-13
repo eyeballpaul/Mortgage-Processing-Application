@@ -29,10 +29,14 @@ an older image incompatible; image rollback does not roll back schema or data.
 The prototype workflows serialize through their shared concurrency group.
 Updated worker, scale and deployment behavior has not been fully validated live.
 
-## Do not use legacy workflows as runbooks
+## Mode changes and rollback
 
-`deploy-cold.yml` refers to missing deployment scripts; `deploy-warm.yml`
-uses an older deployment path; `rollback.yml` contains placeholder digests and
-references missing scripts. They are not verified current prototype deployment
-or recovery procedures. Do not run them. The older Azure DevOps pipeline is
-also not compatible with the current private-SQL bootstrap.
+The prototype workflows use the app modules' cold defaults; there is no
+supported one-click warm/cold switch. See [deployment modes](deployment-modes.md)
+before planning a different configuration.
+
+There is no automated whole-system rollback. The individual-target release
+workflow can deploy an older image from an available build manifest with
+explicit rollback approval. Review database, configuration and contract
+compatibility first; it does not reverse migrations or restore data. Follow
+the [individual release guidance](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).

@@ -21,8 +21,9 @@ customer data.
    recovery. See [notification recovery](azure-advanced-deployment.md#monitoring-retries-and-cost).
 6. If data recovery is necessary, stop and follow
    [backup and recovery](BACKUP_AND_DISASTER_RECOVERY.md). Do not assume an
-   image rollback restores database state. The legacy rollback workflow is not
-   operational.
+   image rollback restores database state. There is no automated whole-system
+   rollback; see [CI/CD](CI_CD_PIPELINES.md#mode-changes-and-rollback) for the
+   limited individual-image option.
 7. Check remaining Azure resources and costs after resolving or abandoning the
    deployment. Record cause, changes and follow-up work.
 

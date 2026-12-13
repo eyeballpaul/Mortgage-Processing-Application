@@ -22,12 +22,13 @@ representative measurements. Queue-driven workers and the manually triggered
 bootstrap job have separate scaling settings. SQL free allowance exhaustion
 can make a database unavailable independently of app mode.
 
-The normal prototype workflows and their supported configuration are described
-in the [lifecycle guide](AZURE_PROTOTYPE_GUIDE.md); do not use the legacy
-`deploy-warm.yml` or `deploy-cold.yml` workflows. For a manually managed Bicep
-deployment, first verify all parameters, identities, images, migration order,
-resource ownership and consequences. Do not deploy the example parameters
-unchanged. See [advanced deployment](azure-advanced-deployment.md).
+The prototype workflows use the app modules' cold defaults; they do not
+provide a supported one-click mode switch. The Bicep options are not evidence
+that a warm deployment or a change back to cold has been validated. For a
+manually managed deployment, first verify all parameters, identities, images,
+migration order, deployment-stack ownership and consequences, including later
+reconciliation restoring the cold defaults. Do not deploy the example
+parameters unchanged. See [advanced deployment](azure-advanced-deployment.md).
 
 Compare actual consumption in Cost Management. Warm compute, SQL, private
 endpoints, registry, logs, alerts and other resources can incur charges;
