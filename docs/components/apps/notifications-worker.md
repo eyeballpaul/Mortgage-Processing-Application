@@ -68,7 +68,8 @@ Email replay after uncertain provider outcomes can duplicate delivery.
 - Provider acceptance identifier in Resend mode
 
 Production requires queue-age, oldest event, dead-letter, retry and delivery
-metrics and alerts.
+metrics and owned alerts. The optional HTTP 5xx alert does not monitor this
+worker; no worker-specific alert is configured.
 
 ## Cost
 
@@ -81,11 +82,14 @@ metrics and alerts.
 
 ## Recovery
 
-- At-least-once processing
+- Messages can be retried and redelivered; pending outbox delivery is not
+  guaranteed without an independent reconciliation mechanism
 - Idempotent event deduplication
 - Invalid messages and explicit failures go to dead letters
 - Operator-controlled replay
 - Production needs scheduled reconciliation and provider webhooks or state polling
+- Inspect state before replay using the
+  [notification recovery procedure](../../azure-advanced-deployment.md#monitoring-retries-and-cost)
 
 ## Known gaps
 

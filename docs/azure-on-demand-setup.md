@@ -4,9 +4,9 @@ Follow this guide after the [first-time bootstrap or recovery](azure-setup-from-
 It describes the GitHub identity, permissions and secrets used by repeated
 create/delete runs and is also the manual verification reference for the local
 setup scripts. When finished, use the
-[prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md#run-the-workflows).
+[prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md#run-the-workflows).
 For day-to-day code changes, use the
-[beginner's release guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype);
+[beginner's release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype);
 pushes run checks but do not build images or deploy.
 
 ## One-time setup

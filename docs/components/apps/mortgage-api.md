@@ -6,7 +6,7 @@ The Mortgage API is the runtime owner of mortgage applications, audit history,
 outbox records and document metadata. It implements application workflows and
 coordinates Product and Eligibility services.
 
-- Azure app: `mortgages-api`
+- Azure app: `mortgage-api` (container image: `mortgages-api`)
 - Local Aspire name: `mortgages-api`
 - Project: `PD.Mortgages.Api`
 
@@ -24,7 +24,8 @@ coordinates Product and Eligibility services.
 1. Configure Serilog and optional tracing.
 2. Validate Authentication, Product, Eligibility, SQL and Blob configuration.
 3. Require SQL, Azure Blob and real supporting services outside Development.
-4. Apply Mortgage database migrations.
+4. Apply Mortgage database migrations only when startup migrations are enabled;
+   Azure disables them and uses the bootstrap job.
 5. Register persistence, document storage, audit, application service and
    draft maintenance.
 6. Configure ten-second timeout and resilience policy for supporting APIs.
@@ -47,8 +48,8 @@ The worker and publisher are separate dependencies.
 
 ## Scaling
 
-Cold mode starts at zero. Warm mode starts at one. Health probes do not query
-SQL or dependencies.
+Cold mode starts at zero. Warm mode starts at one. Liveness is process-only;
+Mortgage readiness queries its repository, including SQL when SQL-backed.
 
 Supported in-app resilience includes HTTP client timeout/retry policies:
 
@@ -83,7 +84,8 @@ calling client ID, scope, role and tenant/object IDs.
 
 ## Submission behavior
 
-Submission and draft saves are transactional with audit and outbox records.
+SQL-backed draft changes and applicable audit entries are transactional. A
+transition to submitted also writes an outbox record in the same transaction.
 A later wake-up message is sent after commit as a best-effort optimization.
 
 Uncertain document upload or SQL outcomes retain uploaded content for
@@ -100,6 +102,9 @@ operator review. The API logs application and document IDs.
 
 Logs include request route, status, duration, trace and span IDs.
 Draft maintenance runs in the API process and is not independent of replicas.
+The optional shared 5xx alert is not an outbox, dependency, upload or audit
+alert. No component-specific metrics exporter or independent reconciliation
+alert is configured.
 
 ## Cost
 
@@ -145,4 +150,5 @@ reconciliation mechanism for pending outbox events.
 - [ADR-0007](../../adr/0007-transactional-outbox.md)
 - [ADR-0012](../../adr/0012-migration-and-release-safety.md)
 - [ADR-0013](../../adr/0013-security-controls.md)
+- [Deployment and notification recovery](../../azure-advanced-deployment.md#monitoring-retries-and-cost)
 

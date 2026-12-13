@@ -1,8 +1,8 @@
 # ADR-0015: Separate Continuous Validation from Manual Deployment
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Engineering and DevOps
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Engineering and DevOps
 
 ## Context
 
@@ -18,7 +18,9 @@ Use GitHub Actions for continuous validation:
 - build and test on push and pull request;
 - run architecture and application tests;
 - validate infrastructure and vulnerability checks;
-- do not build deployable images or change Azure resources from the CI workflow.
+- do not build images or change Azure resources on ordinary push/PR runs.
+  A manual `main` run can also build images and save a reviewed plan and
+  digest manifest to Azure Container Registry; it does not deploy app changes.
 
 Use separate manually triggered workflows to:
 
@@ -46,7 +48,8 @@ infrastructure and migrations before application rollout.
 
 ### Positive
 
-- CI does not alter Azure infrastructure.
+- Ordinary push/PR validation does not alter Azure infrastructure; manual CI
+  image builds can write images to the registry.
 - Pull request changes receive build, test and vulnerability feedback.
 - Operators can review a deployment intent before mutation.
 - Commit and image markers make reconciliation auditable.
@@ -54,7 +57,8 @@ infrastructure and migrations before application rollout.
 ### Negative
 
 - Push does not itself provide continuous deployment.
-- Manual approval and workflow setup are required for each release.
+- An operator-triggered workflow and the necessary setup are required for release;
+  formal approval is not established by that fact alone.
 - Existing infrastructure baselines and stacks need careful ownership.
 - The current pipeline is not a production segregated build and deploy system.
 

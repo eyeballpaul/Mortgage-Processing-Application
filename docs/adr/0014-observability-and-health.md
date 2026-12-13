@@ -1,8 +1,8 @@
 # ADR-0014: Use Structured Logs, Trace Correlation and Cautious Health Checks
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Operations and platform engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Operations and platform engineering
 
 ## Context
 
@@ -19,10 +19,11 @@ restart storms if they check the wrong resources.
 - Emit request route, status and duration and worker processing outcomes.
 - Retain prototype logs in Log Analytics for 30 days.
 - Provide `/health/live` for basic process liveness.
-- Provide `/health/ready` as a lightweight readiness endpoint.
-- Keep platform liveness and readiness from querying SQL or downstream APIs.
-- Gate deep dependency checks behind a customer operator key or staff
-  authentication and restrict response detail.
+- Provide `/health/ready`; Mortgage API readiness queries its repository,
+  including SQL when SQL-backed. Other HTTP readiness checks are process-oriented.
+- Keep HTTP liveness independent of SQL and downstream APIs.
+- Gate customer and staff deep checks behind an operator key or staff
+  authentication; internal API health endpoints rely on internal ingress.
 - Optionally export OpenTelemetry traces to a trusted HTTPS OTLP collector.
 
 The default OpenTelemetry setting is off. Metrics are emitted but no metrics
@@ -34,9 +35,10 @@ Trace context makes distributed requests diagnosable. Liveness independent of
 SQL prevents a database outage from causing a container restart loop. Readiness
 can stop traffic without representing the complete application journey.
 
-Operator deep checks allow controlled diagnostics without making dependency
-health public. Their use can wake replicas and SQL and is therefore not a
-continuously invoked readiness mechanism.
+Operator deep checks allow controlled diagnostics at the web boundary.
+Internal API health endpoints are anonymous at the application layer and rely
+on internal ingress. Deep checks can wake replicas and SQL; Mortgage readiness
+can also query SQL whenever the warm-mode platform probe runs.
 
 ## Consequences
 
@@ -58,8 +60,9 @@ continuously invoked readiness mechanism.
 
 ### Dependency checks in every platform probe
 
-Rejected because SQL or a dependency outage could repeatedly remove replicas
-and turn an availability incident into a restart storm.
+Not implemented for every probe. Liveness remains independent of dependencies,
+but Mortgage readiness does query its repository. Production readiness design
+must account for outage propagation and query frequency.
 
 ### No health checks
 

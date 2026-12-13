@@ -1,8 +1,8 @@
 # ADR-0002: Enforce Explicit Application Boundaries
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Mortgage platform and application engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Mortgage platform and application engineering
 
 ## Context
 

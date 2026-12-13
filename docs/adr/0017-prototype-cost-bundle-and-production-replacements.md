@@ -1,8 +1,8 @@
 # ADR-0017: Use an Explicit Prototype Cost Bundle
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Platform, operations and project leadership
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Platform, operations and project leadership
 
 ## Context
 
@@ -13,8 +13,8 @@ security or recoverability.
 
 The repository documents several related cost choices, not just
 scale-to-zero application replicas. These choices interact: for example,
-lightweight probes reduce platform and database activity, but they do not
-provide an end-to-end service check.
+limited probes do not provide an end-to-end service check, and Mortgage API
+readiness still queries its repository and can keep SQL active.
 
 ## Decision
 
@@ -32,8 +32,8 @@ Use the following cost-reduction bundle for the prototype:
 | Avoid optional monitoring charges | Tracing to OTLP is off by default | No export of distributed traces unless configured |
 | Avoid optional alert cost | Five-minute 5xx alert and action group are optional | No guaranteed alert coverage unless separately enabled |
 | Reduce Worker and Publisher cost | Configure queue-driven publisher and worker scale to zero | Scale behavior and live Azure permissions remain unvalidated |
-| Keep database maintenance lightweight | Platform probes do not query SQL or dependencies | Health checks do not prove the full journey |
-| Reduce data and identity infrastructure cost | Use two private endpoint subnets, public web ingress and public service endpoints where private access is unavailable or not economical | Shared network and public service boundaries |
+| Limit dependency checks | Liveness and most readiness checks avoid SQL; Mortgage readiness queries its repository | Checks do not prove the full journey and Mortgage readiness can wake SQL |
+| Reduce data and identity infrastructure cost | Use one Container Apps subnet and one private-endpoint subnet, public web ingress and public service endpoints where private access is unavailable or not economical | Shared network and public service boundaries |
 | Reconcile capacity later | Keep replicas and sizing deliberately small | Not based on measured production load |
 | Retain prototype setup on deletion | Retain the resource group and managed identities where normal deletion requires recovery later | A later environment still has setup dependencies, but resource and data cleanup remains significant |
 
@@ -50,7 +50,7 @@ against approved availability, recovery, privacy and security objectives:
 | Cold zero-minimum replicas | Size warm capacity and scaling limits from measured load, latency and availability objectives; retain scale-to-zero only where cold starts are acceptable |
 | Azure SQL free allowance and AutoPause | Provision an operational SQL tier and continuous compute policy appropriate for the service; alert and govern spending and SQL capacity |
 | Serverless minimum and local backup redundancy | Select zones, capacity, SQL point-in-time retention and long-term backup protection from RTO/RPO requirements |
-| Basic public Service Bus | Evaluate Standard or Premium Service Bus, Private Link, private DNS and disabling public network access; size and operate queues for objectives and cost |
+| Basic public Service Bus | Evaluate an appropriate tier; Private Link requires Premium. Assess private DNS and disabling public access, and size queues for objectives and cost |
 | Public Basic registry | Restrict registry access, use immutable digests and approved private or controlled deployment access |
 | 30-day Log Analytics retention | Select logging, monitoring and evidence retention through security, privacy and operational requirements; centralize into bank SIEM |
 | Optional OTLP and 5xx alert | Configure independently managed metrics, traces and synthetic journeys with owned alerts and tested escalation |

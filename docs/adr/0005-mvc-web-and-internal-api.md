@@ -1,8 +1,8 @@
 # ADR-0005: Use MVC Web Applications with an Internal Mortgage API
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Customer experience and application engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Customer experience and application engineering
 
 ## Context
 

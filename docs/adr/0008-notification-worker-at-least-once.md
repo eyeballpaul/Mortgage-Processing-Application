@@ -1,8 +1,8 @@
-# ADR-0008: Use At-Least-Once Notification Processing
+# ADR-0008: Use Retryable Notification Processing
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Notification and operational engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Notification and operational engineering
 
 ## Context
 
@@ -13,7 +13,7 @@ request and still expose uncertain delivery.
 
 ## Decision
 
-Implement notification processing with at-least-once semantics:
+Implement retryable notification processing that tolerates duplicate messages:
 
 - the worker uses the event identifier as a deduplication key;
 - it records one notification row per event in the notification database;
@@ -30,10 +30,11 @@ inbox.
 
 ## Rationale
 
-At-least-once processing is compatible with crashes and retries. It prevents
-small network or process uncertainty from losing an event, at the cost of
-occasionally observing duplicates. Idempotent worker behavior is simpler and
-safer than attempting exactly-once delivery across SQL and an external provider.
+Retry and deduplication make processing more resilient to crashes and
+uncertainty, at the cost of occasionally observing duplicates. They do not
+guarantee delivery: a lost wake-up may leave an outbox event pending until
+another trigger or manual recovery. Idempotent worker behavior is simpler
+than attempting exactly-once delivery across SQL and an external provider.
 
 Provider acceptance is recorded as acceptance, not delivery. Separate attempt
 state and idempotency keys preserve evidence and reduce duplicate replay risk

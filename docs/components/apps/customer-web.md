@@ -76,8 +76,9 @@ The app bypasses session middleware for health endpoints.
 - 300 dynamic requests per minute are shared by all visitors on each replica
 - Static requests bypass the dynamic limiter
 
-Cold startup may take 5-15 seconds. Warm startup is generally responsive.
-SQL session start or deep dependency checks can add delays.
+Cold startup and SQL resume add variable delays. Warm replicas reduce app
+cold starts but do not guarantee response time or warm SQL. Measure the actual
+deployment rather than relying on an estimated startup time.
 
 ## Authentication
 
@@ -113,7 +114,8 @@ Optional OTLP export sends 10% sampled root traces when configured.
 
 ## Alerting
 
-The optional Azure scheduled query detects repeated 5xx responses.
+The optional shared Azure scheduled query detects more than four matching
+HTTP 5xx logs across apps in five minutes; it is not customer-specific.
 It does not detect:
 
 - failed deep dependency checks
@@ -146,7 +148,9 @@ private origin, and centrally retained telemetry.
 
 ## Operational runbook
 
-- Redeploy cold or warm through Bicep parameters
+- Use the supported [prototype workflows](../../AZURE_PROTOTYPE_GUIDE.md#run-the-workflows)
+  and review [mode settings](../../deployment-modes.md);
+  do not use the legacy warm/cold workflows
 - Check `/health/live` and `/health/ready`
 - Use `/health/deep` only with the operator key
 - Search `ContainerAppConsoleLogs_CL` by trace ID

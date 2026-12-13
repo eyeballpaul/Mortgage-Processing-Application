@@ -39,6 +39,19 @@ Do not allow customer or staff identities to reach mortgage documents.
 - No durable orphan reconciliation for active applications
 - No malware scanning or quarantine in prototype
 
+## Observability and operations
+
+There is no configured Blob capacity, access failure, orphan or recovery
+alert. Inspect Mortgage API logs for the application and document IDs, then
+compare SQL metadata and Blob state before removing content; wait for any
+in-flight upload. Do not log document contents. Check storage access and
+private DNS if identity-authorized requests fail.
+
+Production needs owned capacity, access failure, malware and reconciliation
+alerts, plus tested diagnostics and retention. Use the
+[recovery guidance](../../BACKUP_AND_DISASTER_RECOVERY.md) before any restore or
+deletion.
+
 ## Cost
 
 - Blob capacity

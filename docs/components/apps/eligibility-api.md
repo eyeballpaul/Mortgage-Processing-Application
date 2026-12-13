@@ -52,6 +52,10 @@ supported.
 | `/health/deep` | Deep tag |
 
 Correlation IDs are included in HTTP and log context.
+The API registers no dependency health checks, so deep health does not prove a
+valid assessment. The optional shared 5xx alert is not specific to this API;
+there is no configured per-rule, latency or availability alert or metrics
+exporter.
 
 ## Cost
 
@@ -65,6 +69,16 @@ Correlation IDs are included in HTTP and log context.
 Replace demonstration rules under model-risk, lending, conduct and governance
 processes. Add rule/version evidence, explainability, human review and
 correction paths. Never treat this component as real lending decisioning.
+
+## Operator procedure
+
+Check the app revision and internal readiness, then inspect logs by trace ID.
+If Mortgage API calls return 401, verify matching service keys without exposing
+them; rotate both sides in a maintenance window. For timeouts, check replicas
+and internal connectivity before retrying. Follow
+[deployment procedures](../../DEPLOYMENT_PROCEDURES.md). Production needs
+owned latency, error and synthetic assessment alerts, measured capacity and a
+governed rule release and rollback process.
 
 ## Related decisions
 

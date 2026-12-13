@@ -1,8 +1,8 @@
 # ADR-0011: Support Cold and Warm Deployment Modes
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Platform and finance engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Platform and finance engineering
 
 ## Context
 
@@ -31,8 +31,9 @@ suits unattended development and prototypes. Warm mode suits stakeholder demos
 and testing where cold-start delay is unacceptable.
 
 Warm mode also allows the platform to remove or add replicas based on health
-and load. The health probes deliberately remain process-oriented and do not
-query SQL or downstream services continuously.
+and load. Mortgage API readiness queries its repository, including SQL when
+SQL-backed; liveness remains process-only. Other web/API readiness checks do
+not prove dependency health.
 
 ## Consequences
 
@@ -40,7 +41,7 @@ query SQL or downstream services continuously.
 
 - Users can choose a lower-cost or lower-latency mode.
 - Infrastructure configuration is centralized in Bicep parameters.
-- Cold starts are avoided for warm demos.
+- Warm replicas reduce app cold starts, but do not guarantee warm SQL or latency.
 - Prototype data and databases remain across redeployment.
 
 ### Negative

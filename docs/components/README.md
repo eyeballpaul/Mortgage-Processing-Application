@@ -30,13 +30,13 @@ Each component page documents:
 | Component | Runtime name | Main responsibility |
 | --- | --- | --- |
 | [Customer Web](apps/customer-web.md) | `mortgages-web` | Customer draft, review and submission journey |
-| [Staff Web](apps/staff-web.md) | `mortgages-staff-web` | Staff sign-in and application operations |
-| [Mortgage API](apps/mortgage-api.md) | `mortgages-api` | Mortgage application, audit, documents and submissions |
+| [Staff Web](apps/staff-web.md) | `staff-web` | Staff sign-in and application operations |
+| [Mortgage API](apps/mortgage-api.md) | `mortgage-api` | Mortgage application, audit, documents and submissions |
 | [Products API](apps/products-api.md) | `products-api` | Product catalog and terms |
 | [Eligibility API](apps/eligibility-api.md) | `eligibility-api` | Stateless indicative eligibility demonstration |
 | [Outbox Publisher](apps/outbox-publisher.md) | `outbox-publisher` | Leases and publishes SQL outbox events |
 | [Notifications Worker](apps/notifications-worker.md) | `notifications-worker` | Processes notification events and optional email |
-| [Database Bootstrap Job](apps/database-bootstrap.md) | `mortgages-bootstrap` | Privileged SQL setup and migrations |
+| [Database Bootstrap Job](apps/database-bootstrap.md) | `<environment-name>-bootstrap` | Privileged SQL setup and migrations |
 
 ## Infrastructure component types
 

@@ -311,7 +311,7 @@ data. The in-memory staff token cache is lost on restart; staff may be prompted
 to sign in again. A customer-to-staff journey and simulated notification were
 observed using the earlier API-hosted consumer; the event-driven publisher app,
 separate worker and scale rule have not yet been tested live. See the
-[prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md) for create/delete and
+[prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md) for create/delete and
 identity setup, and the [advanced deployment guide](azure-advanced-deployment.md)
 for cost notes and operational details.
 
@@ -439,7 +439,7 @@ releases, bootstrap and create-only infrastructure previews.
 Image builds and GitHub lifecycle, release and infrastructure workflows share a
 concurrency group, but manual quickstart runs do not. For the required setup
 and step-by-step operation, see the
-[prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md).
+[prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md).
 
 ## Operations and observability
 
@@ -448,9 +448,11 @@ The five web/API apps log request route, status, duration and W3C trace/span IDs
 An optional `otlpEndpoint` enables OpenTelemetry HTTP server and client span export to a trusted, separately provisioned OTLP collector; it is off by default. The endpoint must use HTTPS outside Development and cannot contain credentials. Set `otlpProtocol` to `grpc` (the default) or `http/protobuf` to match the collector. Root traces are sampled at 10%, with downstream services honoring the parent decision. URL path and query tags are removed before export, but telemetry can still contain operational metadata: assess the destination, security and retention before enabling it. An Azure Monitor connection string is not an OTLP collector endpoint. Collector and ingestion costs are additional; test connectivity and data handling before relying on traces.
 
 These checks and scaling settings are deliberate prototype cost safeguards,
-not a production availability design. While replicas are running, the platform
-probes the five HTTP apps' readiness every 10 seconds and liveness every 30
-seconds. Both check only process responsiveness; they do not access SQL.
+not a production availability design. In warm mode, Bicep configures
+readiness every 10 seconds and liveness every 30 seconds for the five HTTP apps.
+Mortgage API readiness checks its repository, including SQL when SQL-backed;
+its liveness and the other HTTP apps' readiness do not check SQL. Cold mode does
+not explicitly configure these probes; Azure platform defaults may still apply.
 Customer web bypasses session middleware for health endpoints.
 The customer `/health/deep` endpoint requires an operator key and manually checks its
 session store and the Mortgage API's mortgage SQL, Products and Eligibility.
@@ -473,7 +475,7 @@ worker, or `/health/dependencies`.
 The interactive quickstart and on-demand creation check public readiness.
 None of these checks exercise staff sign-in or complete business flows.
 
-Maintenance and open connections may keep SQL active while apps run. The template requests the SQL free offer, which can idle-pause after 15 minutes; auto-pause on allowance exhaustion makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](../README.md#restore-exercise) and migration guidance before deploying future schema changes.
+Maintenance and open connections may keep SQL active while apps run. The template requests serverless SQL and the free offer; it does not explicitly set an idle auto-pause interval. Check the actual deployed settings. Auto-pause on allowance exhaustion makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](../README.md#restore-exercise) and migration guidance before deploying future schema changes.
 
 See the [productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards)
 for health, scaling, SQL and delivery changes to assess against production

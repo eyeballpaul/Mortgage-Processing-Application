@@ -1,8 +1,8 @@
 # ADR-0004: Use Database Resources Owned by Separate Boundaries
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Data and application engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Data and application engineering
 
 ## Context
 

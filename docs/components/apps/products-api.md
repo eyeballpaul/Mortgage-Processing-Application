@@ -20,7 +20,8 @@ terms used by mortgage flows.
 1. Configure Serilog and optional tracing.
 2. Validate SQL and product API key outside Development/Test.
 3. Configure CORS, security headers and rate limiting.
-4. Apply the Products database migrations.
+4. Apply Products migrations only when startup migrations are enabled; Azure
+   disables them and uses the bootstrap job.
 5. Register Product catalog services.
 6. Start HTTP middleware and controllers.
 
@@ -56,6 +57,8 @@ The Mortgage API sends ten-second total timeout across retries.
 | `/health/deep` | Product catalog check |
 
 Log correlation IDs propagate from Mortgage API and HTTP middleware.
+The optional shared 5xx alert is not a catalog availability or stale-data
+alert. No component-specific metrics exporter or alert is configured.
 
 ## Cost
 
@@ -66,11 +69,21 @@ Log correlation IDs propagate from Mortgage API and HTTP middleware.
 
 ## Production changes
 
-- Rotate keys without overlapping service support or use managed identity
+- Add overlapping key support for rotation or replace shared keys with managed identity
 - Use bank-approved service authorization
 - Add catalog metrics and stale-data alerts
 - Load-test catalog requests and SQL capacity
 - Define catalog change and snapshot compatibility procedures
+
+## Operator procedure
+
+Inspect the app revision, logs by trace ID and internal readiness. The deep
+catalog check can query SQL and wake it. If calls return 401, verify the
+Products and Mortgage API keys match without exposing either key. If SQL fails,
+check free allowance, network and managed-identity permissions. Review
+migrations and catalog snapshot compatibility before release or rollback; see
+[deployment procedures](../../DEPLOYMENT_PROCEDURES.md). Production needs
+owned latency, stale-catalog, SQL and synthetic-journey alerts.
 
 ## Related decisions
 

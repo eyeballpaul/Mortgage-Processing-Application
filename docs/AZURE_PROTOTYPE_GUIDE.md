@@ -11,23 +11,23 @@ idle cost, the web apps, APIs, event-driven outbox publisher and notification
 worker are configured to scale to zero. The updated publisher, worker, scaling
 rules and workflows have not yet been validated live. These choices trade
 availability and delivery guarantees for lower prototype cost; see the
-[productionisation roadmap](docs/production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
+[productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
 
 Scaling to zero is not a whole-environment pause: other resources may still
 incur charges, and the budget is an alert, not a spending cap. The SQL free
 offer can make a database unavailable until the following month if its free
 allowance is exhausted. For cost, health-check and manual notification recovery
-details, see [monitoring, retries and cost](docs/azure-advanced-deployment.md#monitoring-retries-and-cost).
+details, see [monitoring, retries and cost](azure-advanced-deployment.md#monitoring-retries-and-cost).
 
-For detailed first-time setup, see the [setup-from-scratch guide](docs/azure-setup-from-scratch.md).
+For detailed first-time setup, see the [setup-from-scratch guide](azure-setup-from-scratch.md).
 
 ## Choose where to start
 
 1. **New to this project or Azure?** Follow the
-   [setup-from-scratch guide](docs/azure-setup-from-scratch.md) in order. It
+   [setup-from-scratch guide](azure-setup-from-scratch.md) in order. It
    explains accounts, tools, Entra registrations and the first deployment.
 2. **Already completed the first deployment?** Follow
-   [one-time setup](docs/azure-on-demand-setup.md#one-time-setup) to enable the
+   [one-time setup](azure-on-demand-setup.md#one-time-setup) to enable the
    GitHub workflows.
 3. **Already completed one-time setup?** Go straight to
    [run the workflows](#run-the-workflows). You do not need to recreate the
@@ -37,7 +37,7 @@ For detailed first-time setup, see the [setup-from-scratch guide](docs/azure-set
    and repeat the one-time setup if required.
 5. **Need the manual quickstart, notification operations or application-only
    deployment?** See the
-   [advanced deployment guide](docs/azure-advanced-deployment.md).
+   [advanced deployment guide](azure-advanced-deployment.md).
 
 Throughout these guides, replace text inside `<angle-brackets>` with your own
 value, without the brackets. A **client ID** identifies an application; an
@@ -82,7 +82,7 @@ reviewed separately.
    anything needed and run **Delete prototype resources** before creating this
    layout. Do not try to move existing apps between environments in place;
    deletion permanently removes SQL, Blob, queue, image and log data.
-2. Complete the [repository secret setup](docs/azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
+2. Complete the [repository secret setup](azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including `DEPLOYMENT_FINGERPRINT_KEY`.
 3. Make sure the workflow and script changes you intend to use have been
    committed and pushed to `main`. In GitHub, open the repository →
@@ -101,9 +101,9 @@ reviewed separately.
    confirm it loads.
 6. Submit an application with **fictional data only** and check it appears in
    Staff Web. For notifications, follow the
-   [worker verification steps](docs/azure-advanced-deployment.md#check-a-submission-notification).
+   [worker verification steps](azure-advanced-deployment.md#check-a-submission-notification).
    Processing may take time; by default no email is sent. If explicitly enabled,
-   [Resend demo email](docs/azure-advanced-deployment.md#optional-resend-demo-email)
+   [Resend demo email](azure-advanced-deployment.md#optional-resend-demo-email)
    goes only to the configured demo inbox. Also test a staff
    submission and document upload if needed.
 
@@ -169,8 +169,8 @@ Resend vault and its key remain.
    [Container Apps quota guidance](https://learn.microsoft.com/azure/container-apps/quotas).
 6. After any failed or partial cleanup, check the resource group and Cost
    Management. For login and staff errors, see
-   [GitHub deployment troubleshooting](docs/azure-advanced-deployment.md#github-deployment-troubleshooting)
-   and [staff sign-in troubleshooting](docs/azure-advanced-deployment.md#staff-sign-in-troubleshooting).
+   [GitHub deployment troubleshooting](azure-advanced-deployment.md#github-deployment-troubleshooting)
+   and [staff sign-in troubleshooting](azure-advanced-deployment.md#staff-sign-in-troubleshooting).
 
 Image builds, releases, infrastructure changes and both on-demand workflows share a
 GitHub concurrency group. Do not start a manual quickstart concurrently, and
@@ -191,7 +191,7 @@ apply infrastructure or migrate databases.
 1. Commit and push these workflow changes to `main`. Wait for **Build, test and
    security checks** to succeed.
 2. Add the four repository secrets described in
-   [one-time setup](docs/azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
+   [one-time setup](azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including a new, stable `DEPLOYMENT_FINGERPRINT_KEY`.
 3. If you have already deleted the prototype resources, do not run the delete
    workflow again. Run **Actions → Create prototype → Run workflow → main**.
@@ -233,7 +233,7 @@ and SQL and incur charges; it is not continuous monitoring. It checks customer
 sessions, mortgage SQL, Products and Eligibility, not staff sign-in, Blob or
 notifications. A pass does not prove a complete user journey or keep services
 warm. Selective release workflows do not run this check. See the
-[operator instructions](docs/azure-advanced-deployment.md#submission-notifications)
+[operator instructions](azure-advanced-deployment.md#submission-notifications)
 for setup and a manual check.
 
 **Deletion is automatic:** removing a managed resource from its stack's
@@ -326,7 +326,7 @@ migration first, split the change into stages so its prerequisites are ready.
    recreating the registry, or when an incremental run did not build the
    target you want. Builds and stored images incur charges.
    If metadata access fails, check the
-   [registry permission](docs/azure-on-demand-setup.md#check-registry-access-for-image-digests).
+   [registry permission](azure-on-demand-setup.md#check-registry-access-for-image-digests).
 6. Open the successful build run and copy its numeric run ID from the URL
    (`.../actions/runs/<run-id>`). The target must be listed in its manifest;
    an unchanged app may require an earlier successful build run or a full build.
@@ -340,7 +340,7 @@ migration first, split the change into stages so its prerequisites are ready.
 
 Existing infrastructure changes and new services require code changes, not
 just pressing a button. The narrowly scoped
-[`infra/changes.bicep`](infra/changes.bicep) starts empty. It is for **new
+[`infra/changes.bicep`](../infra/changes.bicep) starts empty. It is for **new
 resources**, not the full create template. Reference existing resources using
 `existing`; do not redeclare existing apps, databases or networks. Nested
 deployments/modules are rejected. The workflow supplies `releaseCommit` as
@@ -493,7 +493,7 @@ administrator for resource creation and role assignments; it does not grant
 GitHub subscription-wide privileges.
 
 If the Entra app registrations or GitHub configuration are also missing, use
-the separate [fresh bootstrap path](docs/azure-setup-from-scratch.md#first-setup-when-the-entra-and-github-setup-is-also-missing)
+the separate [fresh bootstrap path](azure-setup-from-scratch.md#first-setup-when-the-entra-and-github-setup-is-also-missing)
 instead. That creates new registrations and secrets and requires the
 appropriate Entra admin consent. Do not use fresh bootstrap just because the
 resource group was deleted; it will refuse to duplicate existing app

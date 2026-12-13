@@ -49,12 +49,16 @@ These are examples of work to resolve, not an exhaustive risk assessment.
 
 ## Productionising the prototype cost safeguards
 
-The lightweight probes, zero minimum replicas, free SQL allowance and
+The limited probes, zero minimum replicas, free SQL allowance and
 event-driven publisher are deliberate measures to reduce the cost of an
 occasionally used demonstration. They can add cold-start delays, leave a
 database unavailable after its free allowance is exhausted, and leave an
 outbox event pending after a lost wake-up. They are not a production service
 level or a guarantee of savings. Before using these designs for a real service:
+
+Mortgage API readiness queries its repository, including SQL when SQL-backed;
+warm-mode probes can therefore keep SQL active. The web readiness checks alone
+do not establish full journey health.
 
 - **Health and monitoring:** Keep liveness independent of downstream services
   so a database outage does not cause a restart storm. Design readiness and

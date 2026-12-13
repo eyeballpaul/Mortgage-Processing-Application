@@ -45,23 +45,26 @@ Search recent 5xx responses:
 ```kusto
 ContainerAppConsoleLogs_CL
 | where TimeGenerated > ago(15m)
-| where Log_s has "StatusCode"
+| where Log_s contains "HTTP " and Log_s matches regex @"returned 5[0-9]{2} in "
 | project TimeGenerated, ContainerAppName_s, Log_s
 ```
 
 ## Health
 
-Platform probes are lightweight and do not query dependencies.
-Deep checks require authorization and can wake replicas and SQL.
+Mortgage API readiness queries its repository, including SQL when SQL-backed.
+Other web/API readiness endpoints do not prove dependency availability.
+Customer and staff deep checks are restricted; internal API checks rely on
+internal ingress. Deep checks can wake replicas and SQL.
 
 ## Alerts
 
 Optional alert:
 
-- repeated 5xx log events
+- more than four matching HTTP 5xx log events in five minutes
 - five-minute query schedule
 - email action group
-- clears only with explicit resource deletion
+- the alert rule/action group can remain after clearing `alertEmail` in an
+  incremental deployment; disable or delete the resources if no longer wanted
 
 It does not prove that all application logs or availability checks are healthy.
 

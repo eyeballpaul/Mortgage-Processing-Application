@@ -55,15 +55,21 @@ Future changes use expand-and-contract:
 
 ## Health
 
-Platform liveness/readiness checks do not query SQL.
-Deep checks require operator/staff authorization.
-SQL must not be added to frequent platform probes because it can create
-restart, wake-up or cost behavior.
+Mortgage API readiness queries its repository, including SQL when SQL-backed;
+warm-mode Bicep configures that readiness probe every 10 seconds. Its liveness
+does not query SQL. Other web/API readiness checks do not prove SQL health.
+Customer deep checks require an operator key, staff deep checks require staff
+authentication, and internal API deep endpoints rely on internal ingress.
+Frequent SQL checks can affect readiness, wake-up and cost; assess probe design
+against measured production requirements.
 
 ## Monitoring
 
 Prototype gaps include no complete SQL capacity, wait, deadlock, exhaustion,
 backup or restore dashboards.
+No dedicated SQL alert is configured. Investigate connection failures using the
+app and bootstrap logs, SQL free allowance, managed-identity permissions,
+private endpoint and DNS before retrying.
 
 Production alerts should cover:
 

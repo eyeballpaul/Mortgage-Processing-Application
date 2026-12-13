@@ -40,7 +40,7 @@ unavailable; do not broaden permissions just to get past an error.
 If you deleted only the resource group, the Entra registrations and GitHub
 configuration are outside it. Reuse them rather than creating duplicates. The
 recovery script recreates Azure resources and refreshes group-scoped access;
-see [recreation](../AZURE_PROTOTYPE_GUIDE.md#after-deleting-the-resource-group).
+see [recreation](AZURE_PROTOTYPE_GUIDE.md#after-deleting-the-resource-group).
 If the Entra registrations and GitHub configuration are also gone, use the
 fresh bootstrap instead.
 
@@ -370,7 +370,7 @@ No tenant MFA policy is created by these deployment scripts.
    Staff Web. For the notification check, follow the
    [worker verification steps](azure-advanced-deployment.md#check-a-submission-notification);
    no email is sent unless the optional Resend mode is enabled. The publisher, worker and scaling rules still need live
-   validation. Lightweight readiness checks do not verify SQL, sign-in,
+   validation. Public web readiness checks do not verify SQL, sign-in,
    document upload or submission; the optional
    [deep check](azure-advanced-deployment.md#monitoring-retries-and-cost)
    can wake idle services and also does not verify the full journey.
@@ -473,7 +473,7 @@ Otherwise follow these manual steps.
    security checks**. Pushes run checks but do not build images or update Azure
    applications, infrastructure or the database. Pull requests never publish images.
 5. To release, follow every step in the
-   [release guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype):
+   [release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype):
    review infrastructure and migrations, complete the initial clean creation
    if you have not already done so, then run **Deploy prototype changes**.
    Verify sign-in and the application journey separately.
@@ -487,7 +487,7 @@ Otherwise follow these manual steps.
 ## 8. When finished
 
 Use **Actions → Delete prototype resources** as described in
-[delete when finished](../AZURE_PROTOTYPE_GUIDE.md#delete-when-finished). This
+[delete when finished](AZURE_PROTOTYPE_GUIDE.md#delete-when-finished). This
 destroys prototype data but keeps the dedicated group and nine managed
 identities so the create workflow can be used again. Verify success and review
 costs.
@@ -495,9 +495,9 @@ costs.
 Deleting the whole resource group is a separate, more disruptive alternative:
 it also removes identities and group permissions, so the create button alone
 cannot recreate the prototype. See
-[resource-group recreation](../AZURE_PROTOTYPE_GUIDE.md#after-deleting-the-resource-group).
+[resource-group recreation](AZURE_PROTOTYPE_GUIDE.md#after-deleting-the-resource-group).
 There is no verified whole-environment pause; stopping the apps alone would
 not stop charges from the other Azure resources.
 
-See the [Azure deployment guide](../AZURE_PROTOTYPE_GUIDE.md) for retry, recreation,
+See the [Azure deployment guide](AZURE_PROTOTYPE_GUIDE.md) for retry, recreation,
 cost and troubleshooting details.

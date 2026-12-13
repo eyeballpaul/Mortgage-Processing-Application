@@ -63,6 +63,9 @@ Duplicate consumers must be idempotent.
 - Search for outbox event IDs and publisher exceptions
 - Queue, oldest event and dead-letter metrics are required in production
 
+The optional HTTP 5xx alert does not monitor this worker. There is no
+configured oldest-unpublished-event, wake-up-loss or dead-letter alert.
+
 ## Cost
 
 - Zero idle replica is intended to reduce compute
@@ -79,6 +82,9 @@ operated processing with its own cost.
 - A scheduled reconciliation or continuous processor is needed in production
 - Wake-up and SQL send are not atomic
 - Avoid replay until published state and queue outcome are understood
+- Inspect SQL pending rows and queue/worker state using the
+  [notification recovery procedure](../../azure-advanced-deployment.md#monitoring-retries-and-cost)
+  before a controlled retrigger or replay
 
 ## Known gaps
 

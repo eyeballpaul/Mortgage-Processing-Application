@@ -40,7 +40,8 @@ The publisher and worker scale behavior has not been live-validated in Azure.
 
 ## Observability
 
-Production or prototype monitoring must cover:
+No dedicated queue or dead-letter alert is configured. Production monitoring
+must cover:
 
 - Queue depth
 - Active/dead-letter message counts
@@ -59,10 +60,22 @@ Production or prototype monitoring must cover:
 ## Production replacement
 
 - Standard/Premium or an approved equivalent
-- Private endpoint and private DNS
+- Premium tier with private endpoint and private DNS if Private Link is required,
+  or an approved equivalent
 - Disabled public network access
 - Monitored reconciliation
 - Poison-message and dead-letter runbooks
 - Controlled replay
 - Supplier and capacity objectives
+
+## Operator procedure
+
+Inspect active and dead-letter counts, publisher and worker logs and pending
+SQL outbox state. A missing wake-up can leave a committed row pending. Fix the
+underlying problem and check publication/delivery state before retriggering or
+replaying; a resend may create duplicates and leaves the original dead-lettered
+message until explicitly removed. See the
+[notification runbook](../../azure-advanced-deployment.md#monitoring-retries-and-cost).
+Deletion removes the queues and messages. Production needs owned alerts and
+independently scheduled reconciliation.
 

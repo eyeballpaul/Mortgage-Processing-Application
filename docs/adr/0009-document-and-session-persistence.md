@@ -1,8 +1,8 @@
 # ADR-0009: Use Blob Storage for Documents and SQL for Customer Sessions
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Data, web and security engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Data, web and security engineering
 
 ## Context
 

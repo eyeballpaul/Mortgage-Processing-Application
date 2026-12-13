@@ -30,8 +30,8 @@ prototype's limited secret storage.
 
 ## Secret storage
 
-Staff and customer Entra configuration may use local User Secrets or Azure
-secure configuration.
+Staff client credentials and service keys use local User Secrets or Azure
+secure configuration; the customer workload uses managed identity in Azure.
 
 Optional Resend:
 
@@ -48,6 +48,17 @@ overlapping keys are not currently supported.
 
 Resend, staff and app credentials require bank-approved owners, rotation and
 recovery procedures in production.
+
+## Observability and operation
+
+There is no complete identity-failure, role-drift or secret-expiry alert.
+Investigate Entra sign-in, app logs and resource authorization failures without
+recording token or secret values. Verify principal, role scope and private DNS
+before changing permissions. Rotate paired API keys together; follow the
+[setup and permissions guide](../../azure-on-demand-setup.md) and
+[staff troubleshooting](../../azure-advanced-deployment.md#staff-sign-in-troubleshooting).
+Production requires named owners, access reviews, monitored expiry and tested
+emergency rotation.
 
 ## Cost
 

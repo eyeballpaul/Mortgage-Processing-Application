@@ -1,8 +1,8 @@
 # ADR-0013: Apply Defense-in-Depth Controls to the Prototype
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Security and application engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Security and application engineering
 
 ## Context
 
@@ -15,9 +15,9 @@ controls and state its limitations clearly.
 
 Implement the following baseline controls:
 
-- HTTPS in production and secure, HTTP-only session cookies;
-- HSTS and security headers;
-- environment-specific CORS policy;
+- HTTPS for deployed web apps and HTTP-only session cookies;
+- customer-web HSTS and API security headers;
+- environment-specific API CORS policy;
 - rate limiting for customer start and dynamic web requests;
 - request validation and model binding protections;
 - authorization policies for customer and staff behavior;
@@ -25,7 +25,7 @@ Implement the following baseline controls:
 - private SQL and Blob access;
 - separate workload identities and scoped application roles;
 - secrets outside source and images;
-- PII masking and correlation identifiers in logs;
+- correlation identifiers and guidance to avoid sensitive data in logs;
 - explicit rejection of browser-supplied staff identity headers.
 
 Development-only authentication and permissive local configuration must remain
@@ -33,8 +33,8 @@ restricted to the Development environment.
 
 ## Rationale
 
-No single control is a complete boundary. HTTPS and security headers protect
-browser transport, CORS restricts browser origins, authorization restricts
+No single control is a complete boundary. HTTPS protects browser transport,
+API security headers and CORS provide additional controls, authorization restricts
 data and actions, managed identity removes secrets from runtime configuration,
 and private endpoints limit data-plane reachability.
 
@@ -49,7 +49,9 @@ Request validation and audit attribution reduce invalid or unattributed actions.
 - Azure runtime access has fewer embedded credentials.
 - SQL and document public network access is disabled.
 - Tests can verify headers and authorization behavior.
-- Logs avoid storing API keys and have guidance for PII masking.
+- Request logging avoids request bodies and includes correlation context;
+  a general-purpose masking helper exists but is not evidence that all logs
+  automatically mask personal data.
 
 ### Negative
 

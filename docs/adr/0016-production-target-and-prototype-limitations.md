@@ -1,8 +1,8 @@
 # ADR-0016: Keep the Prototype Explicitly Separate from the Production Target
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Architecture and product leadership
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Architecture and product leadership
 
 ## Context
 

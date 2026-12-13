@@ -4,7 +4,7 @@ Use this guide for the interactive quickstart, notification operations, and
 deployment of application changes. For first-time setup, start with the
 [setup-from-scratch guide](azure-setup-from-scratch.md). For routine
 create/delete runs and recovery after group deletion, use the
-[prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md).
+[prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md).
 
 ## Before deploying
 
@@ -31,7 +31,8 @@ The template requests the Azure SQL free offer for each database, with
 becomes unavailable until the following month. Availability of the offer depends
 on the subscription and its existing free databases. Running replicas,
 maintenance, connections and manual deep checks can consume the allowance even
-when nobody is using the apps; the lightweight platform probes do not query SQL.
+when nobody is using the apps. In warm mode, Mortgage API readiness checks its
+repository and can query SQL; the HTTP liveness checks do not query SQL.
 The registry, private endpoints, logging, storage and other resources may
 still incur charges.
 There is no verified pause/resume feature and no guaranteed £20 monthly cost.
@@ -130,7 +131,7 @@ perform this infrastructure cutover.
 
 1. Complete the updated [one-time setup](azure-on-demand-setup.md#one-time-setup),
    including the outbox-publisher identity and restricted role condition.
-2. Run [Everyday changes: one button](../AZURE_PROTOTYPE_GUIDE.md#everyday-changes-one-button)
+2. Run [Everyday changes: one button](AZURE_PROTOTYPE_GUIDE.md#everyday-changes-one-button)
    from `main`. Review the deployment plan; database bootstrap runs before the
    apps, including the event-driven publisher, are updated.
 3. Submit fictional customer and staff applications and follow
@@ -140,7 +141,7 @@ perform this infrastructure cutover.
 
 Subsequent pushes run checks but do not build images or change the queue,
 permissions, database or running apps. Use the
-[release guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype)
+[release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype)
 for deliberate updates. A successful submission can precede publishing, because
 the event-driven outbox publisher runs later. File and in-memory providers do not create outbox
 events. Aspire enables the publisher and worker with its
@@ -390,7 +391,7 @@ and actual Cost Management charges; the £20 budget is not a spending cap.
 
 Use this interactive path for a first deployment or after deleting the
 prototype resources. For the normal one-click cycle, use
-[Run the workflows](../AZURE_PROTOTYPE_GUIDE.md#run-the-workflows) instead.
+[Run the workflows](AZURE_PROTOTYPE_GUIDE.md#run-the-workflows) instead.
 
 1. Complete [Before deploying](#before-deploying) and the registration steps in
    the [first-time guide](azure-setup-from-scratch.md). In a terminal at
@@ -425,7 +426,7 @@ prototype resources. For the normal one-click cycle, use
 7. Open both URLs and test sign-in and a fictional application. If a command
    fails, read its error and inspect the resource group and costs before a
    retry. See [staff troubleshooting](#staff-sign-in-troubleshooting) and
-   [workflow troubleshooting](../AZURE_PROTOTYPE_GUIDE.md#workflow-troubleshooting).
+   [workflow troubleshooting](AZURE_PROTOTYPE_GUIDE.md#workflow-troubleshooting).
 
 Confirm the subscription, resource group, resource names, staff registration
 and GitHub repository carefully. If the group is missing, choose its region and
@@ -501,7 +502,7 @@ The manually triggered reconciliation builds images and applies owned changes.
 The manual release and
 infrastructure workflows are untested against live Azure. For the complete
 release procedure, see the
-[step-by-step guide](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).
+[step-by-step guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).
 
 1. In Entra, create a **separate** single-tenant app registration for deployment,
    with no redirect URI required. On the registration, open **Certificates &
@@ -534,7 +535,7 @@ release procedure, see the
    values in these variables; this workflow does not use environment variables
    from a GitHub environment.
 3. Commit and push to `main`, then follow the
-   [release steps](../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).
+   [release steps](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype).
    The plan compares each app's recorded commit, digest and active revision
    with the target commit, including project references and linked files.
    Unknown baselines are selected conservatively. **Deploy prototype changes**

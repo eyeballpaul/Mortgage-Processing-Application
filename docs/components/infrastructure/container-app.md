@@ -42,8 +42,9 @@ managed identities.
 | Cold | 0 | 2 | 1 |
 | Warm | 1 | 3 | 2 |
 
-Publisher and worker scale by Service Bus queue depth and remain zero at idle.
-Cold mode health probes are not enabled to reduce startup load.
+Publisher and worker are configured to scale by Service Bus queue depth and
+to zero at idle; live behavior remains unvalidated. Cold mode does not
+explicitly configure health probes, although Azure defaults may apply.
 
 ## Authentication
 
@@ -59,8 +60,9 @@ the pull or scaler identity.
 
 - Liveness probes: `/health/live`, every 30 seconds
 - Readiness probes: `/health/ready`, every 10 seconds
-- Probes are disabled in cold mode
-- Probes do not query SQL or dependencies
+- Cold mode does not explicitly configure probes; Azure defaults may apply
+- Mortgage API readiness queries its repository, including SQL when SQL-backed;
+  its liveness and the other HTTP apps' readiness do not query SQL
 
 ## Logging
 

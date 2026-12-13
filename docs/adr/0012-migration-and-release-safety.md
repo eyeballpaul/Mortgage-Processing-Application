@@ -1,8 +1,8 @@
 # ADR-0012: Use Independent EF Core Histories and Expand-and-Contract Releases
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Data and delivery engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Data and delivery engineering
 
 ## Context
 

@@ -1,8 +1,8 @@
 # ADR-0003: Separate Mortgage, Product, Eligibility and Notification Responsibilities
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Domain and platform engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Domain and platform engineering
 
 ## Context
 

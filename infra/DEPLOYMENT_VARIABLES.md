@@ -1,6 +1,6 @@
 # Azure deployment configuration
 
-The [prototype lifecycle guide](../AZURE_PROTOTYPE_GUIDE.md) covers routine
+The [prototype lifecycle guide](../docs/AZURE_PROTOTYPE_GUIDE.md) covers routine
 use; the [advanced deployment guide](../docs/azure-advanced-deployment.md)
 covers the quickstart. This page summarizes their configuration values.
 

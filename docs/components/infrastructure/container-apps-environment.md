@@ -35,6 +35,11 @@ Environment workloads use separate user-assigned identities:
 
 All Container App console logs feed a shared Log Analytics workspace.
 OTLP export is optional.
+The optional HTTP 5xx alert does not establish environment or replica
+availability. No dedicated environment-availability alert is configured.
+Inspect environment provisioning, app revisions, networking and workspace
+ingestion when workloads fail. Production needs owned replica, environment,
+DNS and connectivity alerts and independent synthetic monitoring.
 
 ## Cost
 
@@ -52,4 +57,13 @@ OTLP export is optional.
 - Controlled ingress and egress
 - Policy and configuration monitoring
 - Separate security and management responsibilities
+
+## Operation and recovery
+
+The environment remains provisioned while individual apps scale to zero.
+Changing or deleting shared infrastructure can affect every workload.
+Review the [deployment plan](../../DEPLOYMENT_PROCEDURES.md), resource and data
+ownership before applying changes; check individual app health and logs after
+deployment. Deletion is not a pause and can permanently remove dependent
+prototype data.
 

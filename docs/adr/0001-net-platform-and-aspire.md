@@ -1,8 +1,8 @@
 # ADR-0001: Use .NET, ASP.NET Core and .NET Aspire
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Application and platform engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Application and platform engineering
 
 ## Context
 
@@ -21,7 +21,7 @@ the prototype's goals.
 
 Use the following platform:
 
-- .NET 10 or the repository-pinned SDK for application code.
+- The repository-pinned .NET SDK for application code.
 - ASP.NET Core MVC for the customer and staff web applications.
 - ASP.NET Core APIs for Mortgage, Products and Eligibility services.
 - EF Core for SQL-backed persistence and migrations.

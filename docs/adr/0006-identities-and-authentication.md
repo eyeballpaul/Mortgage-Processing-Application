@@ -1,8 +1,8 @@
 # ADR-0006: Use Entra ID and Managed Identities with Scoped Authorization
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Identity, security and platform engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Identity, security and platform engineering
 
 ## Context
 
@@ -77,9 +77,10 @@ queue access than required.
 
 ### Shared API key for every service
 
-Rejected for Azure where workload identity is supported. The existing
-Eligibility and Products service keys remain for compatibility or development
-and require coordinated rotation.
+The prototype does not use a single key for every service. Products and
+Eligibility each use a distinct shared key in Azure as well as local
+configurations, and require coordinated rotation. Azure managed identity is
+used for supported data-plane access.
 
 ## Production requirements
 

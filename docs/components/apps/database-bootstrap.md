@@ -14,11 +14,13 @@ required SQL roles.
 1. Obtain SQL admin token with the bootstrap managed identity.
 2. Ensure each runtime managed identity exists in its database.
 3. Grant reader/writer data roles according to each component.
-4. Grant only table `SELECT` and `UPDATE` to the outbox publisher.
-5. Apply migrations for all four databases.
+4. Apply migrations for all four databases.
+5. Grant only table `SELECT` and `UPDATE` to the outbox publisher.
 6. Copy historical notification simulation records idempotently.
 
-The job is manually triggered and has a 30-minute timeout and no retries.
+The Container Apps job has a manual trigger, a 30-minute timeout and no job
+retries. Creation and release workflows can invoke it when needed; it is not
+scheduled.
 
 ## Deployment
 
@@ -50,6 +52,9 @@ Runtime identities do not receive migration or schema-administration privileges.
 - Job execution status and timeout
 
 Production requires release evidence, approval and retained migration outcomes.
+No dedicated failure alert is configured. Inspect the job execution and
+console logs after each invocation; investigate principal, network, migration
+or historical-copy errors before retrying.
 
 ## Cost
 
@@ -72,4 +77,13 @@ Production requires release evidence, approval and retained migration outcomes.
 - No approval or formal release evidence in the prototype
 - No schema drift alert
 - No backup-aware migration policy
+
+## Production and operator procedure
+
+Review the migration plan, compatible image digest and restore strategy before
+running. Follow the [bootstrap release steps](../../AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype);
+check execution status and all four migration histories. A failure can leave
+partial changes. Do not retry or roll back an image until schema compatibility
+and partial state are understood. Production needs owned job-failure alerts,
+approval, migration evidence and tested recovery.
 

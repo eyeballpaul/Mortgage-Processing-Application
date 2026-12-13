@@ -4,23 +4,12 @@ A .NET 11 demonstration of a UK mortgage submission journey. The figures, produc
 
 The customer and staff journeys record an optional credit-check choice. Declining it does not prevent an application from continuing.
 
-## ✅ Production Ready Status
+## Prototype status
 
-**Current Status:** ✅ **100% Production Ready**  
-**Updated:** December 4, 2026
-
-| Component | Status | Coverage |
-|-----------|--------|----------|
-| **Build** | ✅ Complete | 7 services, 0 errors, 0 warnings |
-| **Tests** | ✅ Complete | 162 total (153 passed, 9 skipped) |
-| **Code Quality** | ✅ Complete | Async/await, SOLID, error handling |
-| **Documentation** | ✅ Complete | 30+ guides (see [docs/INDEX.md](docs/INDEX.md)) |
-| **Security** | ✅ Complete | 8 headers, rate limiting, validation |
-| **Logging & Monitoring** | ✅ Complete | Serilog + Application Insights |
-| **CI/CD Automation** | ✅ Complete | 3 deployment modes (warm/cold/rollback) |
-| **Infrastructure as Code** | ✅ Complete | 13 Bicep files, fully modular |
-
-**Get Started:** Read [QUICK_START_GUIDE.md](QUICK_START_GUIDE.md) to choose your next steps by role
+This is a fictional-data prototype, not a production-ready mortgage service.
+Live Azure scaling, recovery and notification delivery need further validation.
+See the [productionisation roadmap](docs/production-readiness-roadmap.md) for
+the major limitations and [documentation index](docs/INDEX.md) for current guides.
 
 ---
 
@@ -39,7 +28,7 @@ The customer and staff journeys record an optional credit-check choice. Declinin
    [advanced deployment guide](docs/azure-advanced-deployment.md).
 7. **Understand the components:** read the [architecture guide](docs/architecture.md).
 8. **Plan production deployment:** read the
-   [production readiness guide](FINAL_PRODUCTION_READINESS_GUIDE.md).
+   [productionisation roadmap](docs/production-readiness-roadmap.md).
 9. **Report a security issue:** follow the private
    [security reporting instructions](SECURITY.md).
 
@@ -302,9 +291,9 @@ both connection variables are set:
 
 ## Azure prototype deployment
 
-The [setup-from-scratch guide](docs/azure-setup-from-scratch.md) gives step-by-step Azure, Entra and GitHub setup without secret values. The [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md) covers fresh bootstrap, resource-group recovery/retry, routine creation and deletion; the [advanced deployment guide](docs/azure-advanced-deployment.md) covers the interactive quickstart, costs and troubleshooting. The quickstart provisions one VNet with a delegated Container Apps subnet and a separate private-endpoint subnet; one Container Apps environment; seven Container Apps (including the event-driven outbox publisher); four SQL databases; private SQL and Blob endpoints; a private database-bootstrap job; and a public Service Bus Basic namespace. Both web apps have public HTTPS ingress. The APIs use internal app-level ingress and are reachable only from within the shared environment; the worker, publisher and bootstrap job have no ingress. SQL and Blob public network access is disabled. The Basic registry and Service Bus remain publicly reachable with identity-based access. Staff access still requires Entra authentication and the staff app is not private-network-only. Apps share one environment, so this is a cost- and quota-conscious prototype, not a production security boundary. Use fictional data only. For the gaps and work to assess before a real bank deployment, see the [productionisation roadmap](docs/production-readiness-roadmap.md).
+The [setup-from-scratch guide](docs/azure-setup-from-scratch.md) gives step-by-step Azure, Entra and GitHub setup without secret values. The [prototype lifecycle guide](docs/AZURE_PROTOTYPE_GUIDE.md) covers fresh bootstrap, resource-group recovery/retry, routine creation and deletion; the [advanced deployment guide](docs/azure-advanced-deployment.md) covers the interactive quickstart, costs and troubleshooting. The quickstart provisions one VNet with a delegated Container Apps subnet and a separate private-endpoint subnet; one Container Apps environment; seven Container Apps (including the event-driven outbox publisher); four SQL databases; private SQL and Blob endpoints; a private database-bootstrap job; and a public Service Bus Basic namespace. Both web apps have public HTTPS ingress. The APIs use internal app-level ingress and are reachable only from within the shared environment; the worker, publisher and bootstrap job have no ingress. SQL and Blob public network access is disabled. The Basic registry and Service Bus remain publicly reachable with identity-based access. Staff access still requires Entra authentication and the staff app is not private-network-only. Apps share one environment, so this is a cost- and quota-conscious prototype, not a production security boundary. Use fictional data only. For the gaps and work to assess before a real bank deployment, see the [productionisation roadmap](docs/production-readiness-roadmap.md).
 
-The [GitHub Actions workflow](.github/workflows/ci.yml) tests changes on push; it **does not build images or deploy them**. After the checks succeed, run **Deploy prototype changes** to build affected images and reconcile owned infrastructure, migrations and apps. Removed managed resources and their child resources, including data, can be deleted. Follow the [beginner's guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype) for initial clean creation and secret setup; after deleting prototype resources, no additional subnet migration is needed. These workflows, the separate worker and its scale rule have not been validated live in Azure. The older [Azure DevOps pipeline](azure-pipelines.yml) is not compatible with the current private SQL bootstrap and should not be used without changes.
+The [GitHub Actions workflow](.github/workflows/ci.yml) tests changes on push; it **does not build images or deploy them**. After the checks succeed, run **Deploy prototype changes** to build affected images and reconcile owned infrastructure, migrations and apps. Removed managed resources and their child resources, including data, can be deleted. Follow the [beginner's guide](docs/AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype) for initial clean creation and secret setup; after deleting prototype resources, no additional subnet migration is needed. These workflows, the separate worker and its scale rule have not been validated live in Azure. The older [Azure DevOps pipeline](azure-pipelines.yml) is not compatible with the current private SQL bootstrap and should not be used without changes.
 
 Application images use the .NET 11.0.1 runtime and SDK 11.0.101 base images.
 Changing these files does not update deployed containers: build and release all
@@ -317,8 +306,9 @@ recommendations. The SQL template requests the free offer with auto-pause on
 free-limit exhaustion; once the allowance is used, a database is unavailable
 until the next month. The web apps, APIs and queue-driven publisher and worker
 are configured to scale to zero; this configuration has not been validated
-live. The platform's liveness and readiness probes are lightweight and do not
-query SQL. An operator with the configured key can request `https://<customer-host>/health/deep` to
+live. The warm-mode Mortgage API readiness probe queries its repository and
+therefore SQL when SQL-backed; liveness does not. Other web readiness checks
+do not prove dependencies. An operator with the configured key can request `https://<customer-host>/health/deep` to
 check customer sessions, mortgage SQL, Products and Eligibility; this can
 wake them and does not check the full notification or sign-in flows. Without
 the key, customer dependency checks are disabled. See the [operator instructions](docs/azure-advanced-deployment.md#submission-notifications).

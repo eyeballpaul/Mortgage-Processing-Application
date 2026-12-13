@@ -5,7 +5,7 @@
 The staff MVC application provides Entra-sign-in staff application lookup,
 review and audit operations. It has no independent SQL database.
 
-- Azure app: `mortgages-staff-web`
+- Azure app: `staff-web` (container image: `mortgages-staff-web`)
 - Local Aspire name: `mortgages-staff-web`
 - Project: `PD.Mortgages.Staff.Web`
 
@@ -94,6 +94,10 @@ The API also validates issuer, audience, calling client ID and tenant/object IDs
 Staff cookies and in-memory tokens require caution in logs. Never log bearer
 tokens or client secrets.
 
+The optional shared 5xx alert does not detect sign-in failures or unavailable
+staff journeys. There is no staff-specific alert or metrics exporter. Production
+needs owned sign-in, authorization, latency and synthetic-journey alerts.
+
 ## Cost
 
 - Warm/cold Container App compute
@@ -110,6 +114,8 @@ Production adds private access, SIEM, MFA and token-cache infrastructure.
 - Rotate the staff client secret as a coordinated credential operation
 - Search logs using the correlation or trace ID
 - After restart, expect staff users to authenticate again
+- Follow [staff sign-in troubleshooting](../../azure-advanced-deployment.md#staff-sign-in-troubleshooting)
+  and review callbacks and secret rotation before redeploying
 
 ## Known gaps
 

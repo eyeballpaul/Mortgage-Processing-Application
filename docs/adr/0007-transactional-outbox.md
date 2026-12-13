@@ -1,8 +1,8 @@
 # ADR-0007: Use a Transactional SQL Outbox for Notification Events
 
-- **Status:** Accepted
-- **Date:** 2026-12-13
-- **Decision owners:** Application and messaging engineering
+- **Status:** Documented prototype choice
+- **Recorded:** 2026-12-13
+- **Relevant areas:** Application and messaging engineering
 
 ## Context
 
@@ -33,8 +33,9 @@ The outbox avoids an event disappearing merely because Service Bus is unavailabl
 at the time of submission.
 
 Separate wake-up and queue messages allow Azure Container Apps to scale the
-publisher from zero while preserving durable SQL state. The publisher can
-recover pending events when a wake-up is lost.
+publisher from zero while preserving durable SQL state. A lost wake-up can
+leave pending events until another trigger or manual recovery; Azure has no
+independently scheduled reconciliation in this prototype.
 
 ## Consequences
 
@@ -72,7 +73,9 @@ production work.
 
 ## Delivery expectations
 
-The implementation provides at-least-once delivery from SQL outbox to queue.
-Consumers must deduplicate repeated events. Exactly-once notification delivery
-is not claimed.
+The publisher can retry and produce duplicates, so consumers must deduplicate.
+Delivery is not guaranteed within a bounded time: a lost wake-up can leave a
+row pending indefinitely without another trigger or intervention. Production
+requires independent reconciliation before relying on at-least-once delivery.
+Exactly-once notification delivery is not claimed.
 
