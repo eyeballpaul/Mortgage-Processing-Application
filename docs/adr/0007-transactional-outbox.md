@@ -1,0 +1,78 @@
+# ADR-0007: Use a Transactional SQL Outbox for Notification Events
+
+- **Status:** Accepted
+- **Date:** 2026-12-13
+- **Decision owners:** Application and messaging engineering
+
+## Context
+
+Mortgage submission must remain durable and attributable even when downstream
+notification delivery is unavailable. Publishing a Service Bus message outside
+the SQL transaction can result in lost notification events. Publishing inside
+the transaction is not supported as an atomic operation with Azure SQL and
+Service Bus.
+
+## Decision
+
+For SQL-backed submissions:
+
+1. Save the mortgage status change, audit entry and one minimal outbox event in
+   the same EF Core SQL transaction.
+2. After commit, send a best-effort Service Bus wake-up message.
+3. Run the Outbox Publisher to read, lease and publish pending outbox rows.
+4. Publish notification messages to the notifications queue.
+
+The wake-up is an optimization and scale-from-zero signal, not the source of
+truth. Locally, the publisher polls every 30 seconds and can also discover
+older pending events.
+
+## Rationale
+
+The SQL transaction ensures the domain change and pending event commit together.
+The outbox avoids an event disappearing merely because Service Bus is unavailable
+at the time of submission.
+
+Separate wake-up and queue messages allow Azure Container Apps to scale the
+publisher from zero while preserving durable SQL state. The publisher can
+recover pending events when a wake-up is lost.
+
+## Consequences
+
+### Positive
+
+- Submission, audit history and pending event are consistent in SQL.
+- The notification queue is not a single point of truth.
+- The publisher can retry independently of the Mortgage API.
+- Lost wake-up messages do not immediately lose the notification event.
+
+### Negative
+
+- The SQL transaction and Service Bus send are not atomic.
+- A crash after publishing but before marking SQL published can create duplicates.
+- A lost wake-up can leave an event pending until polling or manual recovery.
+- Azure scale-from-zero behavior remains dependent on live validation.
+
+## Alternatives considered
+
+### Publish directly from the Mortgage API
+
+Rejected because an unavailable queue or process crash could lose the event
+despite a committed application change.
+
+### Distributed transaction across SQL and Service Bus
+
+Rejected because it would couple availability and would add distributed
+transaction complexity without an operational benefit for this prototype.
+
+### Change data capture or database polling only
+
+More suitable for some production designs, but not required by the current
+prototype. The roadmap proposes it or scheduled reconciliation as future
+production work.
+
+## Delivery expectations
+
+The implementation provides at-least-once delivery from SQL outbox to queue.
+Consumers must deduplicate repeated events. Exactly-once notification delivery
+is not claimed.
+

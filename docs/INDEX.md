@@ -67,6 +67,13 @@
 
 ## 📚 Complete Documentation Index
 
+### Architecture Decisions
+
+| Document | Purpose |
+|----------|---------|
+| [Architecture Decision Records](./adr/README.md) | Recorded rationale for the major implemented and proposed architecture decisions |
+| [Architecture Guide](./architecture.md) | Runtime boundaries, persistence, Azure topology and operations |
+
 ### NEW - December 4, 2026 Session (Production Readiness Updates)
 
 | Document | Purpose | Audience | Priority |

@@ -4,6 +4,9 @@ This page explains **what runs where and why**. It is a reference, not a
 deployment procedure. For the actual clicks and commands, follow the
 [setup-from-scratch guide](azure-setup-from-scratch.md).
 
+For the rationale behind the major choices, trade-offs and alternatives,
+see the [Architecture Decision Records](adr/README.md).
+
 ## How to read this page
 
 1. Start with **Runtime boundaries** to see how a browser request travels

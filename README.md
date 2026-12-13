@@ -65,6 +65,9 @@ unchanged, so existing local settings remain available under the same account.
 
 The customer and staff MVC apps call the internal **Mortgage API**; neither connects to the mortgage database or document storage. The API owns the application service, mortgage and audit data and document storage, and calls the internal Products and stateless Eligibility APIs. The customer app owns a separate SQL database for its distributed session cache. The staff app has no database because it has no independent data to persist. Both apps use separate Blob-backed Data Protection key stores in Azure.
 
+The rationale, alternatives and consequences of major choices are recorded in
+the [Architecture Decision Records](docs/adr/README.md).
+
 In Azure, the main connections are:
 
 ```text

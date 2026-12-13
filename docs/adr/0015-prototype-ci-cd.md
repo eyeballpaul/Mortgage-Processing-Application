@@ -1,0 +1,79 @@
+# ADR-0015: Separate Continuous Validation from Manual Deployment
+
+- **Status:** Accepted
+- **Date:** 2026-12-13
+- **Decision owners:** Engineering and DevOps
+
+## Context
+
+The repository contains build, test, infrastructure and image deployment
+workflows. Automatically deploying every push could mutate Azure resources
+during a prototype CI cycle or deploy a change that passed compilation but
+failed a required manual review.
+
+## Decision
+
+Use GitHub Actions for continuous validation:
+
+- build and test on push and pull request;
+- run architecture and application tests;
+- validate infrastructure and vulnerability checks;
+- do not build deployable images or change Azure resources from the CI workflow.
+
+Use separate manually triggered workflows to:
+
+- verify the current main branch has passed CI;
+- reconcile foundation infrastructure;
+- build only affected container images;
+- run bootstrap when required;
+- reconcile application deployment stacks in dependency order;
+- remove obsolete managed resources explicitly.
+
+Deployment release markers and image digests are compared against the existing
+baseline. Unknown baselines are rebuilt rather than assumed compatible.
+
+## Rationale
+
+This separation gives pull requests and main commits a deterministic validation
+gate while leaving Azure mutation under an operator-triggered release process.
+It is appropriate for a prototype where Entra, identities and secrets require
+controlled setup.
+
+The manual workflow can build only changed images and can reconcile
+infrastructure and migrations before application rollout.
+
+## Consequences
+
+### Positive
+
+- CI does not alter Azure infrastructure.
+- Pull request changes receive build, test and vulnerability feedback.
+- Operators can review a deployment intent before mutation.
+- Commit and image markers make reconciliation auditable.
+
+### Negative
+
+- Push does not itself provide continuous deployment.
+- Manual approval and workflow setup are required for each release.
+- Existing infrastructure baselines and stacks need careful ownership.
+- The current pipeline is not a production segregated build and deploy system.
+
+## Alternatives considered
+
+### Deploy on every push
+
+Rejected because Azure mutation is not safe for a prototype with external
+identity setup and potentially destructive stack reconciliation.
+
+### Fully private and separately governed pipeline
+
+This is the intended production target but is not implemented as a bank
+landing-zone pipeline. The roadmap requires environment separation, protected
+branches, change approval and artifact provenance.
+
+## Production gaps
+
+The prototype workflow should not be used as evidence of peer review,
+production approval, separation of duties or immutable artifact provenance.
+Those controls require a bank-approved secure SDLC.
+
