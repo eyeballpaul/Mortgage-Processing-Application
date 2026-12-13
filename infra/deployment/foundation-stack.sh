@@ -96,7 +96,7 @@ if [[ "$exists" == true ]]; then
 # Gate owned foundation deployment stack on the prerequisite expressed in this condition.
 elif [[ "${ALLOW_CREATE:-false}" != true ]]; then
   # Provide the operator with status or guidance for owned foundation deployment stack.
-  echo "Foundation stack ownership is not initialized; run Create prototype before reconciling changes." >&2
+  echo "Foundation stack ownership is not initialized; run a prototype creation action before reconciling changes." >&2
   # Stop owned foundation deployment stack when the current validation or operation cannot safely continue.
   exit 1
 fi

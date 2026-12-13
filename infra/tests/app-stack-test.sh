@@ -117,6 +117,25 @@ if grep -q '^stack group create ' "$TEST_LOG"; then
     exit 1
 fi
 
+# Changing only deployment mode must update the stack, including when reverting.
+for modes in 'cold warm' 'warm cold'; do
+  read -r previous next <<< "$modes"
+  jq --arg mode "$previous" '.parameters.deploymentMode.value = $mode' "$STACK_PARAMETERS" > "$dir/output"
+  mv "$dir/output" "$STACK_PARAMETERS"
+  jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
+    "$STACK_PARAMETERS" > "$dir/config.json"
+  mode_fingerprint="$(cat "$dir/template.json" "$dir/config.json" | openssl dgst -sha256 | awk '{print $NF}')"
+  jq --arg mode "$next" '.parameters.deploymentMode.value = $mode' "$STACK_PARAMETERS" > "$dir/output"
+  mv "$dir/output" "$STACK_PARAMETERS"
+  : > "$TEST_LOG"
+  TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' \
+    TEST_STACK="$(stack_json eligibility-api "$resource" "$mode_fingerprint")" \
+    STACK_ACTION=apply bash infra/deployment/app-stack.sh > "$dir/output"
+  grep -q '^stack group create ' "$TEST_LOG"
+done
+jq 'del(.parameters.deploymentMode)' "$STACK_PARAMETERS" > "$dir/output"
+mv "$dir/output" "$STACK_PARAMETERS"
+
 # A missing resource must be recreated even if its existing stack fingerprint matches.
 : > "$TEST_LOG"
 TEST_STACKS='[{"name":"pd-app-eligibility-api"}]' TEST_APPS='[]' \

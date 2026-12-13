@@ -374,7 +374,7 @@ flowchart TD
     Fresh[Local: fresh bootstrap] --> EntraGitHub[Create Entra apps and GitHub OIDC]
     EntraGitHub --> Script[Configured quickstart]
     Recovery[Local: resource-group recovery or Azure retry] --> Script
-    Create[GitHub: Create prototype] -->|OIDC; retained group and identities required| Script
+    Create[GitHub: Create prototype - cold or warm] -->|OIDC; retained group and identities required| Script
     Script --> Foundation[Bicep: VNet, two subnets, one environment, SQL, Blob and queue]
     Foundation --> Images[Build eight images in Container Registry]
     Images --> Bootstrap[Run no-ingress bootstrap job in shared environment]
@@ -421,7 +421,7 @@ environment. It permanently deletes databases, blobs, queue data, images and
 logs. There is no verified whole-environment pause.
 
 The current topology is intended for a clean creation. After **Delete
-prototype resources**, run **Create prototype** directly; no separate subnet
+prototype resources**, run the chosen cold or warm creation action directly; no separate subnet
 migration or additional delete-and-recreate step is needed. Deletion
 permanently removes SQL, Blob, queue, image and log data while retaining the
 resource group and managed identities. These deployment scripts do not move

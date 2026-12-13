@@ -9,6 +9,9 @@ cd "$(dirname "$0")/.."
 # Load shared helpers used by prototype deployment and prerequisite checks.
 source infra/deployment/services.sh
 source infra/deployment/resend-settings.sh
+source infra/deployment/deployment-mode.sh
+source infra/deployment/mode-state.sh
+echo "Deploying web apps and APIs in $DEPLOYMENT_MODE mode."
 
 # Apply the prototype deployment and prerequisite checks step to every item in the declared set.
 for command in az jq openssl curl; do
@@ -592,6 +595,9 @@ if [[ "$group_exists" == false ]]; then
   az group create --name "$resource_group" --location "$location" --output none
 fi
 
+# Reserve the selected mode before deploying any app. Preserve other group tags.
+AZURE_SUBSCRIPTION_ID="$subscription_id" AZURE_RESOURCE_GROUP="$resource_group" mode_initialize
+
 # Keep generated deployment parameters private because they contain application secrets.
 # Capture the validated parameter file for subsequent prototype deployment and prerequisite checks steps.
 parameter_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-parameters.XXXXXXXX")"
@@ -628,7 +634,8 @@ jq -n '{
     resendFrom: {value: env.RESEND_FROM},
     resendRecipient: {value: env.RESEND_RECIPIENT},
     resendDailyLimit: {value: (env.RESEND_DAILY_LIMIT | tonumber)},
-    imageTag: {value: "latest"}
+    imageTag: {value: "latest"},
+    deploymentMode: {value: env.DEPLOYMENT_MODE}
   }
 }' > "$parameter_file"
 # Perform the next required step in prototype deployment and prerequisite checks.

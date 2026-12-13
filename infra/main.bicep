@@ -171,9 +171,8 @@ param otlpProtocol string = 'grpc'
 // DEPLOYMENT MODE PARAMETERS
 // ============================================================================
 // Controls web/API replica scaling and warm-mode health probes.
-// Prototype GitHub workflows use the app-module cold defaults; they do not
-// provide a supported mode switch. See docs/deployment-modes.md for settings,
-// costs and deployment cautions.
+// Initial deployment selects the mode; later reconciliation reads its saved
+// resource-group tag. See docs/deployment-modes.md for operating guidance.
 // ============================================================================
 
 @allowed(['cold', 'warm'])

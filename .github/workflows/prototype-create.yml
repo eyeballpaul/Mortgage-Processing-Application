@@ -1,7 +1,11 @@
-name: Create prototype
+name: Create prototype (shared)
 
 on:
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      deployment_mode:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -39,6 +43,7 @@ jobs:
           AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
           AZURE_SQL_SERVER: ${{ vars.AZURE_SQL_SERVER }}
           AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+          DEPLOYMENT_MODE: ${{ inputs.deployment_mode }}
           AZURE_ALERT_EMAIL: ${{ vars.AZURE_ALERT_EMAIL }}
           OTLP_ENDPOINT: ${{ vars.OTLP_ENDPOINT }}
           OTLP_PROTOCOL: ${{ vars.OTLP_PROTOCOL }}

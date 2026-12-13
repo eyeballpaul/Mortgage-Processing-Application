@@ -54,7 +54,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -95,10 +95,20 @@ OTLP_PROTOCOL='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligib
 python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.environ["STACK_PARAMETERS"]).st_mode) == 0o600'
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.name.value == "eligibility-api" and .parameters.otlpEndpoint.value == "" and
+  .parameters.deploymentMode.value == "cold" and
   .parameters.otlpProtocol.value == "grpc" and
   .parameters.eligibilityServiceApiKey.value == "eligibility-secret" and
   .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" and
   (.parameters.pullIdentityId.value | endswith("/mortgage-demo-env-pull"))' "$STACK_PARAMETERS" >/dev/null
+DEPLOYMENT_MODE=warm STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.deploymentMode.value == "warm"' "$STACK_PARAMETERS" >/dev/null
+if DEPLOYMENT_MODE=invalid STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Invalid deployment mode was accepted." >&2
+  exit 1
+fi
+grep -q 'DEPLOYMENT_MODE must be cold or warm' "$dir/output"
 # Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'staff-secret\|products-secret\|eligibility-secret' "$TEST_LOG" "$dir/output"; then
   # Report the test result or a focused failure reason to the test runner.
@@ -198,6 +208,13 @@ if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
       bash infra/deployment/stack-parameters.sh > "$dir/output"
     # Verify the resulting state and ensure this regression scenario behaves as expected.
     jq -e '.parameters | type == "object"' "$STACK_PARAMETERS" >/dev/null
+  done
+  for mode in cold warm; do
+    for target in products-api eligibility-api mortgage-api mortgages-web staff-web; do
+      DEPLOYMENT_MODE="$mode" STACK_TARGET="$target" STACK_IMAGE=test.azurecr.io/example:latest \
+        bash infra/deployment/stack-parameters.sh > "$dir/output"
+      jq -e --arg mode "$mode" '.parameters.deploymentMode.value == $mode' "$STACK_PARAMETERS" >/dev/null
+    done
   done
 fi
 # Report the test result or a focused failure reason to the test runner.

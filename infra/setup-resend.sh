@@ -199,5 +199,5 @@ gh variable set RESEND_VAULT_NAME --repo "$repo" --body "$vault"
 gh variable set RESEND_FROM --repo "$repo" --body onboarding@resend.dev
 gh variable set RESEND_DAILY_LIMIT --repo "$repo" --body "$limit"
 gh variable set NOTIFICATIONS_MODE --repo "$repo" --body resend
-echo "Resend setup is ready. Run Create prototype, or Deploy prototype changes for an existing deployment."
+echo "Resend setup is ready. Run Create prototype - cold or Create prototype - warm, or Deploy prototype changes for an existing deployment."
 echo "Test with fictional data and check the Resend account inbox; provider acceptance is not delivery."

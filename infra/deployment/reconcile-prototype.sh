@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by prototype infrastructure and application reconciliation.
 source infra/deployment/services.sh
+source infra/deployment/mode-state.sh
 
 # Fail fast when required configuration is unavailable for prototype infrastructure and application reconciliation.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -70,6 +71,10 @@ if ! jq -e --arg sha "$GITHUB_SHA" '
   exit 1
 fi
 
+DEPLOYMENT_MODE="$(mode_read)"
+export DEPLOYMENT_MODE
+echo "Preserving the existing $DEPLOYMENT_MODE mode for web apps and APIs."
+
 # Keep stack parameters, plans and image manifests in a private temporary directory.
 # Perform the next required step in prototype infrastructure and application reconciliation.
 umask 077
@@ -112,7 +117,7 @@ if ! jq -e '
      else true end))
 ' <<< "$stacks" >/dev/null; then
   # Provide the operator with status or guidance for prototype infrastructure and application reconciliation.
-  echo "Deployment stack ownership is not initialized. Run the Create prototype workflow before reconciling changes." >&2
+  echo "Deployment stack ownership is not initialized. Run a prototype creation action before reconciling changes." >&2
   # Stop prototype infrastructure and application reconciliation when the current validation or operation cannot safely continue.
   exit 1
 fi
@@ -151,7 +156,7 @@ bash infra/deployment/plan-apps.sh
 # Gate prototype infrastructure and application reconciliation on the prerequisite expressed in this condition.
 if [[ ! -f "$APP_PLAN" ]]; then
   # Provide the operator with status or guidance for prototype infrastructure and application reconciliation.
-  echo "The prototype could not be planned; run Create prototype before deploying changes." >&2
+  echo "The prototype could not be planned; run a prototype creation action before deploying changes." >&2
   # Stop prototype infrastructure and application reconciliation when the current validation or operation cannot safely continue.
   exit 1
 fi

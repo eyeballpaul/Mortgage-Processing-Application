@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 # Configure the test inputs or expected state for the scenario under test.
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-quickstart-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json"; rmdir "$test_dir"' EXIT
+trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json" "$test_dir/mode"; rmdir "$test_dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$test_dir/az" <<'MOCK'
@@ -24,6 +24,13 @@ case "$*" in
   "ad signed-in-user show --query id --output tsv") echo "user-id" ;;
   "group exists --name test-rg --output tsv") echo "${TEST_GROUP_EXISTS:-true}" ;;
   "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
+  "group show --name test-rg --output json")
+    jq -cn --arg mode "$(cat "$TEST_STATE/mode")" \
+      '{id:"/subscriptions/subscription-id/resourceGroups/test-rg",tags:{"pd-deployment-mode":$mode}}' ;;
+  "tag update --resource-id /subscriptions/subscription-id/resourceGroups/test-rg "*)
+    for arg in "$@"; do
+      case "$arg" in pd-deployment-mode=*) printf '%s' "${arg#*=}" > "$TEST_STATE/mode" ;; esac
+    done ;;
   "group show --name test-rg --query location --output tsv") echo uksouth ;;
   "group create --name test-rg --location uksouth --output none") exit 0 ;;
   "containerapp list --resource-group test-rg --output json")
@@ -69,7 +76,8 @@ case "$*" in
           .parameters.containerAppEnvironmentName.value == "mortgage-demo-env" and
           .parameters.staffClientId.value == "staff-client" and
           .parameters.staffClientSecret.value == "staff-secret" and
-          .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"' \
+          .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and
+          .parameters.deploymentMode.value == (env.DEPLOYMENT_MODE // "cold")' \
           "$parameter_file" > /dev/null
       fi
     done
@@ -165,6 +173,7 @@ export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir"
 reset_state() {
   # Set up or exercise the behavior covered by this regression test.
   : > "$TEST_LOG"
+  : > "$TEST_STATE/mode"
   # Report the test result or a focused failure reason to the test runner.
   echo '[]' > "$TEST_STATE/roles"
   # Report the test result or a focused failure reason to the test runner.
@@ -175,8 +184,20 @@ reset_state() {
 reset_state
 # Configure the test inputs or expected state for the scenario under test.
 inputs=$'test-rg\nregistryname\nsql-server\nstorageaccount\napi-client\nstaff-client\nstaff-secret\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nn\nyes\n'
-# Prepare the fixture or captured output used by the following regression checks.
+# Both settings reach every deployment phase, and invalid settings fail before Azure calls.
+reset_state
+printf '%s' "$inputs" | DEPLOYMENT_MODE=warm bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
+[[ "$(cat "$test_dir/mode")" == warm ]]
+reset_state
+if DEPLOYMENT_MODE=invalid bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Invalid deployment mode was accepted." >&2
+  exit 1
+fi
+grep -q 'DEPLOYMENT_MODE must be cold or warm' "$test_dir/output"
+[[ ! -s "$TEST_LOG" ]]
+reset_state
 printf '%s' "$inputs" | bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
+[[ "$(cat "$test_dir/mode")" == cold ]]
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deployment group create --name mortgage-foundation .*createSqlServer=true' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.

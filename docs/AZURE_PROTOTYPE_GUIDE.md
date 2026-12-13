@@ -7,9 +7,11 @@ Four SQL databases and private SQL and Blob endpoints use one VNet with a
 dedicated Container Apps subnet and a separate private-endpoint subnet. Azure
 Container Registry and Service Bus remain Basic and publicly reachable with
 identity-based access. This is a prototype: use fictional data only. To reduce
-idle cost, the web apps, APIs, event-driven outbox publisher and notification
-worker are configured to scale to zero. The updated publisher, worker, scaling
-rules and workflows have not yet been validated live. These choices trade
+idle cost, the web apps and APIs default to scaling to zero; the event-driven
+outbox publisher and notification worker also scale to zero. Choose
+[cold or warm mode](deployment-modes.md) for the web apps and APIs. The
+updated publisher, worker, scaling rules and workflows have not yet been
+validated live. These choices trade
 availability and delivery guarantees for lower prototype cost; see the
 [productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
 
@@ -48,7 +50,8 @@ stop and check rather than guessing if a step looks different.
 
 ## On-demand GitHub workflows
 
-The **Create prototype** and **Delete prototype resources** workflows are an
+The **Create prototype - cold**, **Create prototype - warm** and **Delete
+prototype resources** workflows are an
 alternative to running the interactive quickstart. They require the one-time
 setup linked above. Earlier versions of creation and deletion were tested
 against live Azure; deletion required a retry because a DNS link was still
@@ -76,8 +79,8 @@ reviewed separately.
 #### Create when needed
 
 1. If you have already run **Delete prototype resources**, proceed directly:
-   the workflow retains the resource group and identities, and **Create
-   prototype** deploys the current single-environment layout from scratch. If
+   the workflow retains the resource group and identities, and either creation
+   action deploys the current single-environment layout from scratch. If
    an earlier two-environment deployment or failed attempt remains, back up
    anything needed and run **Delete prototype resources** before creating this
    layout. Do not try to move existing apps between environments in place;
@@ -86,8 +89,8 @@ reviewed separately.
    including `DEPLOYMENT_FINGERPRINT_KEY`.
 3. Make sure the workflow and script changes you intend to use have been
    committed and pushed to `main`. In GitHub, open the repository →
-   **Actions → Create prototype**. Select
-   **Run workflow**, choose `main`, and select **Run workflow** again.
+   **Actions → Create prototype - cold** or **Create prototype - warm**.
+   Select **Run workflow**, choose `main`, and select **Run workflow** again.
    If the workflow or button is missing, check that the files are on the
    default branch and that GitHub Actions is enabled for the repository.
 4. Open the new run. Wait for a green check; building images and creating
@@ -161,7 +164,7 @@ Resend vault and its key remain.
    resources; it retains the resource group and identities. Remove only
    confirmed prototype resources; do not delete environments belonging to
    other workloads. Verify that no earlier prototype environment remains
-   before retrying    **Create prototype**. A limit of one is sufficient for this prototype if
+   before retrying the selected creation action. A limit of one is sufficient for this prototype if
    no other environment must remain in the region. If other workloads need
    environments there too, request a total limit that includes those
    environments plus this prototype in **Azure Portal → Quotas → Azure
@@ -194,15 +197,17 @@ apply infrastructure or migrate databases.
    [one-time setup](azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including a new, stable `DEPLOYMENT_FINGERPRINT_KEY`.
 3. If you have already deleted the prototype resources, do not run the delete
-   workflow again. Run **Actions → Create prototype → Run workflow → main**.
+   workflow again. Under **Actions**, select **Create prototype - cold** or
+   **Create prototype - warm**, then **Run workflow → main**.
    Creation builds and deploys the current topology, runs the bootstrap, and
    initializes deployment-stack ownership. No separate subnet or app
    migration is part of this clean deployment.
 4. If creation fails, inspect the logs and any billable resources before
    retrying or deleting.
 
-Use **Create prototype** for a fresh environment. For routine changes, use
-the one-button reconciliation workflow below.
+Use either creation action for a fresh environment. For routine changes, use
+the reconciliation workflow below; it preserves the saved mode. See
+[deployment modes](deployment-modes.md#choose-a-mode-when-creating).
 
 ### Everyday changes: one button
 
@@ -223,7 +228,7 @@ the one-button reconciliation workflow below.
    notifications as appropriate. Running resources and image builds cost
    money; the budget is an alert, not a cap.
 
-After successful deployment steps, **Create prototype** and **Deploy prototype
+After successful deployment steps, the creation actions and **Deploy prototype
 changes** run a one-off customer deep health check if the optional
 `OPERATOR_HEALTH_KEY` repository secret is configured. The run summary reports
 pass, failure or an explicit skip when the key is absent. The check retries

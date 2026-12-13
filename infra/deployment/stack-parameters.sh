@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 # Load shared helpers used by deployment parameter generation.
 source infra/deployment/services.sh
 source infra/deployment/resend-settings.sh
+source infra/deployment/deployment-mode.sh
 
 # Fail fast when required configuration is unavailable for deployment parameter generation.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -345,6 +346,7 @@ else
       resendDailyLimit:(env.RESEND_DAILY_LIMIT | tonumber),
       environmentName:"mortgage-demo-env", otlpEndpoint:(env.OTLP_ENDPOINT // ""),
       otlpProtocol:(env.OTLP_PROTOCOL | if . == null or . == "" then "grpc" else . end),
+      deploymentMode:env.DEPLOYMENT_MODE,
       imageTag:"latest", imageRef:$image,
       appTags:$tags, tags:$tags, location:$location
     }' > "$work/config.json"

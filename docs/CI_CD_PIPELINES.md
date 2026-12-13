@@ -15,7 +15,8 @@ Follow the [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md) and
 
 | Workflow | Purpose |
 | --- | --- |
-| Create prototype | Build and create the prototype resources |
+| Create prototype - cold | Build and create the prototype with web/API scale-to-zero |
+| Create prototype - warm | Build and create the prototype with warm web/API replicas |
 | Deploy prototype changes | Reconcile changes to an existing prototype |
 | Delete prototype resources | Delete recognized resources **and their data** |
 | Deploy reviewed application plan | Apply a reviewed plan from a successful build run |
@@ -31,9 +32,9 @@ Updated worker, scale and deployment behavior has not been fully validated live.
 
 ## Mode changes and rollback
 
-The prototype workflows use the app modules' cold defaults; there is no
-supported one-click warm/cold switch. See [deployment modes](deployment-modes.md)
-before planning a different configuration.
+Choose a cold or warm creation action. Deploy prototype changes reads the
+mode saved on the Azure resource group and refuses inconsistent replica
+settings. See [deployment modes](deployment-modes.md) for steps and recovery.
 
 There is no automated whole-system rollback. The individual-target release
 workflow can deploy an older image from an available build manifest with

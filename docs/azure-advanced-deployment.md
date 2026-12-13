@@ -113,7 +113,7 @@ the flow.
 This procedure is only for an already-running split-layout prototype whose
 API-hosted notification publisher must be replaced while retaining that
 deployment. It is not required after deleting the prototype resources: a clean
-**Create prototype** deploys the separate publisher, worker and permissions
+creation action deploys the separate publisher, worker and permissions
 from scratch. Do not use this procedure to move apps from an older
 single-environment layout.
 
@@ -249,7 +249,7 @@ scale-from-zero behavior have **not been validated in Azure or with Resend**.
 4. For an existing prototype, wait for a successful push build and run
    **Deploy prototype changes**; the bootstrap
    migration runs before the worker update. If the prototype was normally
-   deleted, run **Create prototype** instead. Neither workflow needs the API
+   deleted, run the chosen cold or warm creation action instead. Neither workflow needs the API
    key in GitHub: the worker reads the retained vault through its managed
    identity. For a local interactive quickstart, export the notification
    settings securely in the invoking environment; the API key stays in Key Vault.
@@ -301,7 +301,7 @@ the old key. See [Container Apps secret rotation](https://learn.microsoft.com/en
 Never log the values. Normal **Delete prototype resources** retains the vault,
 its key and role assignments when its name matches `RESEND_VAULT_NAME` and
 its tags match the prototype; retain the variable for cleanup. An unrecognized
-vault blocks cleanup. Normal **Create prototype** then reuses it without
+vault blocks cleanup. A normal cold or warm creation action then reuses it without
 re-entering the key. Deleting the entire resource group also deletes the
 vault and its role assignments. Key Vault soft-delete can reserve its name:
 an administrator must inspect and explicitly recover it before running setup
@@ -337,8 +337,8 @@ customer `/health/deep` and `/health/dependencies` return 503 without checking
 dependencies; a startup warning is logged. An invalid configured key prevents
 startup. The key must be 64 hexadecimal characters.
 
-After the deployment steps succeed, **Create prototype** and **Deploy prototype
-changes** perform the check once and report the result in the run summary.
+After the deployment steps succeed, the creation actions and **Deploy
+prototype changes** perform the check once and report the result in the run summary.
 Without the secret, the check is explicitly skipped. Transient errors are
 retried for up to four minutes, with at most 16 attempts. A failed check fails
 the workflow but does not roll back changes already deployed. Selective release
@@ -408,6 +408,11 @@ prototype resources. For the normal one-click cycle, use
    ```bash
    bash infra/quickstart-deploy.sh
    ```
+
+   This defaults to cold mode. To use warm mode, run
+   `DEPLOYMENT_MODE=warm bash infra/quickstart-deploy.sh` instead. This local
+   setting is recorded on the Azure resource group for later deployments; see
+   [deployment modes](deployment-modes.md#choose-a-mode-when-creating).
 
 3. Enter the resource group name and, if it is new, its region. For registry,
    SQL server and storage, either accept the suggested names for a new

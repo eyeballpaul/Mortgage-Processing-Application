@@ -149,8 +149,7 @@ private origin, and centrally retained telemetry.
 ## Operational runbook
 
 - Use the [prototype workflows](../../AZURE_PROTOTYPE_GUIDE.md#run-the-workflows)
-  and review [mode settings](../../deployment-modes.md); there is no supported
-  one-click warm/cold switch
+  and choose [cold or warm mode](../../deployment-modes.md)
 - Check `/health/live` and `/health/ready`
 - Use `/health/deep` only with the operator key
 - Search `ContainerAppConsoleLogs_CL` by trace ID

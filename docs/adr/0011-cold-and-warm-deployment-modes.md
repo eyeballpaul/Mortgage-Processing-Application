@@ -20,9 +20,10 @@ Expose a deployment mode with two values:
 - `warm` sets web and API minimum replica counts to at least one and enables
   readiness and liveness probes.
 
-SQL free allowance and app scaling remain prototype cost mechanisms. Warm mode
-is selected through Bicep parameters or deployment parameters rather than
-through application code.
+SQL free allowance and app scaling remain prototype cost mechanisms. The
+two explicit creation actions select the mode. It is saved in an Azure
+resource-group tag so later reconciliation preserves it. See [deployment
+modes](../deployment-modes.md) for the operator procedure and recovery.
 
 ## Rationale
 

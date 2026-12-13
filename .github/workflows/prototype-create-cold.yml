@@ -1,0 +1,15 @@
+name: Create prototype - cold
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  create:
+    uses: ./.github/workflows/prototype-create.yml
+    with:
+      deployment_mode: cold
+    secrets: inherit

@@ -24,8 +24,12 @@ cat > "$dir/az" <<'MOCK'
 set -euo pipefail
 echo "az $*" >> "$TEST_LOG"
 case "$*" in
+  "account show --query id --output tsv") echo sub ;;
+  "group show --name rg --output json")
+    jq -cn --arg mode "${TEST_MODE:-cold}" \
+      '{id:"/subscriptions/sub/resourceGroups/rg",tags:{"pd-deployment-mode":$mode}}' ;;
   "group show --name rg --query id --output tsv") echo /subscriptions/sub/resourceGroups/rg ;;
-  "containerapp list --resource-group rg --output json") echo '[]' ;;
+  "containerapp list --resource-group rg --output json") echo "${TEST_APPS:-[]}" ;;
   "containerapp job list --resource-group rg --output json") echo '[]' ;;
   "stack group list "*) echo '[{"name":"pd-foundation"},{"name":"pd-app-retired","tags":{"pd-owner":"mortgage-prototype","pd-target":"retired"}}]' ;;
   "stack group show "*) jq -cn --arg sha "$TEST_FOUNDATION_SHA" --arg migrated "$(cat "$TEST_DIR/migrated")" \
@@ -43,6 +47,7 @@ set -euo pipefail
 echo "helper $* ${STACK_TARGET:-} ${STACK_SERVICE:-} ${STACK_ACTION:-} ${RELEASE_SERVICE:-} ${ALLOW_CREATE:-} ${STACK_MIGRATED_SHA:-}" >> "$TEST_LOG"
 case "$1" in
   infra/deployment/stack-parameters.sh)
+    echo "mode ${STACK_TARGET:-} ${DEPLOYMENT_MODE:-unset}" >> "$TEST_LOG"
     if [[ "${STACK_TARGET:-}" == foundation ]]; then
       if [[ "${TEST_SQL_TRANSITION:-false}" == true &&
             ( "${TEST_SQL_STAYS_MISSING:-false}" == true || ! -f "$TEST_DIR/sql-created" ) ]]; then
@@ -131,6 +136,34 @@ grep -q 'deploy-image.sh .*mortgage-api' "$TEST_LOG"
 grep -q 'deploy-image.sh .*staff-web' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'app-stack.sh .*retired delete' "$TEST_LOG"
+
+# A mode change is passed to every app stack, including unchanged images.
+: > "$TEST_LOG"
+TEST_MODE=warm DEPLOYMENT_MODE=cold /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+for target in products-api eligibility-api mortgage-api mortgages-web staff-web; do
+  grep -q "^mode $target warm$" "$TEST_LOG"
+done
+: > "$TEST_LOG"
+if TEST_MODE=invalid /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  echo "Invalid saved deployment mode was accepted." >&2
+  exit 1
+fi
+grep -q 'no valid pd-deployment-mode tag' "$dir/output"
+if grep -q 'stack group create\|helper infra/deployment/foundation-stack.sh' "$TEST_LOG"; then
+  echo "An invalid mode changed the prototype." >&2
+  exit 1
+fi
+: > "$TEST_LOG"
+if TEST_MODE=warm TEST_APPS='[{"name":"products-api","properties":{"template":{"scale":{"minReplicas":0,"maxReplicas":2}}}}]' \
+  /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  echo "Replica settings inconsistent with the saved mode were accepted." >&2
+  exit 1
+fi
+grep -q 'inconsistent with warm mode' "$dir/output"
+if grep -q 'stack group create\|helper infra/deployment/foundation-stack.sh' "$TEST_LOG"; then
+  echo "Inconsistent replica settings changed the prototype." >&2
+  exit 1
+fi
 
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
@@ -244,9 +277,12 @@ if grep -q 'helper\|az stack group' "$TEST_LOG"; then
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
 # Set up or exercise the behavior covered by this regression test.
-/bin/bash infra/deployment/initialize-stacks.sh > "$dir/output"
+TEST_MODE=warm DEPLOYMENT_MODE=cold /bin/bash infra/deployment/initialize-stacks.sh > "$dir/output"
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c 'helper infra/deployment/app-stack.sh' "$TEST_LOG")" == 8 ]]
+for target in products-api eligibility-api mortgage-api mortgages-web staff-web; do
+  grep -q "^mode $target warm$" "$TEST_LOG"
+done
 # Configure the test inputs or expected state for the scenario under test.
 foundation_line="$(grep -n 'helper infra/deployment/foundation-stack.sh' "$TEST_LOG" | cut -d: -f1)"
 # Configure the test inputs or expected state for the scenario under test.

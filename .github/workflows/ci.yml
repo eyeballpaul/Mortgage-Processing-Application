@@ -39,6 +39,7 @@ jobs:
           bash infra/tests/app-stack-test.sh
           bash infra/tests/foundation-stack-test.sh
           bash infra/tests/stack-parameters-test.sh
+          bash infra/tests/mode-state-test.sh
           bash infra/tests/reconcile-prototype-test.sh
           bash infra/tests/sync-staff-callbacks-test.sh
           bash infra/tests/quickstart-test.sh

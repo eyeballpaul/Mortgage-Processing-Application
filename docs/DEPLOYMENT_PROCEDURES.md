@@ -34,5 +34,6 @@ the whole journey. Review logs, notification processing and costs. Failed
 deployments may leave partial changes or billable resources; they do not
 automatically roll back.
 
-See [CI/CD](CI_CD_PIPELINES.md) before selecting workflows. There is no
-automated whole-system rollback or supported one-click warm/cold switch.
+See [CI/CD](CI_CD_PIPELINES.md) before selecting workflows and
+[deployment modes](deployment-modes.md) to choose cold or warm. There is no
+automated whole-system rollback.

@@ -7,11 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by deployment stack initialization.
 source infra/deployment/services.sh
+source infra/deployment/mode-state.sh
 
 # Fail fast when required configuration is unavailable for deployment stack initialization.
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
 # Fail fast when required configuration is unavailable for deployment stack initialization.
 : "${DEPLOYMENT_FINGERPRINT_KEY:?Missing DEPLOYMENT_FINGERPRINT_KEY}"
+DEPLOYMENT_MODE="$(mode_read)"
+export DEPLOYMENT_MODE
 
 # Keep generated stack parameters private because they contain deployment secrets.
 # Perform the next required step in deployment stack initialization.

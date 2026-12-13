@@ -347,7 +347,8 @@ No tenant MFA policy is created by these deployment scripts.
    The APIs have internal app-level ingress and are reachable only within the
    shared Container Apps environment. The
    Basic registry and Service Bus remain public. After deleting the prototype
-   resources, run **Create prototype** directly to deploy this layout; no
+   resources, run **Create prototype - cold** or **Create prototype - warm**
+   to deploy this layout; no
    separate subnet migration or additional delete-and-recreate step is needed.
    Deletion permanently removes SQL, Blob, queue, image and log data while
    retaining the resource group and managed identities.
