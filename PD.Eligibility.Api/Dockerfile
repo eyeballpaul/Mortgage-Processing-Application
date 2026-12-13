@@ -1,10 +1,10 @@
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet restore "PD.Eligibility.Api/PD.Eligibility.Api.csproj"
 RUN dotnet publish "PD.Eligibility.Api/PD.Eligibility.Api.csproj" --configuration Release --no-restore --output /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
