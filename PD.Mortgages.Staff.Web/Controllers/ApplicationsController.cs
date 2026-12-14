@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Types.Enums;
@@ -7,6 +8,7 @@ using PD.Mortgages.Staff.Web.Models;
 namespace PD.Mortgages.Staff.Web.Controllers;
 
 [Route("")]
+[StaffConcurrencyFilter]
 public sealed class ApplicationsController(IMortgageApplicationService applicationService) : Controller
 {
     [HttpGet]
@@ -109,6 +111,80 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
         {
             return NotFound();
         }
+    }
+
+    [HttpGet("applications/{id:guid}/document-review")]
+    public async Task<IActionResult> DocumentReview(Guid id,
+        [FromServices] IMortgageDocumentReviewService reviewService, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var application = await applicationService.GetForStaffAsync(id, cancellationToken);
+            var reviews = await reviewService.GetReviewsAsync(id, cancellationToken);
+            return View(new DocumentReviewsViewModel(application, reviews));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
+    [HttpPost("applications/{id:guid}/document-review/{documentId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveDocumentReview(Guid id, Guid documentId, [BindRequired] MortgageDocumentType type,
+        string? value1, string? value2, [BindRequired] long expectedVersion,
+        [FromServices] IMortgageDocumentReviewService reviewService, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid || expectedVersion < 0 || !Enum.IsDefined(type))
+            return BadRequest("A valid document type and application version are required.");
+        var keys = type switch
+        {
+            MortgageDocumentType.ProofOfIncome => ("GrossPay", "PayPeriod"),
+            MortgageDocumentType.ProofOfAddress => ("Address", "DocumentDate"),
+            MortgageDocumentType.ProofOfIdentity => ("DocumentKind", "ExpiryDate"),
+            MortgageDocumentType.Unclassified => ("", ""),
+            _ => throw new ArgumentOutOfRangeException(nameof(type))
+        };
+        var values = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(value1) && keys.Item1.Length > 0) values[keys.Item1] = value1.Trim();
+        if (!string.IsNullOrWhiteSpace(value2) && keys.Item2.Length > 0) values[keys.Item2] = value2.Trim();
+        await reviewService.SetReviewAsync(id, documentId, type, values, expectedVersion, cancellationToken);
+        TempData["Notice"] = "Document review saved; verify it after checking the document.";
+        return RedirectToAction(nameof(DocumentReview), new { id });
+    }
+
+    [HttpPost("applications/{id:guid}/document-review/{documentId:guid}/verification")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VerifyDocument(Guid id, Guid documentId, [BindRequired] bool verified, [BindRequired] long expectedVersion,
+        [FromServices] IMortgageDocumentReviewService reviewService, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid || expectedVersion < 0)
+            return BadRequest("A verification choice and application version are required.");
+        await reviewService.SetVerificationAsync(id, documentId, verified, expectedVersion, cancellationToken);
+        TempData["Notice"] = verified ? "Document marked as verified." : "Document verification removed.";
+        return RedirectToAction(nameof(DocumentReview), new { id });
+    }
+
+    [HttpPost("applications/{id:guid}/document-review/upload")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(DocumentUploadLimits.MaximumFileBytes + 1024)]
+    public async Task<IActionResult> UploadStaffDocument(Guid id, IFormFile? document, [BindRequired] long expectedVersion,
+        [FromServices] IDocumentUploadValidator validator, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid || expectedVersion < 0)
+            return BadRequest("A valid application version is required.");
+        var application = await applicationService.GetForStaffAsync(id, cancellationToken);
+        using var contents = document?.OpenReadStream();
+        var validation = await validator.ValidateAsync(document?.FileName, document?.Length ?? 0, contents,
+            application.Documents.Count, application.Documents.Sum(item => item.SizeInBytes), cancellationToken);
+        if (!validation.IsValid)
+        {
+            TempData["UploadError"] = validation.ErrorMessage;
+            return RedirectToAction(nameof(DocumentReview), new { id });
+        }
+        await applicationService.AddDocumentAsync(id, validation.SafeFileName!, validation.Contents!, expectedVersion, cancellationToken);
+        TempData["Notice"] = "Document uploaded.";
+        return RedirectToAction(nameof(DocumentReview), new { id });
     }
 
     private static StaffApplicationViewModel FromApplication(MortgageApplicationDto application) => new()

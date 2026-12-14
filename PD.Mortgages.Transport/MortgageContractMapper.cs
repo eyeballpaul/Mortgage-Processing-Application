@@ -5,6 +5,32 @@ namespace PD.Mortgages.Application.Models;
 
 public static class MortgageContractMapper
 {
+    public static DocumentTypeContract ToContract(MortgageDocumentType value) => value switch
+    {
+        MortgageDocumentType.Unclassified => DocumentTypeContract.Unclassified,
+        MortgageDocumentType.ProofOfAddress => DocumentTypeContract.ProofOfAddress,
+        MortgageDocumentType.ProofOfIncome => DocumentTypeContract.ProofOfIncome,
+        MortgageDocumentType.ProofOfIdentity => DocumentTypeContract.ProofOfIdentity,
+        _ => throw new ArgumentOutOfRangeException(nameof(value))
+    };
+
+    public static MortgageDocumentType ToApplication(DocumentTypeContract value) => value switch
+    {
+        DocumentTypeContract.Unclassified => MortgageDocumentType.Unclassified,
+        DocumentTypeContract.ProofOfAddress => MortgageDocumentType.ProofOfAddress,
+        DocumentTypeContract.ProofOfIncome => MortgageDocumentType.ProofOfIncome,
+        DocumentTypeContract.ProofOfIdentity => MortgageDocumentType.ProofOfIdentity,
+        _ => throw new ArgumentOutOfRangeException(nameof(value))
+    };
+
+    public static DocumentReviewsResponse ToContract(MortgageDocumentReviewsDto value) => new(value.ApplicationVersion,
+        value.Reviews.Select(review => new DocumentReviewResponse(review.DocumentId, ToContract(review.Type),
+            review.Values, review.VerifiedBy, review.VerifiedAtUtc)).ToList());
+
+    public static MortgageDocumentReviewsDto ToApplication(DocumentReviewsResponse value) => new(value.ApplicationVersion,
+        value.Reviews.Select(review => new MortgageDocumentReviewDto(review.DocumentId, ToApplication(review.Type),
+            review.Values, review.VerifiedBy, review.VerifiedAtUtc)).ToList());
+
     public static ApplicationStatusContract ToContract(ApplicationStatus value) => value switch
     {
         ApplicationStatus.InProgress => ApplicationStatusContract.InProgress,

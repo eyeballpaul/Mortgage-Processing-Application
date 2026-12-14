@@ -25,6 +25,11 @@ public static class MortgageClientRegistration
             client.BaseAddress = address;
             client.Timeout = TimeSpan.FromSeconds(30);
         });
+        services.AddHttpClient<IMortgageDocumentReviewService, MortgageApiClient>(client =>
+        {
+            client.BaseAddress = address;
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
         services.AddHttpClient("MortgageApiHealth", client =>
         {
             client.BaseAddress = address;

@@ -83,6 +83,18 @@ The staff app requires:
 
 The API also validates issuer, audience, calling client ID and tenant/object IDs.
 
+## Document review
+
+Staff can open document review from any step of a draft or from a
+submitted application. They can upload documents, assign proof-of-address,
+proof-of-income or proof-of-identity types, enter values and verify or unverify
+the review. Changing a review clears its verification. The checklist shows
+missing types; missing documents do not block submission. Verification records
+a staff review and does not establish authenticity.
+
+Automatic classification and extraction are not yet available. All types and
+values must currently be entered and checked by staff.
+
 ## Observability
 
 | Endpoint | Behavior |

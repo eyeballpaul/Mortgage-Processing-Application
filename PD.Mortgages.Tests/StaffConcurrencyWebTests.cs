@@ -79,6 +79,38 @@ public sealed class StaffConcurrencyWebTests
     }
 
     [Fact]
+    public async Task DocumentReviewShowsChecklistAndRequiresVerificationInputs()
+    {
+        var transport = new ConflictHandler { Submitted = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var path = $"/applications/{transport.Id}/document-review";
+        var page = await client.GetStringAsync(path, TestContext.Current.CancellationToken);
+        Assert.Contains("Proof of address", page);
+        Assert.Contains("Proof of income", page);
+        Assert.Contains("Proof of identity", page);
+        Assert.Contains("Automatic document analysis is not available", page);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync($"{path}/{Guid.NewGuid()}/verification",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(transport.Version);
+    }
+
+    [Fact]
+    public async Task DraftDocumentsLinkToReviewAndBack()
+    {
+        var transport = new ConflictHandler();
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient();
+        var step = await client.GetStringAsync($"/applications/{transport.Id}/step/1", TestContext.Current.CancellationToken);
+        Assert.Contains($"/applications/{transport.Id}/document-review", step);
+        var review = await client.GetStringAsync($"/applications/{transport.Id}/document-review", TestContext.Current.CancellationToken);
+        Assert.Contains($"/applications/{transport.Id}/step/1", review);
+    }
+
+    [Fact]
     public async Task StaffFormCarriesVersionAndReportsConflict()
     {
         var transport = new ConflictHandler();
@@ -145,6 +177,8 @@ public sealed class StaffConcurrencyWebTests
                 services.AddScoped<IMortgageApiCredentials, TestCredentials>();
                 services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
                     .ConfigurePrimaryHttpMessageHandler(() => transport);
+                services.AddHttpClient<IMortgageDocumentReviewService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
             });
         });
 
@@ -189,6 +223,11 @@ public sealed class StaffConcurrencyWebTests
                 ProductLookupCount++;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             }
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.EndsWith("/document-reviews", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"applicationVersion\":7,\"reviews\":[]}", Encoding.UTF8, "application/json")
+                });
             if (request.Method == HttpMethod.Put || request.RequestUri!.AbsolutePath.EndsWith("/decision", StringComparison.Ordinal))
             {
                 Version = request.Headers.GetValues("X-Expected-Version").Single();

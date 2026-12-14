@@ -144,6 +144,40 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
     }
 
     [Fact]
+    public async Task DocumentReviewsAreStaffOnlyAndUseApplicationVersion()
+    {
+        using var ownerHttp = factory.Customer(Guid.NewGuid());
+        using var staffHttp = factory.Staff();
+        var owner = new MortgageApiClient(ownerHttp, new ExistingHeadersCredentials());
+        var staff = new MortgageApiClient(staffHttp, new ExistingHeadersCredentials());
+        var application = await owner.CreateAsync(TestContext.Current.CancellationToken);
+        var documentId = await owner.AddDocumentAsync(application.Id, "document.pdf", "%PDF-1.7"u8.ToArray(),
+            application.Version, TestContext.Current.CancellationToken);
+        var url = $"/api/v1/mortgages/staff/{application.Id}/document-reviews";
+        using var forbidden = await ownerHttp.GetAsync(url, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        var before = await staff.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
+        await staff.SetReviewAsync(application.Id, documentId, MortgageDocumentType.ProofOfIncome,
+            new Dictionary<string, string> { ["GrossPay"] = "3000" }, before.ApplicationVersion, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
+            staff.SetVerificationAsync(application.Id, documentId, true, before.ApplicationVersion, TestContext.Current.CancellationToken));
+        var reviewed = await staff.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.Equal("3000", Assert.Single(reviewed.Reviews).Values["GrossPay"]);
+        await staff.SetVerificationAsync(application.Id, documentId, true, reviewed.ApplicationVersion, TestContext.Current.CancellationToken);
+        var verified = await staff.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(Assert.Single(verified.Reviews).VerifiedAtUtc);
+        using var incompleteVerification = new HttpRequestMessage(HttpMethod.Put, $"{url}/{documentId}/verification")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        };
+        incompleteVerification.Headers.Add("X-Expected-Version", verified.ApplicationVersion.ToString());
+        using var invalidResponse = await staffHttp.SendAsync(incompleteVerification, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
+        Assert.NotNull(Assert.Single((await staff.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken)).Reviews).VerifiedAtUtc);
+    }
+
+    [Fact]
     public async Task DeleteRejectsStaleVersionAndRemovesOnlyTheOwnedDraft()
     {
         using var ownerHttp = factory.Customer(Guid.NewGuid());
@@ -249,6 +283,11 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync($"/api/v1/mortgages/staff/{application.Id}", TestContext.Current.CancellationToken)).StatusCode);
         var staffClient = new MortgageApiClient(staff, new ExistingHeadersCredentials());
+        var documentReviews = await staffClient.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
+        await staffClient.SetReviewAsync(application.Id, document.Id, MortgageDocumentType.ProofOfIncome,
+            new Dictionary<string, string>(), documentReviews.ApplicationVersion, TestContext.Current.CancellationToken);
+        var recoveredReceipt = await owner.GetFromJsonAsync<SubmissionReceiptDto>($"{root}/submission-receipt", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(receipt.SubmittedAt, recoveredReceipt!.SubmittedAt);
         var search = await staffClient.SearchForStaffAsync(application.Id.ToString(), ApplicationStatus.Submitted, 1, 25, TestContext.Current.CancellationToken);
         Assert.Contains(search.Applications, item => item.Id == application.Id && item.Status == ApplicationStatus.Submitted);
         var audit = await staff.GetFromJsonAsync<MortgageApplicationAuditPageDto>($"/api/v1/mortgages/staff/{application.Id}/audit?page=1&pageSize=25", factory.JsonOptions, cancellationToken: TestContext.Current.CancellationToken);

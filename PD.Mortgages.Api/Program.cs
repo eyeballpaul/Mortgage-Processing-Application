@@ -70,6 +70,7 @@ builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(Mortgag
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IApplicationActor, MortgageApiActor>();
 builder.Services.AddScoped<IMortgageApplicationService, MortgageApplicationService>();
+builder.Services.AddScoped<IMortgageDocumentReviewService, MortgageDocumentReviewService>();
 builder.Services.AddSingleton<OutboxWakeupSender>();
 builder.Services.AddSingleton<IDocumentUploadValidator, DocumentUploadValidator>();
 builder.Services.AddTransient<EligibilityResilienceHandler>();

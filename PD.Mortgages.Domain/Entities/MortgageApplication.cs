@@ -252,13 +252,70 @@ public sealed class MortgageApplication
     public void AddDocument(Guid documentId, string fileName, long sizeInBytes)
     {
         EnsureEditable();
+        AddDocumentCore(documentId, fileName, sizeInBytes);
+    }
+
+    public void AddStaffDocument(Guid documentId, string fileName, long sizeInBytes)
+    {
+        AddDocumentCore(documentId, fileName, sizeInBytes);
+    }
+
+    private void AddDocumentCore(Guid documentId, string fileName, long sizeInBytes)
+    {
         if (documentId == Guid.Empty || string.IsNullOrWhiteSpace(fileName) || sizeInBytes <= 0)
         {
             throw new ArgumentException("A document must have an identifier, file name and positive size.");
         }
 
         _documents.Add(new MortgageDocument(documentId, fileName, sizeInBytes, DateTime.UtcNow));
-        Touch();
+        TouchDocument();
+    }
+
+    public void SetDocumentReview(Guid documentId, MortgageDocumentType type, IReadOnlyDictionary<string, string> values)
+    {
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type));
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count > 10 || values.Any(value =>
+            string.IsNullOrWhiteSpace(value.Key) || value.Key.Length > 80 ||
+            string.IsNullOrWhiteSpace(value.Value) || value.Value.Length > 500))
+            throw new ArgumentException("Document review values are invalid.", nameof(values));
+
+        var index = _documents.FindIndex(document => document.Id == documentId);
+        if (index < 0)
+            throw new KeyNotFoundException("The document was not found.");
+        _documents[index] = _documents[index] with
+        {
+            Review = new MortgageDocumentReview(type, new Dictionary<string, string>(values), null, null)
+        };
+        TouchDocument();
+    }
+
+    public void SetDocumentVerification(Guid documentId, bool verified, string actorId)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+            throw new ArgumentException("A staff identity is required.", nameof(actorId));
+        var index = _documents.FindIndex(document => document.Id == documentId);
+        if (index < 0)
+            throw new KeyNotFoundException("The document was not found.");
+        var review = _documents[index].Review
+            ?? throw new InvalidOperationException("Review the document before verifying it.");
+        if (verified && review.Type == MortgageDocumentType.Unclassified)
+            throw new InvalidOperationException("Choose a document type before verifying it.");
+        _documents[index] = _documents[index] with
+        {
+            Review = review with { VerifiedBy = verified ? actorId : null, VerifiedAtUtc = verified ? DateTime.UtcNow : null }
+        };
+        TouchDocument();
+    }
+
+    private void TouchDocument()
+    {
+        // SubmittedAt is derived from UpdatedAtUtc for customer receipt recovery.
+        if (Status == ApplicationStatus.InProgress)
+            Touch();
+        else
+            Version++;
     }
 
     public void Submit(Guid? submissionKey = null)

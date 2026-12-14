@@ -201,7 +201,10 @@ public sealed class MortgageApplicationService(
             documentId = Guid.NewGuid();
             await documentStorage.SaveAsync(id, documentId, validation.Contents!, cancellationToken);
             documentStored = true;
-            application.AddDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
+            if (applicationActor.IsStaff)
+                application.AddStaffDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
+            else
+                application.AddDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
             application.RecordAudit(GetActorId(), "Document uploaded");
             persistenceAttempted = true;
             await PersistMutationAsync(application, cancellationToken);

@@ -80,7 +80,21 @@ calling client ID, scope, role and tenant/object IDs.
 - Submitted customer applications are blocked from reopening
 - Audit entries use validated actor and identity claims
 - Document uploads validate type and size
+- Document review and verification require staff access; edits clear verification
+- Review audit entries do not include document values
 - Optimistic concurrency protects application version updates
+
+Staff can add and review documents after submission without changing the
+submission receipt timestamp. Automatic document analysis is not implemented.
+The experimental sample generator can create fictional PDFs in a new directory:
+
+```sh
+python3 infra/document-analysis/generate-samples.py /tmp/mortgage-document-samples
+```
+
+It generates five training and two separate evaluation documents per type.
+These simple synthetic examples do not establish accuracy on real documents;
+no model training, Azure resource or analysis is configured by the generator.
 
 ## Submission behavior
 

@@ -1,0 +1,104 @@
+@using PD.Mortgages.Domain.Types.Enums
+@model DocumentReviewsViewModel
+@{
+    ViewData["Title"] = "Document review";
+    var requiredTypes = new[]
+    {
+        (MortgageDocumentType.ProofOfAddress, "Proof of address"),
+        (MortgageDocumentType.ProofOfIncome, "Proof of income"),
+        (MortgageDocumentType.ProofOfIdentity, "Proof of identity")
+    };
+    var reviews = Model.DocumentReviews.Reviews.ToDictionary(item => item.DocumentId);
+    var unclassified = Model.Application.Documents.Count(document =>
+        !reviews.TryGetValue(document.Id, out var review) || review.Type == MortgageDocumentType.Unclassified);
+}
+<div class="section-topline">
+    <div><p class="eyebrow">Application documents</p><h1>Document review</h1></div>
+    @if (Model.Application.Status == ApplicationStatus.InProgress)
+    {
+        <a class="btn btn-outline-secondary" asp-controller="ApplicationWizard" asp-action="Step" asp-route-id="@Model.Application.Id" asp-route-step="1">Back to application</a>
+    }
+    else
+    {
+        <a class="btn btn-outline-secondary" asp-action="Edit" asp-route-id="@Model.Application.Id">Back to application</a>
+    }
+</div>
+@if (TempData["Notice"] is string notice) { <div class="alert alert-success" role="status">@notice</div> }
+@if (TempData["UploadError"] is string uploadError) { <div class="alert alert-danger" role="alert">@uploadError</div> }
+<div class="wide-card staff-editor-card">
+    <p class="alert alert-info" role="status">Automatic document analysis is not available. Assign types and values manually.</p>
+    <section class="staff-form-section">
+        <h2>Required document types</h2>
+        <p>Documents are optional for submission. Verification records staff review, not proof of authenticity.</p>
+        <ul>
+            @foreach (var (type, label) in requiredTypes)
+            {
+                var matching = Model.DocumentReviews.Reviews.Where(item => item.Type == type).ToList();
+                <li><strong>@label:</strong> @(matching.Count == 0 ? "None assigned" : $"{matching.Count} assigned; {matching.Count(item => item.VerifiedAtUtc != null)} verified")</li>
+            }
+        </ul>
+        @if (unclassified > 0) { <p>@unclassified uploaded document(s) have no assigned type and need review.</p> }
+    </section>
+    <section class="staff-form-section">
+        <h2>Upload a document</h2>
+        <form asp-action="UploadStaffDocument" asp-route-id="@Model.Application.Id" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
+            <label for="document">PDF, PNG or JPEG, up to 5 MB</label>
+            <input id="document" name="document" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
+            <button type="submit" class="btn btn-outline-primary">Upload</button>
+        </form>
+    </section>
+    <section class="staff-form-section">
+        <h2>Uploaded documents</h2>
+        @if (Model.Application.Documents.Count == 0) { <p>No documents uploaded.</p> }
+        @foreach (var document in Model.Application.Documents)
+        {
+            reviews.TryGetValue(document.Id, out var review);
+            var type = review?.Type ?? MortgageDocumentType.Unclassified;
+            var (key1, label1, key2, label2) = type switch
+            {
+                MortgageDocumentType.ProofOfIncome => ("GrossPay", "Gross pay", "PayPeriod", "Pay period"),
+                MortgageDocumentType.ProofOfAddress => ("Address", "Address", "DocumentDate", "Document date"),
+                MortgageDocumentType.ProofOfIdentity => ("DocumentKind", "Document type", "ExpiryDate", "Expiry date"),
+                _ => ("", "", "", "")
+            };
+            <article class="staff-form-section">
+                <h3>@document.FileName</h3>
+                <p><a asp-action="DownloadDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id">View document</a></p>
+                <p>@(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {review.VerifiedBy} at {review.VerifiedAtUtc:u}")</p>
+                <form asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                    <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
+                    <label for="type-@document.Id">Assigned type</label>
+                    <select id="type-@document.Id" name="type">
+                        <option value="Unclassified" selected="@(type == MortgageDocumentType.Unclassified)">Unclassified</option>
+                        @foreach (var (option, label) in requiredTypes)
+                        {
+                            <option value="@option" selected="@(type == option)">@label</option>
+                        }
+                    </select>
+                    <button class="btn btn-outline-primary" type="submit">Change type</button>
+                    <small>Changing the type clears saved values and verification.</small>
+                </form>
+                @if (type != MortgageDocumentType.Unclassified)
+                {
+                    var value1 = review?.Values.GetValueOrDefault(key1) ?? "";
+                    var value2 = review?.Values.GetValueOrDefault(key2) ?? "";
+                    <form asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                        <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
+                        <input type="hidden" name="type" value="@type" />
+                        <label for="value1-@document.Id">@label1</label>
+                        <input id="value1-@document.Id" name="value1" value="@value1" maxlength="500" />
+                        <label for="value2-@document.Id">@label2</label>
+                        <input id="value2-@document.Id" name="value2" value="@value2" maxlength="500" />
+                        <button class="btn btn-outline-primary" type="submit">Save values</button>
+                    </form>
+                    <form asp-action="VerifyDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                        <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
+                        <input type="hidden" name="verified" value="@(review?.VerifiedAtUtc is null ? "true" : "false")" />
+                        <button class="btn btn-outline-primary" type="submit">@(review?.VerifiedAtUtc is null ? "Mark verified" : "Remove verification")</button>
+                    </form>
+                }
+            </article>
+        }
+    </section>
+</div>

@@ -164,6 +164,86 @@ public sealed class MortgageApplicationTests
         Assert.Throws<InvalidOperationException>(() => application.UpdateQualification(400_000m, 40_000m));
     }
 
+    [Fact]
+    public void DocumentReviewCanBeVerifiedAndChangesRequireReverification()
+    {
+        var application = new MortgageApplication();
+        var documentId = Guid.NewGuid();
+        application.AddDocument(documentId, "document.pdf", 100);
+        application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfIncome,
+            new Dictionary<string, string> { ["GrossPay"] = "3000" });
+        application.SetDocumentVerification(documentId, true, "staff-1");
+
+        var verified = Assert.Single(application.Documents).Review!;
+        Assert.Equal("staff-1", verified.VerifiedBy);
+        Assert.NotNull(verified.VerifiedAtUtc);
+
+        application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfAddress,
+            new Dictionary<string, string> { ["Address"] = "Example address" });
+        var changed = Assert.Single(application.Documents).Review!;
+        Assert.Null(changed.VerifiedBy);
+        Assert.Null(changed.VerifiedAtUtc);
+        Assert.Equal(MortgageDocumentType.ProofOfAddress, changed.Type);
+        application.SetDocumentVerification(documentId, true, "staff-2");
+        application.SetDocumentVerification(documentId, false, "staff-2");
+        Assert.Null(Assert.Single(application.Documents).Review!.VerifiedAtUtc);
+    }
+
+    [Fact]
+    public void StaffDocumentChangesPreserveSubmittedReceiptTimestamp()
+    {
+        var application = new MortgageApplication();
+        application.UpdateQualification(300_000m, 30_000m);
+        application.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        application.UpdateFinances(100_000m, 1_000m, EmploymentType.Employed);
+        application.RecordConsents(true, "terms-1", "customer-1");
+        TestEligibilityClient.Record(application);
+        application.SelectProduct("fixed-2", Product());
+        application.Submit();
+        var submittedAt = application.UpdatedAtUtc;
+        var version = application.Version;
+        var documentId = Guid.NewGuid();
+
+        application.AddStaffDocument(documentId, "document.pdf", 100);
+        application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfIdentity,
+            new Dictionary<string, string>());
+        application.SetDocumentVerification(documentId, true, "staff-1");
+
+        Assert.Equal(submittedAt, application.UpdatedAtUtc);
+        Assert.Equal(version + 3, application.Version);
+        Assert.Throws<InvalidOperationException>(() => application.AddDocument(Guid.NewGuid(), "document.pdf", 100));
+        Assert.Throws<InvalidOperationException>(() => application.UpdateQualification(400_000m, 40_000m));
+    }
+
+    [Fact]
+    public void UnclassifiedDocumentCannotBeVerified()
+    {
+        var application = new MortgageApplication();
+        var documentId = Guid.NewGuid();
+        application.AddDocument(documentId, "document.pdf", 100);
+        application.SetDocumentReview(documentId, MortgageDocumentType.Unclassified,
+            new Dictionary<string, string>());
+        Assert.Throws<InvalidOperationException>(() => application.SetDocumentVerification(documentId, true, "staff-1"));
+    }
+
+    [Fact]
+    public void DocumentReviewSurvivesSnapshotRoundTrip()
+    {
+        var application = new MortgageApplication();
+        var documentId = Guid.NewGuid();
+        application.AddDocument(documentId, "document.pdf", 100);
+        application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfIncome,
+            new Dictionary<string, string> { ["GrossPay"] = "3000" });
+        application.SetDocumentVerification(documentId, true, "staff-1");
+
+        var json = System.Text.Json.JsonSerializer.Serialize(MortgageApplicationSnapshot.FromDomain(application));
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<MortgageApplicationSnapshot>(json);
+        var review = Assert.Single(snapshot!.ToDomain().Documents).Review!;
+        Assert.Equal(MortgageDocumentType.ProofOfIncome, review.Type);
+        Assert.Equal("3000", review.Values["GrossPay"]);
+        Assert.Equal("staff-1", review.VerifiedBy);
+    }
+
     private static SelectedMortgageProductSnapshot Product() =>
         new("fixed-2", "Fixed", 4m, 999m, 5m, 2, 90, "original");
 

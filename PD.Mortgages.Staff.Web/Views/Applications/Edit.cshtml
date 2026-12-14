@@ -99,6 +99,7 @@
                 }
             </dl>
             <h3 class="staff-audit-heading">Customer documents</h3>
+            <p><a asp-action="DocumentReview" asp-route-id="@Model.Id">Review and manage documents</a></p>
             @if (Model.Documents.Count == 0)
             {
                 <p>No documents have been uploaded.</p>
