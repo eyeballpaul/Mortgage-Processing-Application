@@ -18,6 +18,7 @@ prototype's limited secret storage.
 | Notifications Scaler | Service Bus namespace metrics |
 | Bootstrap | SQL administration and migrations |
 | Pull | Container Registry image pull |
+| Document Intelligence | System identity reads only the fictional classifier-training container |
 
 ## Authentication boundaries
 
@@ -25,6 +26,10 @@ prototype's limited secret storage.
 - Customer workload authenticates to API with managed identity
 - Staff delegated token is used by staff Web to call Mortgage API
 - SQL and Blob use managed identity
+- Mortgage API and deployment identities use Cognitive Services User for the
+  F0 Document Intelligence account
+- Document Intelligence uses its system-assigned identity for training Blob
+  reads; no service key or storage key is used
 - Service Bus use managed identity
 - Products and Eligibility use distinct API keys in the prototype
 

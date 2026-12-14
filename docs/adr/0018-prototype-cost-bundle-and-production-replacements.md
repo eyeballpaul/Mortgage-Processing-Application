@@ -33,6 +33,7 @@ Use the following cost-reduction bundle for the prototype:
 | Avoid optional alert cost | Five-minute 5xx alert and action group are optional | No guaranteed alert coverage unless separately enabled |
 | Reduce Worker and Publisher cost | Configure queue-driven publisher and worker scale to zero | Scale behavior and live Azure permissions remain unvalidated |
 | Limit dependency checks | Liveness and most readiness checks avoid SQL; Mortgage readiness queries its repository | Checks do not prove the full journey and Mortgage readiness can wake SQL |
+| Use Document Intelligence F0 for the document-analysis prototype | Staff-triggered classification, Layout extraction for recognized types, and synthetic training/evaluation only | Analysis allowances and quotas apply; real-data accuracy, privacy, retention and production cost are not established |
 | Reduce data and identity infrastructure cost | Use one Container Apps subnet and one private-endpoint subnet, public web ingress and public service endpoints where private access is unavailable or not economical | Shared network and public service boundaries |
 | Reconcile capacity later | Keep replicas and sizing deliberately small | Not based on measured production load |
 | Retain prototype setup on deletion | Retain the resource group and managed identities where normal deletion requires recovery later | A later environment still has setup dependencies, but resource and data cleanup remains significant |
@@ -60,6 +61,7 @@ against approved availability, recovery, privacy and security objectives:
 | Public web and staff ingress | Put web origins behind an approved WAF edge and private origin; restrict workforce access with MFA, Conditional Access and managed-device policy |
 | Public Service Bus, registry and Vault endpoints | Use private connectivity and controlled egress where required; verify DNS and disable public access after migration |
 | Small replica limits and in-process rate limiting | Add distributed edge and application abuse controls, load-test them and define graceful degradation |
+| Document Intelligence F0 and fictional classifier | Select an approved production service and network path; budget capacity and quotas; approve data processing and retention; validate and calibrate models against representative lawful data; monitor accuracy and require governed human review |
 | Prototype single-region deployment | Select zones and regions, test SQL, Blob, key, queue and application recovery, and prove measured RTO/RPO |
 | Per-environment retained setup | Separate production, non-production and security responsibilities, identity permissions and data lifecycles |
 | Prototype delete/create lifecycle | Replace it with protected, isolated, auditable releases and verified restore and rollback procedures |

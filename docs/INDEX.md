@@ -11,6 +11,7 @@ the major gaps.
 - [Architecture and runtime boundaries](architecture.md)
 - [Component operations catalog](components/README.md)
 - [Architecture decision records](adr/README.md)
+- [Document analysis component operations](components/infrastructure/document-intelligence.md)
 
 ## Azure and operations
 

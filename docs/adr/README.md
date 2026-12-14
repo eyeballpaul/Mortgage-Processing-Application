@@ -46,6 +46,7 @@ existing records, so established references remain stable.
 | [ADR-0016](0016-prototype-ci-cd.md) | Separate CI validation from manually triggered deployment | Documented prototype choice |
 | [ADR-0017](0017-production-target-and-prototype-limitations.md) | Keep the Azure deployment explicitly prototype-scoped while documenting a production target | Documented prototype choice |
 | [ADR-0018](0018-prototype-cost-bundle-and-production-replacements.md) | Bundle prototype cost savings and define their production replacements | Documented prototype choice |
+| [ADR-0019](0019-staff-mediated-document-analysis.md) | Use staff-mediated document analysis suggestions | Documented prototype choice |
 
 ## Primary source documents
 

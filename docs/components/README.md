@@ -46,6 +46,7 @@ Each component page documents:
 | [Container Apps Environment](infrastructure/container-apps-environment.md) | Shared prototype environment |
 | [Azure SQL](infrastructure/azure-sql.md) | `mortgages`, `products`, `customer-sessions`, `notifications` |
 | [Blob Storage](infrastructure/blob-storage.md) | Documents and Data Protection keys |
+| [Azure Document Intelligence](infrastructure/document-intelligence.md) | Staff-triggered classification and extraction plus fictional classifier training |
 | [Service Bus](infrastructure/service-bus.md) | Wake-up and notification queues |
 | [Container Registry](infrastructure/container-registry.md) | Container images |
 | [Log Analytics and Monitoring](infrastructure/monitoring.md) | Logs, traces, health and alerts |

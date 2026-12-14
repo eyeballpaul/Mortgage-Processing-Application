@@ -15,6 +15,7 @@ calculator and actual Cost Management data for the target subscription.
 | Registry and image builds | Basic registry storage, builds and transfers can incur charges. |
 | Service Bus | Basic namespace and queue operations, retries, polling and management operations. |
 | Blob and Key Vault | Storage, transactions, optional secrets and network usage. |
+| Document analysis | F0 analysis allowance and quotas apply to staff-triggered classification and Layout calls; fictional classifier setup may use analysis allowance. Separate training Blob storage and transactions also cost money. |
 | Logs and monitoring | Workspace ingestion and retention, optional scheduled alert, action group and optional OTLP collector/vendor costs. |
 | Recovery | Backups, restored databases, storage and recovery exercises can add charges. |
 
@@ -28,8 +29,8 @@ prototype trade-offs and production alternatives.
    estimate all resources and configure a budget notification.
 2. Check Cost Management by resource and service, including resources outside
    the prototype group. Check again later for delayed charges.
-3. Review SQL free-offer availability, active replicas, logging volume, alerts
-   and optional notification provider charges.
+3. Review SQL free-offer availability, active replicas, logging volume, alerts,
+   Document Intelligence usage and optional notification provider charges.
 4. When finished, follow [delete prototype resources](AZURE_PROTOTYPE_GUIDE.md#delete-when-finished)
    only after understanding that data is permanently deleted. Confirm the
    outcome and inspect retained or unrecognized resources and their costs.

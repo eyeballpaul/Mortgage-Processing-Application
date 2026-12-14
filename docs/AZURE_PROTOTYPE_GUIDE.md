@@ -118,7 +118,10 @@ name reuse; review Azure's recovery and purge procedures before recreating it.
 This feature and its Azure deployment have not yet been validated live. The
 classifier and 0.85 confidence threshold are not validated for real documents;
 staff must check every suggestion, and unknown documents may be misclassified
-with high confidence. Use fictional data only.
+with high confidence. Use fictional data only. See the
+[Document Intelligence operations page](components/infrastructure/document-intelligence.md)
+and [ADR-0019](adr/0019-staff-mediated-document-analysis.md) for the full data
+flow, supported fields, limitations and production requirements.
 
 ### Run the workflows
 

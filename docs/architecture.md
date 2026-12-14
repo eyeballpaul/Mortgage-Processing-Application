@@ -84,6 +84,9 @@ flowchart LR
     Worker -.->|Optional HTTPS| Resend[Resend email API]
     Worker -.->|Optional secret reference| Vault[Azure Key Vault]
     API --> Documents[(Mortgage document storage)]
+    Staff -->|Staff-triggered analysis request| API
+    API -->|Public HTTPS; managed identity: classify and extract| DocumentAI[Document Intelligence F0]
+    DocumentAI -->|System identity reads fictional training set| Training[(Classifier training Blob)]
     API -->|Internal product lookup| Products[Internal Products API]
     API -->|Indicative decision| Eligibility[Internal Eligibility API]
     Products --> ProductDb[(products SQL)]
@@ -96,6 +99,13 @@ Mortgage API commits outbox events with application changes, then sends a
 wake-up for the event-driven publisher. A lost wake-up can require manual recovery.
 
 The Mortgage API is the only runtime owner of mortgage applications, audit history and documents. It hosts `PD.Mortgages.Application` and `PD.Mortgages.Infrastructure`; the web apps use `PD.Mortgages.Client` and shared contracts instead. The customer app owns its separate session database; staff has no database because no staff-owned data requires one. Customer and staff Data Protection keys are stored in separate private Blob containers in Azure and accessed by their respective identities.
+
+Document analysis is staff-initiated through Staff Web and the Mortgage API.
+The API sends document bytes to Azure Document Intelligence using its managed
+identity; the Document Intelligence system identity reads only the separate
+fictional training Blob container. Analysis suggestions and provenance are
+stored in the existing mortgage document review snapshot. Staff must check and
+verify every result. The training account must never contain customer files.
 
 In Azure, the API checks the customer application's Entra application role and client ID before accepting a server-generated session actor. It validates a staff token's issuer, audience, calling client ID, delegated `Mortgage.Staff` scope, `MortgageStaff` API role and tenant/object IDs. Its application service enforces session ownership, blocks customer access to submitted applications, attributes audit entries, validates document uploads and retains optimistic concurrency and transactional SQL audit writes. Customer submission is idempotent for the same owner, attempt key and expected version. A session-bound receipt exposes only the reference and submission time for 24 hours; other mortgage operations are not automatically retried.
 
@@ -179,6 +189,10 @@ Mortgage API request and response shapes and their enums live in `PD.Mortgages.C
 
 Products requests have a ten-second total timeout across retries. Eligibility requests have a ten-second timeout without automatic retries. Service timeouts count towards each per-handler circuit breaker; cancellation by the caller does not.
 
+Document analysis polls Azure operations up to 30 times at two-second
+intervals; its API HTTP client timeout is 75 seconds. The API attempts to
+delete each operation result after polling, but does not guarantee deletion.
+
 ## Persistence
 
 | Runtime | Mortgage and audit | Documents | Product catalog | Customer sessions | Notifications |
@@ -196,6 +210,8 @@ In Aspire, the Mortgage API, Products API and customer web app apply their own d
 The diagram below is the **current prototype deployment**. The
 [production target](#proposed-production-deployment) is a design to assess,
 not a second deployment currently implemented by this repository.
+The production target does not show a document-analysis provider: the
+prototype integration is not approved for production or real customer data.
 
 | Area | Prototype | Proposed production target |
 | --- | --- | --- |
@@ -203,6 +219,7 @@ not a second deployment currently implemented by this repository.
 | Staff | Public HTTPS and Entra role checks | Approved private workforce access, MFA and Conditional Access |
 | App isolation | One shared Container Apps environment | Boundaries and segmentation chosen from a threat model |
 | Data and messaging | Private SQL/Blob; public identity-protected Basic Service Bus and registry | Private service access, monitored egress and approved tiers |
+| Document analysis | Staff-triggered Document Intelligence F0; fictional classifier data only | Approve data processing, retention, model quality, service tier, regional access and operational ownership before real-data use |
 | Availability | Zero minimum replicas and SQL free-limit pause | Warm capacity and recovery selected from agreed objectives |
 | Delivery | On-demand create/delete of fictional data | Isolated, controlled releases and protected recovery |
 
@@ -238,6 +255,8 @@ flowchart LR
         Blob[(Storage account: three Blob containers)]
         Registry[Container Registry: public endpoint]
         Bus[Service Bus Basic: public endpoint]
+        DocumentAI[Document Intelligence F0: public service endpoint]
+        TrainingStorage[Separate fictional classifier-training Blob account]
         Logs[Log Analytics workspace]
         Vault[Optional Key Vault: public endpoint]
     end
@@ -255,6 +274,8 @@ flowchart LR
     Bootstrap -->|Users and migrations| SqlEndpoint
     SqlEndpoint --> Sql
     API -->|Documents| BlobEndpoint
+    API -->|Staff-triggered public HTTPS; managed identity| DocumentAI
+    DocumentAI -->|System identity: Blob Data Reader| TrainingStorage
     Customer -->|Data Protection keys| BlobEndpoint
     Staff -->|Data Protection keys| BlobEndpoint
     BlobEndpoint --> Blob
@@ -284,6 +305,18 @@ SQL and Blob are Azure services outside the VNet, accessed through the private
 endpoints inside it; their public network access is disabled. The registry and
 Service Bus namespace are public endpoints, with identity-based access. The
 queue is part of the Service Bus namespace.
+
+Document Intelligence is a separate F0 Cognitive Services account with local
+authentication disabled. Mortgage API and deployment identities receive
+Cognitive Services User on that account. The AI system identity receives
+Blob Data Reader on the separate training container; the deployment identity
+uploads generated fictional samples using Blob Data Contributor. The training
+storage account has public HTTPS networking but anonymous access and shared-key
+authentication disabled. Document Intelligence accesses the Blob endpoint
+using its system identity. Customer documents remain in the private document
+storage account and are sent to Document Intelligence only when staff requests
+analysis. The service endpoint is public HTTPS; no private endpoint or
+dedicated egress firewall is configured for it.
 
 The Eligibility API has no database and shares a separate secret with Mortgage API. The customer managed identity can access only its session database and customer key container, and is assigned the API application role. The Mortgage API identity can access the mortgage database and document container; the Products API identity has read access to its catalog database. The publisher identity has table-scoped `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` only. The staff identity accesses its own key container and has no SQL or document access. Staff API authorization uses delegated tokens, not the staff app's managed identity. The quickstart assigns the customer API role; the bootstrap job's managed identity provisions SQL users and applies migrations.
 
@@ -375,8 +408,11 @@ flowchart TD
     EntraGitHub --> Script[Configured quickstart]
     Recovery[Local: resource-group recovery or Azure retry] --> Script
     Create[GitHub: Create prototype - cold or warm] -->|OIDC; retained group and identities required| Script
-    Script --> Foundation[Bicep: VNet, two subnets, one environment, SQL, Blob and queue]
-    Foundation --> Images[Build eight images in Container Registry]
+    Script --> Foundation[Bicep: network, apps environment, SQL, customer Blob, AI account and fictional training Blob]
+    Foundation --> TrainingChoice{"GitHub create or reconcile?"}
+    TrainingChoice -->|Yes| Classifier[Train or validate fictional classifier]
+    TrainingChoice -->|No: interactive quickstart| Images[Build eight images in Container Registry]
+    Classifier --> Images
     Images --> Bootstrap[Run no-ingress bootstrap job in shared environment]
     Bootstrap --> Apps[Deploy public web ingress and internal API ingress]
     Apps --> Callbacks[Update Staff Web callbacks in Entra]
@@ -388,7 +424,8 @@ flowchart TD
     CI --> Deploy[Manual: Deploy prototype changes]
     Owners --> Deploy
     Deploy --> Shared[Reconcile foundation stack]
-    Shared --> Builds[Plan and build affected images]
+    Shared --> ClassifierCheck[Train or validate fictional classifier]
+    ClassifierCheck --> Builds[Plan and build affected images]
     Builds --> Migrate[Run bootstrap if required]
     Migrate --> Update[Reconcile app stacks and release changed images]
     Update --> Removed[Delete removed managed app stacks]
@@ -396,7 +433,7 @@ flowchart TD
     Delete[GitHub: Delete prototype resources] --> Review[Check known resources and staff callbacks]
     Review -->|Recognized| Remove[Delete prototype resources and data]
     Review -->|Unknown top-level resources or invalid DNS links| Stop[Stop; inspect remaining costs]
-    Remove --> Retain[Keep group, nine identities and group permissions]
+    Remove --> Retain[Keep group, identities, group permissions and Document Intelligence classifier]
 ```
 
 Fresh bootstrap creates Entra and GitHub configuration, then calls the same
@@ -423,7 +460,7 @@ logs. There is no verified whole-environment pause.
 The current topology is intended for a clean creation. After **Delete
 prototype resources**, run the chosen cold or warm creation action directly; no separate subnet
 migration or additional delete-and-recreate step is needed. Deletion
-permanently removes SQL, Blob, queue, image and log data while retaining the
+permanently removes SQL, customer and training Blob data, queue, image and log data while retaining the
 resource group and managed identities. These deployment scripts do not move
 live Container Apps between environments, so do not use a clean-create workflow
 to preserve an older single-environment deployment.

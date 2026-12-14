@@ -15,6 +15,11 @@ real customer data. Report vulnerabilities through the
 - SQL and Blob use private endpoints and managed identities. Service Bus
   Basic and the registry remain public endpoints with identity-based access.
   Products and Eligibility additionally use separate service keys.
+- Staff-triggered document analysis sends the selected document to the public
+  HTTPS Azure Document Intelligence endpoint using the Mortgage API identity.
+  The feature is for fictional data only; the F0 account has local
+  authentication disabled, and classifier training uses a separate storage
+  account with anonymous and shared-key access disabled.
 - Development customer authentication is restricted to Development. Request
   validation, security headers and in-process rate limits are prototype
   safeguards, not a distributed WAF or complete abuse controls.

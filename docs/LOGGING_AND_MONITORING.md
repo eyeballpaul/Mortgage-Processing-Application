@@ -34,6 +34,13 @@ optionally send Serilog events to Application Insights if an
 `ApplicationInsights:ConnectionString` is configured; do not assume that
 option is enabled or that it supplies complete request/dependency telemetry.
 
+Document analysis failures are returned as safe unavailable responses. The API
+logs a warning if deletion of an Azure analysis operation result cannot be
+confirmed. It does not log document contents or extracted values. There is no
+dedicated alert for Document Intelligence failures, quota, deletion outcomes
+or classifier quality; see the
+[Document Intelligence component runbook](components/infrastructure/document-intelligence.md).
+
 ## Alerts and tracing
 
 When alerts are deployed and `alertEmail` is set, the template configures an

@@ -9,6 +9,10 @@ Data is separated into:
 - Customer Data Protection keys
 - Staff Data Protection keys
 
+The fictional classifier training data is held in a separate storage account
+described on the [Document Intelligence operations page](document-intelligence.md);
+it is not stored in the customer document account or these three containers.
+
 ## Prototype
 
 - Private Blob endpoint

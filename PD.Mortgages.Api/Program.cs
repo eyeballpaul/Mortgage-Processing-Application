@@ -78,7 +78,7 @@ builder.Services.AddScoped<IMortgageDocumentAnalysisService, MortgageDocumentAna
 builder.Services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
 builder.Services.AddHttpClient<IDocumentAnalysisEngine, AzureDocumentAnalysisEngine>(client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(15);
+    client.Timeout = TimeSpan.FromSeconds(75);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<OutboxWakeupSender>();
 builder.Services.AddSingleton<IDocumentUploadValidator, DocumentUploadValidator>();

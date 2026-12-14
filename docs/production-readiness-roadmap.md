@@ -39,6 +39,11 @@ security boundary. In particular:
   ambiguous result can lead to duplicates.
 - Audit entries are stored with application data; that alone does not provide
   a tamper-evident, centrally monitored security audit service.
+- The optional staff document-analysis prototype sends selected document
+  content to Azure Document Intelligence. It uses fictional classifier samples
+  and has no real-document accuracy validation, approved data-processing or
+  retention assessment, dedicated quota/cost alert, or production model
+  governance. Do not send real customer documents.
 - The deployment is single-region and does not provide a complete, tested
   recovery solution for every database, document, key and dependent service.
 - There is no production support model, 24/7 monitoring, incident response
@@ -104,6 +109,14 @@ do not establish full journey health.
   Configure accountable alerts and operational responses; budgets alone do
   not stop charges. Production changes need separate security, privacy,
   resilience and operational approval, not just a larger budget.
+- **Document analysis:** Before processing real documents, obtain privacy,
+  legal, security and supplier approval for data location, purpose, retention,
+  deletion and access. Validate and calibrate models against representative
+  lawful data, define governed human review and correction, test unknown and
+  poor-quality documents, and establish quality, quota, cost and failure
+  monitoring. Select a production tier and network path against approved
+  requirements; the prototype F0 classifier and synthetic holdouts are not
+  evidence of accuracy.
 
 Validate these choices end to end in a production-like environment; the current
 Azure scale-from-zero, wake-up delivery and recovery behavior remains unverified.

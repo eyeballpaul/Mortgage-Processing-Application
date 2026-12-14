@@ -73,6 +73,14 @@ Staff browser -> Staff web -------------> Mortgage API
 Mortgage SQL outbox -> Outbox publisher -> Service Bus queue -> Notifications worker -> notifications SQL
 ```
 
+For document review, a staff member can request an AI suggestion in Staff Web.
+The Mortgage API sends the selected document to Azure Document Intelligence;
+staff must check, correct and explicitly verify the result. The classifier is
+trained on fictional examples only, is not validated for real documents, and
+must not be treated as evidence of authenticity. See the
+[Document Intelligence operations page](docs/components/infrastructure/document-intelligence.md)
+and [ADR-0019](docs/adr/0019-staff-mediated-document-analysis.md).
+
 Aspire uses a development-only customer credential, local document files and,
 by default, a local Service Bus emulator. See the separate local and Azure
 diagrams in the [architecture guide](docs/architecture.md).

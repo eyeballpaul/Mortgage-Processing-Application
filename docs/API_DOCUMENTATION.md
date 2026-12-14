@@ -51,6 +51,10 @@ for complete response and authorization details.
 | `PUT /{id}/product` | Select `productId` |
 | `POST /{id}/documents` | Add a document using `fileName` and base64 `contents` |
 | `GET /{id}/documents/{documentId}` | Download document bytes |
+| `GET /staff/{id}/document-reviews` | Read staff document checklist and review state |
+| `PUT /staff/{id}/document-reviews/{documentId}` | Save staff-selected document type and values |
+| `PUT /staff/{id}/document-reviews/{documentId}/verification` | Verify or unverify a staff-reviewed document |
+| `POST /staff/{id}/document-reviews/{documentId}/analysis` | Ask Document Intelligence for a type/value suggestion; staff only |
 | `POST /{id}/submit` | Submit a staff application; staff only |
 | `POST /{id}/customer-submission` | Submit using a `submissionKey` GUID |
 | `GET /{id}/submission-receipt` | Recover receipt using `X-Submission-Key` |
@@ -64,6 +68,11 @@ conflict, reload the application before deciding whether to retry. Customer
 submission retries use the same session-bound submission key and application
 version. A receipt can be recovered for 24 hours within that session. An
 uncertain upload or submission needs investigation rather than blind replay.
+Document review endpoints also require `X-Expected-Version`; analysis is
+staff-only, can consume the F0 analysis allowance and returns `204` when the
+suggestion has been saved. Staff must inspect and verify suggestions. See the
+[Document Intelligence operations page](components/infrastructure/document-intelligence.md)
+for data handling and prototype limitations.
 
 For example, after authentication and draft creation, a qualification update
 has this shape:
