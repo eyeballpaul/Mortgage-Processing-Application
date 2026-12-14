@@ -31,6 +31,15 @@ coordinates Product and Eligibility services.
 6. Configure ten-second timeout and resilience policy for supporting APIs.
 7. Start HTTP middleware and controllers.
 
+With `PrototypeDemo:SeedMortgages` enabled by Aspire or the prototype Azure
+template, the API seeds 12 fictional applications and matching PDFs before
+accepting requests. A SQL application lock serializes replicas; existing IDs
+(including tombstones) are left alone. A partial write is retried only when
+the stored PDF matches, and a conflicting PDF stops startup without overwriting
+it. Seed reviews and verification are simulated, and no AI calls or
+submission notifications are generated. The API default does not enable this
+prototype-only data.
+
 The API does not wait for the publisher or worker before accepting requests.
 The worker and publisher are separate dependencies.
 

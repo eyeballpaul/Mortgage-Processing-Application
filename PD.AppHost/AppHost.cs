@@ -48,6 +48,7 @@ var mortgageApi = builder.AddDotnetProject("mortgages-api", "../PD.Mortgages.Api
     .WithEnvironment("EligibilityService__ApiKey", eligibilityApiKey)
     .WithEnvironment("Persistence__Provider", "SqlServer")
     .WithEnvironment("Persistence__RootPath", documentStorageRootPath)
+    .WithEnvironment("PrototypeDemo__SeedMortgages", "true")
     .WithEnvironment("MortgageApi__DevelopmentKey", developmentApiKey)
     .WithEnvironment("MortgageApi__StaffClientId", staffClientId)
     .WithEnvironment("AzureAd__TenantId", tenantId)

@@ -139,6 +139,14 @@ if (!isDevelopment &&
     throw new InvalidOperationException("The Mortgage API requires SQL Server, Azure Blob document storage and the real Products API outside Development.");
 }
 await app.Services.MigrateMortgageDatabaseAsync();
+if (builder.Configuration.GetValue<bool>("PrototypeDemo:SeedMortgages"))
+{
+    if (!string.Equals(builder.Configuration["Persistence:Provider"], "SqlServer", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Prototype mortgage seeding requires SQL Server persistence.");
+    app.Logger.LogInformation("Checking fictional prototype mortgage data.");
+    await PrototypeMortgageSeed.SeedSqlAsync(app.Services);
+    app.Logger.LogInformation("Fictional prototype mortgage data is ready.");
+}
 
 app.UseGlobalExceptionHandler();
 app.UseExceptionHandler(_ => { });

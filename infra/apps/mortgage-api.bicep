@@ -192,6 +192,7 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the Eligibility API authentication key. */ name: 'EligibilityService__ApiKey', /* Reads the Eligibility API authentication key from a platform secret. */ secretRef: 'eligibility-service-api-key' }
             // Use encrypted SQL with managed identity; bootstrap runs migrations.
             { /* Identifies the setting for the persistence provider. */ name: 'Persistence__Provider', /* Configures the persistence provider. */ value: 'SqlServer' }
+            { name: 'PrototypeDemo__SeedMortgages', value: 'true' }
             { /* Identifies the setting for the automatic startup migrations. */ name: 'Persistence__RunMigrationsOnStartup', /* Configures the automatic startup migrations. */ value: 'false' }
             { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=mortgages;Authentication=Active Directory Managed Identity;User Id=${mortgagesIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
             // Store uploaded documents in the private Blob container.

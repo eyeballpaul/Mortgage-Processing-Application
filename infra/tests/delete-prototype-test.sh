@@ -116,6 +116,7 @@ reset_state() {
       {id:($prefix + "Microsoft.Network/networkInterfaces/sql-nic"),type:"Microsoft.Network/networkInterfaces",name:"sql-nic"},
       {id:($prefix + "Microsoft.Sql/servers/sql-server"),type:"Microsoft.Sql/servers",name:"sql-server",tags:$tags},
       {id:($prefix + "Microsoft.Storage/storageAccounts/storageaccount"),type:"Microsoft.Storage/storageAccounts",name:"storageaccount",tags:$tags},
+      {id:($prefix + "Microsoft.Storage/storageAccounts/storageaccount/blobServices/default/containers/mortgage-documents"),type:"Microsoft.Storage/storageAccounts/blobServices/containers",name:"storageaccount/default/mortgage-documents"},
       {id:($prefix + "Microsoft.ServiceBus/namespaces/mortgage-sb-123456789abcd"),type:"Microsoft.ServiceBus/namespaces",name:"mortgage-sb-123456789abcd",tags:$tags},
       {id:($prefix + "Microsoft.ServiceBus/namespaces/mortgage-sb-123456789abcd/queues/outbox-wakeups"),type:"Microsoft.ServiceBus/namespaces/queues",name:"mortgage-sb-123456789abcd/outbox-wakeups"},
       {id:($prefix + "Microsoft.ContainerRegistry/registries/registryname"),type:"Microsoft.ContainerRegistry/registries",name:"registryname",tags:$tags},
@@ -139,6 +140,7 @@ reset_state() {
 reset_state
 # Run the target shell workflow against the isolated test fixtures.
 bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+grep -q 'resource delete .*Microsoft.Storage/storageAccounts/storageaccount' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e 'length == 4 and all(.[]; .type == "Microsoft.ManagedIdentity/userAssignedIdentities")' "$TEST_STATE/resources" >/dev/null
 # Verify the resulting state and ensure this regression scenario behaves as expected.

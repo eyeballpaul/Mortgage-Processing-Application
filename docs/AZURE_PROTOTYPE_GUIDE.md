@@ -75,6 +75,18 @@ current deployed staff app's two callback URIs while preserving other staff
 registration settings. Older callbacks from previous deployments must be
 reviewed separately.
 
+The prototype Mortgage API seeds 12 fictional applications and associated
+PDFs on startup when their IDs are absent. It leaves existing applications and
+deleted-draft tombstones untouched. Seeded reviews and verification are
+simulated, and seeding does not invoke AI or enqueue notifications. SQL and
+Blob writes are not atomic; after a failure, startup retries matching partial
+documents but fails rather than overwriting conflicting content. The delete
+workflow deletes the prototype document storage account, including seeded and
+other document blobs, as well as the separate training storage account.
+Azure retention, soft deletion, backups, resources outside this group and
+Document Intelligence operation results may have separate lifecycles; do not
+interpret resource deletion as proof of immediate irreversible erasure.
+
 ### Prototype document analysis
 
 The foundation provisions an F0 Document Intelligence account and a separate
