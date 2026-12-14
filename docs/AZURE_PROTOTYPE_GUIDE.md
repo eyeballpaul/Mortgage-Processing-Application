@@ -86,8 +86,11 @@ training container. Never put customer documents in this training account.
 For an existing installation, an Azure role administrator must rerun
 `infra/setup-deployment-permissions.sh` with `AZURE_RESOURCE_GROUP`,
 `AZURE_CLIENT_ID` and `AZURE_STORAGE_ACCOUNT` set. Review both prompts and the
-displayed condition. It creates the F0 account if needed and extends only a
-recognized existing permission condition; it refuses an unknown condition.
+displayed condition. It creates the F0 account if needed. If an existing
+condition has an unfamiliar format, the script displays it and asks for
+explicit approval to preserve it unchanged before offering the update; cancel
+if you cannot verify it. It then asks for confirmation of the complete
+condition. No existing permission is removed.
 The standard initial setup runs this step as part of finalization. A retained
 or newly created account must have the expected tags, F0 SKU, disabled local
 authentication and system identity. F0 availability and quotas can prevent

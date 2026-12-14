@@ -246,10 +246,31 @@ case "$(jq 'length' <<< "$matching_admin")" in
         condition="$upgraded_notifications"
         update_existing=true
       else
-      # Provide the operator with status or guidance for deployment permissions setup.
-      echo "A different group-scoped RBAC administrator condition already exists. It was not changed; review it with an Azure role administrator." >&2
-      # Stop deployment permissions setup when the current validation or operation cannot safely continue.
-      exit 1
+        existing_condition="$(jq -er '.[0] | select(.conditionVersion == "2.0") |
+          .condition | select(type == "string" and length > 0)' <<< "$matching_admin")" || {
+          echo "The existing administrator assignment is not conditioned with version 2.0; it was not changed." >&2
+          exit 1
+        }
+        # A previously approved extension may have followed an older condition.
+        if jq -en --arg existing "$existing_condition" --arg extra "$ai_extra" '
+          ($existing | gsub("\\s"; "") | ascii_downcase) |
+          endswith((")OR(" + $extra + ")") | gsub("\\s"; "") | ascii_downcase)
+        ' >/dev/null; then
+          echo "The Document Intelligence extension is already present; the earlier condition was not modified."
+          exit 0
+        fi
+        echo "The existing group-scoped condition is not a recognized setup format."
+        echo "It will be preserved exactly, not replaced or narrowed. Review it with an Azure role administrator:"
+        printf 'Existing condition: %s\n' "$existing_condition"
+        echo "The additional permission allows only the displayed Document Intelligence role and principal pairs."
+        printf 'Additional condition: %s\n' "$ai_extra"
+        read -r -p "Preserve this existing condition and proceed to review the update? Type preserve: " confirm
+        if [[ "$confirm" != preserve ]]; then
+          echo "Setup cancelled; the existing assignment was not changed." >&2
+          exit 1
+        fi
+        condition="($existing_condition) OR ($ai_extra)"
+        update_existing=true
       fi
     fi
     ;;
@@ -292,7 +313,8 @@ if [[ "$update_existing" == true ]]; then
   if ! jq -e --argjson before "$(jq '.[0]' <<< "$matching_admin")" '
     [.[] | select(.id == $before.id and .principalId == $before.principalId and
       .scope == $before.scope and .roleDefinitionId == $before.roleDefinitionId and
-      .condition == $before.condition and .conditionVersion == $before.conditionVersion)] | length == 1
+      .condition == $before.condition and .conditionVersion == $before.conditionVersion and
+      .description == $before.description)] | length == 1
   ' <<< "$current" >/dev/null; then
     echo "The existing role assignment changed during confirmation; no update was made." >&2
     exit 1

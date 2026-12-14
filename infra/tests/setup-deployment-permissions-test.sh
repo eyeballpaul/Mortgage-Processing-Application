@@ -142,6 +142,23 @@ if grep -q '^role assignment update ' "$TEST_LOG"; then
   exit 1
 fi
 
+# Unknown historical conditions require explicit review and are preserved verbatim.
+jq 'map(if .id == "/assignment" then .condition = "((historical) OR (previous-notification-grants))" else . end)' \
+  "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
+mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments"
+: > "$TEST_LOG"
+printf 'preserve\nyes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
+jq -e 'any(.[]; .id == "/assignment" and (.condition |
+  startswith("(((historical) OR (previous-notification-grants))) OR (") and
+  contains("66666666-2222-3333-4444-555555555555")))' "$TEST_DIR/assignments" >/dev/null
+grep -q '^role assignment update ' "$TEST_LOG"
+: > "$TEST_LOG"
+bash "$root/infra/setup-deployment-permissions.sh" </dev/null > "$test_dir/output"
+if grep -q '^role assignment update ' "$TEST_LOG"; then
+  echo "An explicitly reviewed extension was modified on rerun." >&2
+  exit 1
+fi
+
 # Never replace a conflicting condition or create a grant after cancellation.
 # Set up or exercise the behavior covered by this regression test.
 reset_state
@@ -158,7 +175,7 @@ if printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_
   exit 1
 fi
 # Check the expected outcome or safety condition for this regression scenario.
-if grep -q '^role assignment create ' "$TEST_LOG"; then
+if grep -Eq '^role assignment (create|update) ' "$TEST_LOG"; then
   # Report the test result or a focused failure reason to the test runner.
   echo "Overwrote a conflicting role assignment." >&2
   # Set up or exercise the behavior covered by this regression test.
