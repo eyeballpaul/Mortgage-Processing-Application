@@ -147,6 +147,15 @@ Resend vault and its key remain.
    group → Activity log** for the failed operation's error code and message.
    Wait for any related operation to finish, correct the cause, then use
    **Re-run jobs → Re-run failed jobs**. Deletion can have partially completed.
+   For `ConflictingDatabaseOperation` during creation, the quickstart retries
+   up to three times, waiting one, two and three minutes, but only when every
+   reported deployment error is that SQL conflict and the phase is not creating
+   the SQL server. Original Azure errors remain in the log. If retries are
+   exhausted, or server creation fails, wait for the operation to finish and
+   retry the same cold or warm creation action with the same names and secrets.
+   Avoid running another deployment at the same time. A re-run uses the code
+   from the original run; start a new action after updating `main` to use a
+   newer retry implementation.
 5. For `MaxNumberOfRegionalEnvironmentsInSubExceeded`, Azure has reached the
    regional managed-environment limit. This layout needs one environment, so
    first remove any leftover prototype environments from failed or earlier

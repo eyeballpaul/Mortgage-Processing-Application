@@ -578,6 +578,9 @@ cleanup() {
   if [[ -n "${parameter_file:-}" ]]; then
     # Complete this separate operation before continuing the workflow.
     rm -f -- "$parameter_file"; fi
+  if [[ -n "${deploy_error_file:-}" ]]; then
+    rm -f -- "$deploy_error_file"
+  fi
   # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
   if [[ "$status" != 0 ]]; then
     # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
@@ -645,10 +648,44 @@ unset staff_secret products_key eligibility_key operator_health_key RESEND_RECIP
 # creation, bootstrap-job creation, and whether a new SQL server is created.
 # Define a reusable operation for prototype deployment and prerequisite checks.
 deploy() {
-  # Apply or configure the Azure state needed for prototype deployment and prerequisite checks.
-  az deployment group create --name "$1" --resource-group "$resource_group" \
-    --template-file infra/main.bicep --parameters "@$parameter_file" \
-    --parameters "deployApps=$2" "deployBootstrap=$3" "createSqlServer=$4" --output none
+  local attempt status
+  deploy_error_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-deployment-error.XXXXXXXX")"
+  for attempt in 1 2 3 4; do
+    if az deployment group create --name "$1" --resource-group "$resource_group" \
+      --template-file infra/main.bicep --parameters "@$parameter_file" \
+      --parameters "deployApps=$2" "deployBootstrap=$3" "createSqlServer=$4" --output none \
+      2>"$deploy_error_file"; then
+      cat "$deploy_error_file" >&2
+      rm -f -- "$deploy_error_file"
+      deploy_error_file=''
+      return 0
+    else
+      status=$?
+    fi
+    cat "$deploy_error_file" >&2
+    if [[ "$4" == false && "$attempt" -lt 4 ]] &&
+      sed -n '/^ERROR: /,$p' "$deploy_error_file" | sed '1s/^ERROR: //' | jq -se '
+        def only_sql_conflicts:
+          if type != "object" then false
+          elif .code == "ConflictingDatabaseOperation" then
+            ((.details // []) | type == "array" and length == 0)
+          elif (.code == "DeploymentFailed" or .code == "ResourceDeploymentFailure") then
+            (.details | type == "array" and length > 0 and all(.[]; only_sql_conflicts))
+          else false end;
+        length == 1 and (.[0].error |
+          only_sql_conflicts and
+          all(.. | objects | select(has("code"));
+            .code == "ConflictingDatabaseOperation" or
+            .code == "DeploymentFailed" or .code == "ResourceDeploymentFailure"))
+      ' >/dev/null 2>&1; then
+      echo "SQL database operations are still in progress; retrying $1 in $((attempt * 60)) seconds (attempt $((attempt + 1)) of 4)." >&2
+      sleep "$((attempt * 60))"
+    else
+      rm -f -- "$deploy_error_file"
+      deploy_error_file=''
+      return "$status"
+    fi
+  done
 }
 
 # Reuse the requested SQL server rather than attempting to create a duplicate.

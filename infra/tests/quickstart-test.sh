@@ -81,6 +81,25 @@ case "$*" in
           "$parameter_file" > /dev/null
       fi
     done
+    if [[ -n "${TEST_DEPLOY_FAILURE_NAME:-}" && "$*" == *"--name $TEST_DEPLOY_FAILURE_NAME "* ]]; then
+      attempts="$(grep -c "^deployment group create --name $TEST_DEPLOY_FAILURE_NAME " "$TEST_LOG")"
+      if (( attempts <= ${TEST_DEPLOY_FAILURE_COUNT:-1} )); then
+        echo "Bicep warning: test warning" >&2
+        case "${TEST_DEPLOY_FAILURE_KIND:-conflict}" in
+          conflict)
+            echo 'ERROR: {"error":{"code":"DeploymentFailed","details":[{"code":"ResourceDeploymentFailure","details":[{"code":"DeploymentFailed","details":[{"code":"ResourceDeploymentFailure","details":[{"code":"ConflictingDatabaseOperation"}]},{"code":"ResourceDeploymentFailure","details":[{"code":"ConflictingDatabaseOperation"}]}]}]}]}}' >&2 ;;
+          mixed)
+            echo 'ERROR: {"error":{"code":"DeploymentFailed","details":[{"code":"ConflictingDatabaseOperation"},{"code":"AuthorizationFailed"}]}}' >&2 ;;
+          other)
+            echo 'ERROR: {"error":{"code":"DeploymentFailed","details":[{"code":"AuthorizationFailed"}]}}' >&2 ;;
+          nested-other)
+            echo 'ERROR: {"error":{"code":"ConflictingDatabaseOperation","innererror":{"code":"AuthorizationFailed"}}}' >&2 ;;
+          invalid) echo 'ERROR: not JSON' >&2 ;;
+          multiple) printf '%s\n' 'ERROR: {"error":{"code":"AuthorizationFailed"}}' '{"error":{"code":"ConflictingDatabaseOperation"}}' >&2 ;;
+        esac
+        exit 43
+      fi
+    fi
     if [[ "$*" == *"deployApps=true"* && "${TEST_JOB_STATUS:-Succeeded}" != "Succeeded" ]]; then
       echo "Apps deployed after bootstrap failure" >&2
       exit 1
@@ -571,6 +590,63 @@ if grep -q '^deployment group create' "$TEST_LOG"; then
   # Set up or exercise the behavior covered by this regression test.
   exit 1
 fi
+
+reset_state
+TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_COUNT=2 \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1
+[[ "$(grep -c '^deployment group create --name mortgage-bootstrap ' "$TEST_LOG")" == 3 ]]
+[[ "$(grep -c '^deployment group create --name mortgage-apps ' "$TEST_LOG")" == 1 ]]
+grep -q 'Bicep warning: test warning' "$test_dir/output"
+grep -q 'ConflictingDatabaseOperation' "$test_dir/output"
+grep -q 'retrying mortgage-bootstrap in 120 seconds' "$test_dir/output"
+
+reset_state
+TEST_AUTOMATED_ASSIGNMENT=true TEST_EXISTING_SERVER=true TEST_DEPLOY_FAILURE_NAME=mortgage-foundation \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1
+[[ "$(grep -c '^deployment group create --name mortgage-foundation ' "$TEST_LOG")" == 2 ]]
+
+reset_state
+TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-apps \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1
+[[ "$(grep -c '^deployment group create --name mortgage-apps ' "$TEST_LOG")" == 2 ]]
+
+for kind in mixed other nested-other invalid multiple; do
+  reset_state
+  status=0
+  TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_KIND="$kind" \
+    bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1 || status=$?
+  if [[ "$status" != 43 ]]; then
+    echo "Expected $kind deployment error to return its original status, got $status." >&2
+    exit 1
+  fi
+  [[ "$(grep -c '^deployment group create --name mortgage-bootstrap ' "$TEST_LOG")" == 1 ]]
+  if grep -q '^deployment group create --name mortgage-apps ' "$TEST_LOG"; then
+    echo "Apps deployed after $kind deployment error." >&2
+    exit 1
+  fi
+done
+
+reset_state
+if TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_COUNT=10 \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Expected persistent SQL conflict to fail." >&2
+  exit 1
+fi
+[[ "$(grep -c '^deployment group create --name mortgage-bootstrap ' "$TEST_LOG")" == 4 ]]
+grep -q 'retrying mortgage-bootstrap in 180 seconds' "$test_dir/output"
+grep -q 'ConflictingDatabaseOperation' "$test_dir/output"
+if grep -q '^deployment group create --name mortgage-apps ' "$TEST_LOG"; then
+  echo "Apps deployed after SQL retry exhaustion." >&2
+  exit 1
+fi
+
+reset_state
+if TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-foundation \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Expected SQL server creation conflict to fail without retry." >&2
+  exit 1
+fi
+[[ "$(grep -c '^deployment group create --name mortgage-foundation ' "$TEST_LOG")" == 1 ]]
 
 # Report the test result or a focused failure reason to the test runner.
 echo "Quickstart mock tests passed."
