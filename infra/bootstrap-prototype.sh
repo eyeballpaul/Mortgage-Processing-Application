@@ -532,6 +532,7 @@ bootstrap_phase="deploying Azure resources"
 export AZURE_RESOURCE_GROUP="$resource_group"
 # Capture the validated AZURE CLIENT ID for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 export AZURE_CLIENT_ID="$deployment_client_id"
+export AZURE_STORAGE_ACCOUNT="$storage"
 # Capture the validated PROTOTYPE SETUP CONFIG for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 PROTOTYPE_SETUP_CONFIG="$setup_config" bash infra/quickstart-deploy.sh
 # Manage local files required by one-time Azure, Entra, and GitHub bootstrap.

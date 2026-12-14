@@ -165,6 +165,29 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
         return RedirectToAction(nameof(DocumentReview), new { id });
     }
 
+    [HttpPost("applications/{id:guid}/document-review/{documentId:guid}/analysis")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AnalyzeDocument(Guid id, Guid documentId, [BindRequired] long expectedVersion,
+        [FromServices] IMortgageDocumentAnalysisService analysis, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid || expectedVersion < 0)
+            return BadRequest("A valid application version is required.");
+        try
+        {
+            await analysis.AnalyzeAsync(id, documentId, expectedVersion, cancellationToken);
+            TempData["Notice"] = "Analysis complete. Check the type and values before verification.";
+        }
+        catch (ArgumentException exception)
+        {
+            TempData["UploadError"] = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            TempData["UploadError"] = "Analysis is unavailable or its outcome is uncertain. Check the service before trying again.";
+        }
+        return RedirectToAction(nameof(DocumentReview), new { id });
+    }
+
     [HttpPost("applications/{id:guid}/document-review/upload")]
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(DocumentUploadLimits.MaximumFileBytes + 1024)]

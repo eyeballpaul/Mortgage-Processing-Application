@@ -63,7 +63,8 @@ including SQL databases, blobs, the Service Bus queue, images, and the Log
 Analytics workspace and its logs. The workspace is permanently deleted so its
 name can be reused. It retains the resource group, nine managed identities,
 group-scoped permissions and, if configured, the tagged Resend vault and its
-key. If it finds an unrecognized resource or a resource
+key. It also retains the Document Intelligence F0 account and its classifier;
+the separate fictional-training storage account is deleted. If it finds an unrecognized resource or a resource
 without the expected prototype tags, it stops **before deleting resources** and
 lists the resource for review; a billable resource may remain. Child resources
 of a recognized prototype resource can be deleted with their parent, even if
@@ -73,6 +74,48 @@ VNet and DNS zones, including links not created by the prototype. It removes the
 current deployed staff app's two callback URIs while preserving other staff
 registration settings. Older callbacks from previous deployments must be
 reviewed separately.
+
+### Prototype document analysis
+
+The foundation provisions an F0 Document Intelligence account and a separate
+storage account for generated fictional training examples. The storage endpoint
+is public HTTPS, but anonymous access and shared keys are disabled. The API
+uses its managed identity; the Document Intelligence system identity reads the
+training container. Never put customer documents in this training account.
+
+For an existing installation, an Azure role administrator must rerun
+`infra/setup-deployment-permissions.sh` with `AZURE_RESOURCE_GROUP`,
+`AZURE_CLIENT_ID` and `AZURE_STORAGE_ACCOUNT` set. Review both prompts and the
+displayed condition. It creates the F0 account if needed and extends only a
+recognized existing permission condition; it refuses an unknown condition.
+The standard initial setup runs this step as part of finalization. A retained
+or newly created account must have the expected tags, F0 SKU, disabled local
+authentication and system identity. F0 availability and quotas can prevent
+deployment; there is no automatic paid-tier fallback.
+
+Cold and warm creation and **Deploy changes** train and check the classifier
+after provisioning the foundation. The interactive quickstart does not train
+it; run one of those workflows after completing permissions setup. Training
+uses 15 generated PDFs and six fictional evaluation PDFs. It consumes F0
+analysis allowance, as do staff requests (classification plus layout for a
+recognized type). Storage and other infrastructure may incur charges. Check
+[Document Intelligence limits](https://learn.microsoft.com/azure/ai-services/document-intelligence/service-limits)
+and [pricing](https://azure.microsoft.com/pricing/details/ai-document-intelligence/)
+for the selected region and subscription.
+
+The training account keeps readiness and pending markers. A failed or uncertain
+attempt blocks automatic retries to avoid duplicate service operations; inspect
+the classifier, Azure operation history, training blobs and quota before an
+administrator decides how to recover. Do not blindly remove the pending marker.
+Deleting training storage while retaining the AI account removes the markers;
+the next creation evaluates the retained classifier again and consumes quota.
+Deleting the entire resource group may soft-delete the AI account and prevent
+name reuse; review Azure's recovery and purge procedures before recreating it.
+
+This feature and its Azure deployment have not yet been validated live. The
+classifier and 0.85 confidence threshold are not validated for real documents;
+staff must check every suggestion, and unknown documents may be misclassified
+with high confidence. Use fictional data only.
 
 ### Run the workflows
 

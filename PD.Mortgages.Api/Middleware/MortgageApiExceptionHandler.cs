@@ -16,6 +16,7 @@ public sealed class MortgageApiExceptionHandler(ILogger<MortgageApiExceptionHand
             UnauthorizedAccessException => StatusCodes.Status403Forbidden,
             ArgumentException => StatusCodes.Status400BadRequest,
             EligibilityUnavailableException => StatusCodes.Status503ServiceUnavailable,
+            DocumentAnalysisUnavailableException => StatusCodes.Status503ServiceUnavailable,
             MortgageConcurrencyException => StatusCodes.Status409Conflict,
             InvalidOperationException => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status500InternalServerError

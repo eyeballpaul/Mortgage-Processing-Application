@@ -20,18 +20,28 @@ case "$*" in
   "account show --query tenantId --output tsv") echo tenant-id ;;
   "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
   "ad sp show --id github-client --query id --output tsv") echo 11111111-2222-3333-4444-555555555555 ;;
+  "cognitiveservices account list --resource-group test-rg --output json") echo '[{"name":"teststorage-ai"}]' ;;
+  "cognitiveservices account show --resource-group test-rg --name teststorage-ai --output json")
+    echo '{"id":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.CognitiveServices/accounts/teststorage-ai","kind":"FormRecognizer","sku":{"name":"F0"},"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"},"properties":{"disableLocalAuth":true},"identity":{"principalId":"66666666-2222-3333-4444-555555555555"}}' ;;
   "identity show --name mortgage-demo-env-pull --resource-group test-rg --query principalId --output tsv") echo 22222222-2222-3333-4444-555555555555 ;;
   "identity show --name mortgage-demo-env-mortgages --resource-group test-rg --query principalId --output tsv") echo 33333333-2222-3333-4444-555555555555 ;;
   "identity show --name mortgage-demo-env-customer-sessions --resource-group test-rg --query principalId --output tsv") echo 44444444-2222-3333-4444-555555555555 ;;
   "identity show --name mortgage-demo-env-staff --resource-group test-rg --query principalId --output tsv") echo 55555555-2222-3333-4444-555555555555 ;;
+  "identity show --name mortgage-demo-env-outbox-publisher --resource-group test-rg --query principalId --output tsv") echo 77777777-2222-3333-4444-555555555555 ;;
+  "identity show --name mortgage-demo-env-notifications --resource-group test-rg --query principalId --output tsv") echo 88888888-2222-3333-4444-555555555555 ;;
+  "identity show --name mortgage-demo-env-notifications-scaler --resource-group test-rg --query principalId --output tsv") echo 99999999-2222-3333-4444-555555555555 ;;
+  "identity list --resource-group test-rg --output json")
+    echo '[{"name":"mortgage-demo-env-outbox-publisher"},{"name":"mortgage-demo-env-notifications"},{"name":"mortgage-demo-env-notifications-scaler"}]' ;;
   "role definition list --name "*" --output json")
     role="${5}"
     case "$role" in
       "AcrPush") id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa ;;
       "AcrPull") id=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb ;;
       "Storage Blob Data Contributor") id=cccccccc-cccc-cccc-cccc-cccccccccccc ;;
-      "Azure Service Bus Data Sender") id=dddddddd-dddd-dddd-dddd-dddddddddddd ;;
-      "Azure Service Bus Data Receiver") id=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee ;;
+      "Azure Service Bus Data Sender") id=69a216fc-b8fb-44d8-bc22-1f3c2cd27a39 ;;
+      "Azure Service Bus Data Receiver") id=4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0 ;;
+      "Storage Blob Data Reader") id=ffffffff-ffff-ffff-ffff-ffffffffffff ;;
+      "Cognitive Services User") id=99999999-9999-9999-9999-999999999999 ;;
       *) echo "Unexpected role $role" >&2; exit 1 ;;
     esac
     jq -n --arg name "$role" --arg id "$id" '[{roleName:$name,name:$id}]' ;;
@@ -49,7 +59,12 @@ case "$*" in
       shift
     done
     jq --arg condition "$condition" --arg scope "$scope" --arg role "$role" \
-      '. + [{scope:$scope,roleDefinitionName:"Role Based Access Control Administrator",roleDefinitionId:("/roles/" + $role),condition:$condition,conditionVersion:"2.0"}]' \
+      '. + [{id:"/assignment",principalId:"11111111-2222-3333-4444-555555555555",scope:$scope,roleDefinitionName:"Role Based Access Control Administrator",roleDefinitionId:("/roles/" + $role),condition:$condition,conditionVersion:"2.0"}]' \
+      "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
+    mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments" ;;
+  "role assignment update "*)
+    if [[ -f "$5" ]]; then updated="$(cat "$5")"; else updated="$5"; fi
+    jq --argjson updated "$updated" 'map(if .id == $updated.id then $updated else . end)' \
       "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
     mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments" ;;
   *) echo "Unexpected az invocation: $*" >&2; exit 1 ;;
@@ -59,7 +74,7 @@ MOCK
 chmod +x "$test_dir/az"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_DIR="$test_dir" \
-  AZURE_RESOURCE_GROUP=test-rg AZURE_CLIENT_ID=github-client
+  AZURE_RESOURCE_GROUP=test-rg AZURE_CLIENT_ID=github-client AZURE_STORAGE_ACCOUNT=teststorage
 
 # Restore empty role assignments before each permission-management case.
 # Set up or exercise the behavior covered by this regression test.
@@ -68,7 +83,7 @@ reset_state() {
   : > "$TEST_LOG"
   # Prepare the fixture or captured output used by the following regression checks.
   cat > "$TEST_DIR/assignments" <<'JSON'
-[{"scope":"/subscriptions/subscription-id/resourceGroups/test-rg","roleDefinitionName":"Contributor","roleDefinitionId":"/roles/contributor","condition":null}]
+[{"principalId":"11111111-2222-3333-4444-555555555555","scope":"/subscriptions/subscription-id/resourceGroups/test-rg","roleDefinitionName":"Contributor","roleDefinitionId":"/roles/contributor","condition":null}]
 JSON
 }
 
@@ -81,9 +96,12 @@ printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir
 jq -e 'any(.[]; .roleDefinitionName == "Role Based Access Control Administrator" and
   .conditionVersion == "2.0" and
   (.condition | contains("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") and
-    contains("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee") and
+    contains("4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0") and
     contains("11111111-2222-3333-4444-555555555555") and
     contains("55555555-2222-3333-4444-555555555555") and
+    contains("66666666-2222-3333-4444-555555555555") and
+    contains("ffffffff-ffff-ffff-ffff-ffffffffffff") and
+    contains("99999999-9999-9999-9999-999999999999") and
     contains("@Request[Microsoft.Authorization/roleAssignments:PrincipalId]") and
     contains("@Resource[Microsoft.Authorization/roleAssignments:PrincipalId]")))' "$TEST_DIR/assignments" >/dev/null
 # Check the expected outcome or safety condition for this regression scenario.
@@ -95,6 +113,34 @@ jq -e 'any(.[]; .roleDefinitionName == "Role Based Access Control Administrator"
 printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c '^role assignment create ' "$TEST_LOG" || true)" == 0 ]]
+
+# Upgrade the known previous matrix, preserving the assignment identity.
+jq 'map(if .id == "/assignment" then .condition |= (sub("\\) OR \\(\\(\\(ActionMatches.*$"; "") | ltrimstr("(")) else . end)' \
+  "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
+mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments"
+: > "$TEST_LOG"
+printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
+grep -q '^role assignment update ' "$TEST_LOG"
+jq -e 'any(.[]; .id == "/assignment" and (.condition | contains("66666666-2222-3333-4444-555555555555")))' \
+  "$TEST_DIR/assignments" >/dev/null
+
+# Upgrade an installation that already has the notification extension.
+jq 'map(if .id == "/assignment" then .condition |= (sub("\\) OR \\(\\(\\(ActionMatches.*$"; "") | ltrimstr("(")) else . end)' \
+  "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
+mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments"
+printf 'yes\n' | bash "$root/infra/setup-notification-permissions.sh" > "$test_dir/output"
+: > "$TEST_LOG"
+printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
+grep -q '^role assignment update ' "$TEST_LOG"
+jq -e 'any(.[]; .id == "/assignment" and (.condition |
+  contains("77777777-2222-3333-4444-555555555555") and contains("66666666-2222-3333-4444-555555555555")))' \
+  "$TEST_DIR/assignments" >/dev/null
+: > "$TEST_LOG"
+printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
+if grep -q '^role assignment update ' "$TEST_LOG"; then
+  echo "An already extended assignment was modified." >&2
+  exit 1
+fi
 
 # Never replace a conflicting condition or create a grant after cancellation.
 # Set up or exercise the behavior covered by this regression test.

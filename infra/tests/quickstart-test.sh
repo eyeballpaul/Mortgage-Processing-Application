@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 # Configure the test inputs or expected state for the scenario under test.
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-quickstart-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json" "$test_dir/mode"; rmdir "$test_dir"' EXIT
+trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json" "$test_dir/mode"; rmdir "$test_dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$test_dir/az" <<'MOCK'
@@ -182,8 +182,13 @@ cat > "$test_dir/sleep" <<'MOCK'
 #!/usr/bin/env bash
 exit 0
 MOCK
+cat > "$test_dir/python3" <<'MOCK'
+#!/usr/bin/env bash
+echo "python3 $*" >> "$TEST_LOG"
+[[ "$*" == "infra/document-analysis/train-classifier.py" ]] && [[ "${TEST_FAIL_TRAINING:-false}" != true ]]
+MOCK
 # Set up or clean the isolated resources required by this test scenario.
-chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep"
+chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir"
 
@@ -529,12 +534,25 @@ reset_state
 TEST_AUTOMATED_ASSIGNMENT=true bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deployment group create --name mortgage-apps' "$TEST_LOG"
+grep -q '^python3 infra/document-analysis/train-classifier.py$' "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
 if grep -Eq '^gh |^rest --method post|^group create' "$TEST_LOG"; then
   # Report the test result or a focused failure reason to the test runner.
   echo "Unattended deployment changed GitHub, group, or app-role configuration." >&2;
     # Fail this scenario immediately when its expected safety property is violated.
     exit 1
+fi
+
+# Training failure must stop deployment before applications are changed.
+reset_state
+if TEST_FAIL_TRAINING=true TEST_AUTOMATED_ASSIGNMENT=true \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Deployment continued after classifier training failed." >&2
+  exit 1
+fi
+if grep -q 'deployment group create --name mortgage-apps' "$TEST_LOG"; then
+  echo "Applications were deployed after classifier training failed." >&2
+  exit 1
 fi
 
 # Missing retained identities or app roles are hard preflight failures.

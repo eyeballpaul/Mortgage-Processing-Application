@@ -122,6 +122,10 @@ scaler identity. This follows Microsoft's
 [KEDA managed-identity example](https://learn.microsoft.com/azure/aks/keda-workload-identity#create-role-assignments);
 the new setup still needs live Azure validation.
 
+Document analysis also needs an administrator-approved permission update.
+Follow [prototype document analysis](AZURE_PROTOTYPE_GUIDE.md#prototype-document-analysis)
+before running a creation or deploy-changes workflow.
+
 1. Open a Bash or zsh terminal at the root of this checked-out repository.
    You need Azure CLI and `jq`; do not use the GitHub service principal for
    this administrator step. Sign in as an Azure role administrator, replace

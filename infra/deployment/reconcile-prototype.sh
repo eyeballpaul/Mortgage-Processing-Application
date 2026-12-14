@@ -149,6 +149,9 @@ if jq -e '.parameters.createSqlServer.value == true' "$STACK_PARAMETERS" >/dev/n
   # Apply the existing-server foundation before recording migration state.
   bash infra/deployment/foundation-stack.sh
 fi
+# Training is idempotent and fails closed on an uncertain previous operation.
+echo "Preparing the fictional document classifier..."
+python3 infra/document-analysis/train-classifier.py
 # Preserve the exact foundation inputs while application parameters are generated.
 cp -- "$STACK_PARAMETERS" "$work/foundation-parameters.json"
 # Perform the next required step in prototype infrastructure and application reconciliation.

@@ -92,8 +92,11 @@ the review. Changing a review clears its verification. The checklist shows
 missing types; missing documents do not block submission. Verification records
 a staff review and does not establish authenticity.
 
-Automatic classification and extraction are not yet available. All types and
-values must currently be entered and checked by staff.
+Select **Analyse** to suggest a type and supported values. This replaces the
+current review and clears its verification; save or verify corrections after
+checking the source document. The classifier was trained only on fictional
+examples and can confidently misclassify unrelated documents or omit values.
+It is a prototype and has not been validated against live Azure.
 
 ## Observability
 

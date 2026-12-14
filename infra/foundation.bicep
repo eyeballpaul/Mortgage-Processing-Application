@@ -87,6 +87,90 @@ var appTags = {
   managedBy: 'bicep'
 }
 
+// Training storage contains generated fictional examples only, never customer documents.
+var documentAnalysisName = '${documentStorageAccountName}-ai'
+var documentTrainingStorageName = '${take(documentStorageAccountName, 23)}${endsWith(documentStorageAccountName, 'z') ? 'y' : 'z'}'
+var cognitiveUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a97b65f3-24c7-4388-baec-2e87135dc908')
+
+module documentIntelligence './document-analysis/account.bicep' = {
+  name: 'document-intelligence-account'
+  params: {
+    name: documentAnalysisName
+    location: location
+    tags: appTags
+  }
+}
+
+resource documentIntelligenceAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = {
+  name: documentAnalysisName
+}
+
+resource trainingStorage 'Microsoft.Storage/storageAccounts@2026-09-01' = {
+  name: documentTrainingStorageName
+  location: location
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    publicNetworkAccess: 'Enabled'
+    supportsHttpsTrafficOnly: true
+  }
+  tags: appTags
+}
+
+resource trainingContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  name: '${trainingStorage.name}/default/classifier-training'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource trainingWriter 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(trainingStorage.id, pipelinePrincipalId, 'training-writer')
+  scope: trainingStorage
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
+    principalId: pipelinePrincipalId
+    principalType: pipelinePrincipalType
+  }
+}
+
+resource trainingReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(trainingContainer.id, documentIntelligenceAccount.id, 'training-reader')
+  scope: trainingContainer
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
+    principalId: documentIntelligence.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource documentAnalysisPipelineRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(documentIntelligenceAccount.id, pipelinePrincipalId, 'cognitive-user')
+  scope: documentIntelligenceAccount
+  properties: {
+    roleDefinitionId: cognitiveUserRoleId
+    principalId: pipelinePrincipalId
+    principalType: pipelinePrincipalType
+  }
+  dependsOn: [documentIntelligence]
+}
+
+resource documentAnalysisMortgageRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(documentIntelligenceAccount.id, mortgagesIdentity.id, 'cognitive-user')
+  scope: documentIntelligenceAccount
+  properties: {
+    roleDefinitionId: cognitiveUserRoleId
+    principalId: mortgagesIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+  dependsOn: [documentIntelligence]
+}
+
 // Create the prototype VNet. Its /16 range contains one delegated Container
 // Apps subnet and a separate subnet for SQL and Blob private endpoints.
 resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {

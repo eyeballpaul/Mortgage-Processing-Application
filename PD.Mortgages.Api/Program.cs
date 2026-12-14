@@ -13,6 +13,9 @@ using PD.Mortgages.Application.Services;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Eligibility;
+using PD.Mortgages.Infrastructure.DocumentAnalysis;
+using Azure.Core;
+using Azure.Identity;
 using PD.Shared;
 using PD.Shared.Middleware;
 using PD.Shared.Configuration;
@@ -71,6 +74,12 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IApplicationActor, MortgageApiActor>();
 builder.Services.AddScoped<IMortgageApplicationService, MortgageApplicationService>();
 builder.Services.AddScoped<IMortgageDocumentReviewService, MortgageDocumentReviewService>();
+builder.Services.AddScoped<IMortgageDocumentAnalysisService, MortgageDocumentAnalysisService>();
+builder.Services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+builder.Services.AddHttpClient<IDocumentAnalysisEngine, AzureDocumentAnalysisEngine>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<OutboxWakeupSender>();
 builder.Services.AddSingleton<IDocumentUploadValidator, DocumentUploadValidator>();
 builder.Services.AddTransient<EligibilityResilienceHandler>();

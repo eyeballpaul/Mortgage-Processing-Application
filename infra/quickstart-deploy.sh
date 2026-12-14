@@ -708,6 +708,12 @@ fi
 echo "Deploying foundation..."
 # Perform the next required step in prototype deployment and prerequisite checks.
 deploy mortgage-foundation false false "$create_sql_server"
+if [[ "$automated" == true ]]; then
+  echo "Preparing the fictional document classifier..."
+  python3 infra/document-analysis/train-classifier.py
+else
+  echo "Document classifier training runs in the prototype creation or deploy-changes workflow after deployment permissions are configured."
+fi
 # Capture the validated customer principal for subsequent prototype deployment and prerequisite checks steps.
 customer_principal="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
   --query properties.outputs.customerSessionsIdentityPrincipalId.value --output tsv)"

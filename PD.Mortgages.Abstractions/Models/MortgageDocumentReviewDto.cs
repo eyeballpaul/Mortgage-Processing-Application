@@ -7,7 +7,12 @@ public sealed record MortgageDocumentReviewDto(
     MortgageDocumentType Type,
     IReadOnlyDictionary<string, string> Values,
     string? VerifiedBy,
-    DateTime? VerifiedAtUtc);
+    DateTime? VerifiedAtUtc)
+{
+    public DocumentAnalysisMetadataDto? Analysis { get; init; }
+}
+
+public sealed record DocumentAnalysisMetadataDto(string ClassifierId, double Confidence, DateTimeOffset AnalyzedAtUtc);
 
 public sealed record MortgageDocumentReviewsDto(
     long ApplicationVersion,

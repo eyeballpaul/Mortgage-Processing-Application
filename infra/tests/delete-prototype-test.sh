@@ -177,6 +177,24 @@ if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
     exit 1
 fi
 
+# Training storage is deleted, but the AI account is retained for safe reuse.
+reset_state
+jq '
+  "/subscriptions/subscription-id/resourceGroups/test-rg/providers/" as $prefix |
+  {application:"pd-mortgages-demo",managedBy:"bicep"} as $tags |
+  . + [
+    {id:($prefix + "Microsoft.CognitiveServices/accounts/storageaccount-ai"),type:"Microsoft.CognitiveServices/accounts",name:"storageaccount-ai",tags:$tags},
+    {id:($prefix + "Microsoft.Storage/storageAccounts/storageaccountz"),type:"Microsoft.Storage/storageAccounts",name:"storageaccountz",tags:$tags}
+  ]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+jq -e 'any(.[]; .name == "storageaccount-ai") and all(.[]; .name != "storageaccountz")' "$TEST_STATE/resources" >/dev/null
+grep -q 'resource delete .*storageAccounts/storageaccountz' "$TEST_LOG"
+if grep -q 'resource delete .*CognitiveServices/accounts' "$TEST_LOG"; then
+  echo "Deleted the retained Document Intelligence account." >&2
+  exit 1
+fi
+
 # Only the explicitly configured, tagged demo vault is retained.
 reset_state
 jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/demovault",

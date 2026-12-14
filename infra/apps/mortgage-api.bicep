@@ -32,6 +32,8 @@ param mortgagesIdentityId string
 // Storage account name used to form the private document Blob endpoint.
 // Storage account name used to construct blob endpoints.
 param storageName string
+param documentAnalysisEndpoint string = 'https://${storageName}-ai.cognitiveservices.azure.com/'
+param documentClassifierId string = 'mortgage-prototype-v1'
 // Container App resource name and Entra API/staff app client IDs used for token validation.
 // Name assigned to this Container App.
 param appName string
@@ -196,6 +198,8 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the document storage provider. */ name: 'DocumentStorage__Provider', /* Configures the document storage provider. */ value: 'AzureBlob' }
             { /* Identifies the setting for the document storage blob service endpoint. */ name: 'DocumentStorage__BlobServiceUri', /* Configures the document storage blob service endpoint. */ value: 'https://${storageName}.blob.${environment().suffixes.storage}/' }
             { /* Identifies the setting for the private document container. */ name: 'DocumentStorage__ContainerName', /* Configures the private document container. */ value: 'mortgage-documents' }
+            { name: 'DocumentAnalysis__Endpoint', value: documentAnalysisEndpoint }
+            { name: 'DocumentAnalysis__ClassifierId', value: documentClassifierId }
           ]
           // Allocates compute resources to the container.
           resources: { /* Allocates CPU cores to the container. */ cpu: json('0.5'), /* Allocates memory to the container. */ memory: '1Gi' }

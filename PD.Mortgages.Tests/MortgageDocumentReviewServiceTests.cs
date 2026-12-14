@@ -3,6 +3,7 @@ using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Repositories;
+using PD.Mortgages.Infrastructure.Storage;
 
 namespace PD.Mortgages.Tests;
 
@@ -47,6 +48,52 @@ public sealed class MortgageDocumentReviewServiceTests
             staff.SetReviewAsync(application.Id, documentId, MortgageDocumentType.ProofOfAddress,
                 new Dictionary<string, string>(), application.Version - 1, TestContext.Current.CancellationToken));
         Assert.Empty((await staff.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken)).Reviews);
+    }
+
+    [Fact]
+    public async Task AnalysisRequiresStaffAndCurrentVersionAndClearsVerification()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var storage = new InMemoryMortgageDocumentStorage();
+        var application = new MortgageApplication();
+        var documentId = Guid.NewGuid();
+        application.AddDocument(documentId, "document.png", 100);
+        application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfAddress, new Dictionary<string, string>());
+        application.SetDocumentVerification(documentId, true, "staff-1");
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        await storage.SaveAsync(application.Id, documentId, [1, 2, 3], TestContext.Current.CancellationToken);
+        var engine = new AnalysisEngine();
+        var customer = new MortgageDocumentAnalysisService(repository, repository.AuditRepository, repository, storage,
+            new TestActor("customer", true, false), engine);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            customer.AnalyzeAsync(application.Id, documentId, application.Version, TestContext.Current.CancellationToken));
+        var staff = new MortgageDocumentAnalysisService(repository, repository.AuditRepository, repository, storage,
+            new TestActor("staff-1", true, true), engine);
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
+            staff.AnalyzeAsync(application.Id, documentId, application.Version - 1, TestContext.Current.CancellationToken));
+        Assert.Equal(0, engine.Calls);
+        await staff.AnalyzeAsync(application.Id, documentId, application.Version, TestContext.Current.CancellationToken);
+        var reviews = await CreateService(repository, new TestActor("staff-1", true, true))
+            .GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
+        var review = Assert.Single(reviews.Reviews);
+        Assert.Equal(MortgageDocumentType.ProofOfIncome, review.Type);
+        Assert.Equal("3000", review.Values["GrossPay"]);
+        Assert.Null(review.VerifiedAtUtc);
+        Assert.Equal("demo-v1", review.Analysis!.ClassifierId);
+        var audit = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
+        Assert.Contains(audit.Events, entry => entry.Action == "Document analysed");
+        Assert.DoesNotContain(audit.Events, entry => entry.Action.Contains("3000"));
+    }
+
+    private sealed class AnalysisEngine : IDocumentAnalysisEngine
+    {
+        public int Calls { get; private set; }
+        public Task<DocumentAnalysisResult> AnalyzeAsync(string fileName, byte[] contents, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(new DocumentAnalysisResult(MortgageDocumentType.ProofOfIncome,
+                new Dictionary<string, string> { ["GrossPay"] = "3000" }, "demo-v1", 0.9));
+        }
     }
 
     private static MortgageDocumentReviewService CreateService(InMemoryMortgageApplicationRepository repository, IApplicationActor actor) =>

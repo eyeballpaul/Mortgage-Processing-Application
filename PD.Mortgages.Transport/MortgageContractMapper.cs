@@ -25,11 +25,21 @@ public static class MortgageContractMapper
 
     public static DocumentReviewsResponse ToContract(MortgageDocumentReviewsDto value) => new(value.ApplicationVersion,
         value.Reviews.Select(review => new DocumentReviewResponse(review.DocumentId, ToContract(review.Type),
-            review.Values, review.VerifiedBy, review.VerifiedAtUtc)).ToList());
+            review.Values, review.VerifiedBy, review.VerifiedAtUtc)
+        {
+            Analysis = review.Analysis is { } analysis
+                ? new DocumentAnalysisMetadataResponse(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
+                : null
+        }).ToList());
 
     public static MortgageDocumentReviewsDto ToApplication(DocumentReviewsResponse value) => new(value.ApplicationVersion,
         value.Reviews.Select(review => new MortgageDocumentReviewDto(review.DocumentId, ToApplication(review.Type),
-            review.Values, review.VerifiedBy, review.VerifiedAtUtc)).ToList());
+            review.Values, review.VerifiedBy, review.VerifiedAtUtc)
+        {
+            Analysis = review.Analysis is { } analysis
+                ? new DocumentAnalysisMetadataDto(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
+                : null
+        }).ToList());
 
     public static ApplicationStatusContract ToContract(ApplicationStatus value) => value switch
     {

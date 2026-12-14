@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 # Configure the test inputs or expected state for the scenario under test.
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-reconcile-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/log" "$dir/output" "$dir/migrated" "$dir/sql-created"; rmdir "$dir"' EXIT
+trap 'rm -f -- "$dir/az" "$dir/gh" "$dir/bash" "$dir/python3" "$dir/log" "$dir/output" "$dir/migrated" "$dir/sql-created"; rmdir "$dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/gh" <<'MOCK'
@@ -94,8 +94,13 @@ case "$1" in
   *) echo "Unexpected helper: $*" >&2; exit 1 ;;
 esac
 MOCK
+cat > "$dir/python3" <<'MOCK'
+#!/bin/bash
+echo "python3 $*" >> "$TEST_LOG"
+[[ "$*" == "infra/document-analysis/train-classifier.py" ]] && [[ "${TEST_FAIL_TRAINING:-false}" != true ]]
+MOCK
 # Set up or clean the isolated resources required by this test scenario.
-chmod +x "$dir/gh" "$dir/az" "$dir/bash"
+chmod +x "$dir/gh" "$dir/az" "$dir/bash" "$dir/python3"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$dir:$PATH" TEST_DIR="$dir" TEST_LOG="$dir/log"
 # Configure the test inputs or expected state for the scenario under test.
@@ -123,6 +128,7 @@ printf '%s' "$TEST_FOUNDATION_SHA" > "$dir/migrated"
 : > "$TEST_LOG"
 # Configure the test inputs or expected state for the scenario under test.
 TEST_CHANGED_SERVICE=mortgage-api TEST_MISSING_SERVICE=staff-web /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+grep -q '^python3 infra/document-analysis/train-classifier.py$' "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
 if grep -q 'deploy-image.sh .*database-bootstrap' "$TEST_LOG"; then
   # Report the test result or a focused failure reason to the test runner.
@@ -136,6 +142,16 @@ grep -q 'deploy-image.sh .*mortgage-api' "$TEST_LOG"
 grep -q 'deploy-image.sh .*staff-web' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'app-stack.sh .*retired delete' "$TEST_LOG"
+
+: > "$TEST_LOG"
+if TEST_FAIL_TRAINING=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  echo "Reconciliation continued after classifier training failed." >&2
+  exit 1
+fi
+if grep -q 'helper infra/deployment/build-images.sh' "$TEST_LOG"; then
+  echo "Images were built after classifier training failed." >&2
+  exit 1
+fi
 
 # A mode change is passed to every app stack, including unchanged images.
 : > "$TEST_LOG"

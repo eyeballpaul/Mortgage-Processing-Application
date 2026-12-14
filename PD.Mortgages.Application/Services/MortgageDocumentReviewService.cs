@@ -18,7 +18,12 @@ public sealed class MortgageDocumentReviewService(
         return new MortgageDocumentReviewsDto(application.Version, application.Documents
             .Where(document => document.Review is not null)
             .Select(document => new MortgageDocumentReviewDto(document.Id, document.Review!.Type,
-                document.Review.Values, document.Review.VerifiedBy, document.Review.VerifiedAtUtc))
+                document.Review.Values, document.Review.VerifiedBy, document.Review.VerifiedAtUtc)
+            {
+                Analysis = document.Review.Analysis is { } analysis
+                    ? new DocumentAnalysisMetadataDto(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
+                    : null
+            })
             .ToList());
     }
 

@@ -2,7 +2,7 @@
 # Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
 
-# Delete recognized prototype resources while retaining the group, identities and optional vault.
+# Delete recognized prototype resources while retaining the group, identities, AI account and optional vault.
 # This deliberately refuses unknown resources and verifies ownership before deleting data.
 # Fail fast when required configuration is unavailable for guarded prototype cleanup workflow.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -99,6 +99,9 @@ classify() {
       elif $type == "microsoft.network/privateendpoints" and
         ($name | oneof([($sql + "-private"), ($storage + "-private")])) and tagged then "endpoints"
       elif $type == "microsoft.sql/servers" and ($name == ($sql | ascii_downcase)) and tagged then "data"
+      elif $type == "microsoft.cognitiveservices/accounts" and ($name == (($storage + "-ai") | ascii_downcase)) and tagged then "retain"
+      elif $type == "microsoft.storage/storageaccounts" and
+        $name == (($storage[0:23] + (if $storage | endswith("z") then "y" else "z" end)) | ascii_downcase) and tagged then "data"
       elif $type == "microsoft.storage/storageaccounts" and ($name == ($storage | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.servicebus/namespaces" and ($name | test("^mortgage-sb-[a-z0-9]{13}$")) and tagged then "data"
       elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "retain"
@@ -139,7 +142,8 @@ classify() {
           (.id | ascii_downcase) as $id |
           if any($classified[];
             (.id | ascii_downcase) as $parent |
-            .category == "retain" and (.type | ascii_downcase) == "microsoft.keyvault/vaults" and
+            .category == "retain" and ((.type | ascii_downcase) == "microsoft.keyvault/vaults" or
+              (.type | ascii_downcase) == "microsoft.cognitiveservices/accounts") and
             ($id | startswith($parent + "/")))
           then .category = "retain"
           elif any($classified[];
@@ -380,7 +384,7 @@ if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   exit 1
 fi
 # Provide the operator with status or guidance for guarded prototype cleanup.
-echo "Recognized resources deleted. The resource group, managed identities and configured Resend vault remain."
+echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account and configured Resend vault remain."
 # Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
 # Gate guarded prototype cleanup on the prerequisite being checked here.

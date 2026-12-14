@@ -89,13 +89,34 @@ public sealed class StaffConcurrencyWebTests
         Assert.Contains("Proof of address", page);
         Assert.Contains("Proof of income", page);
         Assert.Contains("Proof of identity", page);
-        Assert.Contains("Automatic document analysis is not available", page);
+        Assert.Contains("Automatic analysis is experimental", page);
         var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var response = await client.PostAsync($"{path}/{Guid.NewGuid()}/verification",
             new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]),
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(transport.Version);
+    }
+
+    [Fact]
+    public async Task DocumentAnalysisRequiresAntiforgeryAndCarriesVersion()
+    {
+        var transport = new ConflictHandler { Submitted = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var reviewPath = $"/applications/{transport.Id}/document-review";
+        var analysisPath = $"{reviewPath}/{Guid.NewGuid()}/analysis";
+        using var rejected = await client.PostAsync(analysisPath, new FormUrlEncodedContent([new("expectedVersion", "7")]),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Null(transport.Version);
+        var page = await client.GetStringAsync(reviewPath, TestContext.Current.CancellationToken);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync(analysisPath,
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("7", transport.Version);
     }
 
     [Fact]
@@ -179,6 +200,8 @@ public sealed class StaffConcurrencyWebTests
                     .ConfigurePrimaryHttpMessageHandler(() => transport);
                 services.AddHttpClient<IMortgageDocumentReviewService, MortgageApiClient>()
                     .ConfigurePrimaryHttpMessageHandler(() => transport);
+                services.AddHttpClient<IMortgageDocumentAnalysisService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
             });
         });
 
@@ -228,6 +251,11 @@ public sealed class StaffConcurrencyWebTests
                 {
                     Content = new StringContent("{\"applicationVersion\":7,\"reviews\":[]}", Encoding.UTF8, "application/json")
                 });
+            if (request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath.EndsWith("/analysis", StringComparison.Ordinal))
+            {
+                Version = request.Headers.GetValues("X-Expected-Version").Single();
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
             if (request.Method == HttpMethod.Put || request.RequestUri!.AbsolutePath.EndsWith("/decision", StringComparison.Ordinal))
             {
                 Version = request.Headers.GetValues("X-Expected-Version").Single();

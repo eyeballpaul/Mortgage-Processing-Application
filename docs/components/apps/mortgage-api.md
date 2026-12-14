@@ -85,16 +85,37 @@ calling client ID, scope, role and tenant/object IDs.
 - Optimistic concurrency protects application version updates
 
 Staff can add and review documents after submission without changing the
-submission receipt timestamp. Automatic document analysis is not implemented.
-The experimental sample generator can create fictional PDFs in a new directory:
+submission receipt timestamp. Staff can request classification and extraction
+using Azure Document Intelligence. Results are suggestions: staff must inspect,
+correct and explicitly verify them. Analysis replaces the existing review and
+clears verification; it uses the application's version to reject stale writes.
+Audit records omit extracted values. PDF analysis rejects encrypted files and
+files over two pages; PDF, PNG and JPEG analysis is limited to 4,000,000 bytes.
+Uploads have separate limits.
+
+The F0 classifier is trained on generated fictional examples and evaluated on
+six fictional holdouts. Its 0.85 threshold is not calibrated; an unrelated
+document may still be classified with high confidence. Only a small set of
+exact key/value labels is extracted and fields can be missing or wrong. This
+is a demonstration, not evidence of accuracy or document authenticity. Do not
+use real customer data until privacy, security, retention, consent, accuracy
+and operating requirements have been independently assessed.
+
+The sample generator can also create fictional PDFs in a new directory:
 
 ```sh
 python3 infra/document-analysis/generate-samples.py /tmp/mortgage-document-samples
 ```
 
 It generates five training and two separate evaluation documents per type.
-These simple synthetic examples do not establish accuracy on real documents;
-no model training, Azure resource or analysis is configured by the generator.
+The generator alone does not provision Azure or train a model.
+
+The API's managed identity receives Cognitive Services User on the F0 account.
+Document contents are sent to Document Intelligence for classification and,
+for recognized types, layout extraction. The API attempts to delete operation
+results; failures are logged and deletion is not guaranteed. Consult Azure's
+service retention terms before using real documents. Analysis has not been
+validated against a live Azure service.
 
 ## Submission behavior
 

@@ -34,4 +34,13 @@ public sealed class DocumentReviewsController(IMortgageDocumentReviewService rev
         await reviews.SetVerificationAsync(applicationId, documentId, request.Verified, expectedVersion!.Value, cancellationToken);
         return NoContent();
     }
+
+    [HttpPost("{documentId:guid}/analysis")]
+    public async Task<IActionResult> Analyze(Guid applicationId, Guid documentId,
+        [FromHeader(Name = "X-Expected-Version"), Required, Range(0, long.MaxValue)] long? expectedVersion,
+        [FromServices] IMortgageDocumentAnalysisService analysis, CancellationToken cancellationToken)
+    {
+        await analysis.AnalyzeAsync(applicationId, documentId, expectedVersion!.Value, cancellationToken);
+        return NoContent();
+    }
 }

@@ -15,7 +15,13 @@ public sealed record DocumentReviewResponse(
     DocumentTypeContract Type,
     IReadOnlyDictionary<string, string> Values,
     string? VerifiedBy,
-    DateTime? VerifiedAtUtc);
+    DateTime? VerifiedAtUtc)
+{
+    public DocumentAnalysisMetadataResponse? Analysis { get; init; }
+}
+
+/// <summary>Identifies the classifier and time of an automatic document analysis.</summary>
+public sealed record DocumentAnalysisMetadataResponse(string ClassifierId, double Confidence, DateTimeOffset AnalyzedAtUtc);
 
 public sealed record DocumentReviewsResponse(long ApplicationVersion, IReadOnlyList<DocumentReviewResponse> Reviews);
 

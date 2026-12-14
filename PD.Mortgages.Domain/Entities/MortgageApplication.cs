@@ -309,6 +309,23 @@ public sealed class MortgageApplication
         TouchDocument();
     }
 
+    public void SetDocumentAnalysis(Guid documentId, MortgageDocumentType type, IReadOnlyDictionary<string, string> values,
+        string classifierId, double confidence)
+    {
+        if (string.IsNullOrWhiteSpace(classifierId) || classifierId.Length > 64 ||
+            !double.IsFinite(confidence) || confidence is < 0 or > 1)
+            throw new ArgumentException("Document analysis metadata is invalid.");
+        SetDocumentReview(documentId, type, values);
+        var index = _documents.FindIndex(document => document.Id == documentId);
+        _documents[index] = _documents[index] with
+        {
+            Review = _documents[index].Review! with
+            {
+                Analysis = new MortgageDocumentAnalysis(classifierId, confidence, DateTimeOffset.UtcNow)
+            }
+        };
+    }
+
     private void TouchDocument()
     {
         // SubmittedAt is derived from UpdatedAtUtc for customer receipt recovery.

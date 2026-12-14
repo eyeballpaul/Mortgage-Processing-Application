@@ -11,7 +11,7 @@ using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Client;
 
-public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService
+public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService, IMortgageDocumentAnalysisService
 {
     private const string Root = "api/v1/mortgages";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -44,6 +44,10 @@ public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials
         long expectedVersion, CancellationToken cancellationToken = default) =>
         SendAsync(HttpMethod.Put, $"{Root}/staff/{applicationId}/document-reviews/{documentId}/verification",
             new UpdateDocumentVerificationRequest(verified), cancellationToken, expectedVersion);
+
+    public Task AnalyzeAsync(Guid applicationId, Guid documentId, long expectedVersion, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, $"{Root}/staff/{applicationId}/document-reviews/{documentId}/analysis",
+            null, cancellationToken, expectedVersion);
 
     public async Task<MortgageApplicationAuditPageDto> GetAuditTrailForStaffAsync(Guid id, int page, int pageSize, CancellationToken cancellationToken = default) =>
         MortgageContractMapper.ToApplication(await SendAsync<AuditPageResponse>(HttpMethod.Get, QueryHelpers.AddQueryString($"{Root}/staff/{id}/audit",
