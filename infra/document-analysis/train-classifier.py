@@ -18,7 +18,7 @@ import urllib.request
 VERSION = "2024-11-30"
 CLASSIFIER = "mortgage-prototype-v1"
 CLASSES = ("proof-of-address", "proof-of-income", "proof-of-identity")
-CONFIDENCE_THRESHOLD = 0.70
+CONFIDENCE_THRESHOLD = 0.65
 CONTAINER = "classifier-training"
 GENERATOR = Path(__file__).with_name("generate-samples.py")
 
@@ -128,8 +128,10 @@ def main():
             ready = json.loads(ready_file.read_text())
             legacy_ready = {"classifier": CLASSIFIER, "sampleSha256": fingerprint}
             current_ready = {**legacy_ready, "confidenceThreshold": CONFIDENCE_THRESHOLD}
+            previous_ready = {**legacy_ready, "confidenceThreshold": 0.70}
             # Legacy markers were written only after evaluation at 0.85.
             if existing is None or (ready != current_ready and
+                                    not (CONFIDENCE_THRESHOLD <= 0.70 and ready == previous_ready) and
                                     not (CONFIDENCE_THRESHOLD <= 0.85 and ready == legacy_ready)):
                 raise RuntimeError("Classifier or sample version differs from the verified training state.")
             print("Prototype classifier is already trained and evaluated.")

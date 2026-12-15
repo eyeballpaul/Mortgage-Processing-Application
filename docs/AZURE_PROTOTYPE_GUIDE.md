@@ -132,7 +132,7 @@ Deleting the entire resource group may soft-delete the AI account and prevent
 name reuse; review Azure's recovery and purge procedures before recreating it.
 
 This feature and its Azure deployment have not yet been validated live. The
-classifier and 0.70 confidence threshold are not validated for real documents;
+classifier and 0.65 confidence threshold are not validated for real documents;
 staff must check every suggestion, and unknown documents may be misclassified
 with high confidence. Use fictional data only. See the
 [Document Intelligence operations page](components/infrastructure/document-intelligence.md)

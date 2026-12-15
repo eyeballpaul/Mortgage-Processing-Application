@@ -27,16 +27,21 @@ public sealed class AzureDocumentAnalysisEngineTests
     }
 
     [Theory]
-    [InlineData(0.699, false)]
-    [InlineData(0.70, true)]
-    [InlineData(0.84, true)]
-    public async Task ClassificationThresholdControlsExtraction(double confidence, bool classified)
+    [InlineData("proof-of-address", MortgageDocumentType.Unclassified, 0.649)]
+    [InlineData("proof-of-address", MortgageDocumentType.ProofOfAddress, 0.65)]
+    [InlineData("proof-of-address", MortgageDocumentType.ProofOfAddress, 0.68)]
+    [InlineData("proof-of-identity", MortgageDocumentType.ProofOfIdentity, 0.65)]
+    [InlineData("proof-of-income", MortgageDocumentType.ProofOfIncome, 0.65)]
+    public async Task ClassificationThresholdControlsExtraction(string documentType, MortgageDocumentType expectedType, double confidence)
     {
-        var handler = new Handler(confidence);
+        var handler = new Handler(confidence) { DocumentType = documentType };
         var result = await CreateEngine(handler).AnalyzeAsync("sample.png", [1], TestContext.Current.CancellationToken);
-        Assert.Equal(classified ? MortgageDocumentType.ProofOfIncome : MortgageDocumentType.Unclassified, result.Type);
-        if (classified) Assert.Equal("GBP 3000", result.Values["GrossPay"]);
-        else Assert.Empty(result.Values);
+        var classified = expectedType != MortgageDocumentType.Unclassified;
+        Assert.Equal(expectedType, result.Type);
+        if (expectedType == MortgageDocumentType.ProofOfIncome)
+            Assert.Equal("GBP 3000", result.Values["GrossPay"]);
+        else
+            Assert.Empty(result.Values);
         Assert.Equal(classified ? 2 : 1, handler.Starts);
         Assert.Equal(classified ? 2 : 1, handler.Deletes);
     }
@@ -95,6 +100,7 @@ public sealed class AzureDocumentAnalysisEngineTests
     {
         public bool ForeignLocation { get; init; }
         public bool FailTransport { get; init; }
+        public string DocumentType { get; init; } = "proof-of-income";
         public int Starts { get; private set; }
         public int Deletes { get; private set; }
 
@@ -118,7 +124,7 @@ public sealed class AzureDocumentAnalysisEngineTests
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
             }
             var json = request.RequestUri!.AbsolutePath.Contains("documentClassifiers", StringComparison.Ordinal)
-                ? JsonSerializer.Serialize(new { status = "succeeded", analyzeResult = new { documents = new[] { new { docType = "proof-of-income", confidence } } } })
+                ? JsonSerializer.Serialize(new { status = "succeeded", analyzeResult = new { documents = new[] { new { docType = DocumentType, confidence } } } })
                 : """{"status":"succeeded","analyzeResult":{"keyValuePairs":[{"key":{"content":"Gross pay:"},"value":{"content":"GBP 3000"}},{"key":{"content":"Pay period"},"value":{"content":"Monthly"}}]}}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {

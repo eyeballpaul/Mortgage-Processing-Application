@@ -50,7 +50,7 @@ class TrainingSafetyTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_evaluation_requires_valid_confidence_at_or_above_threshold(self):
-        for confidence, accepted in ((0.699, False), (0.70, True), (0.84, True), (float("nan"), False)):
+        for confidence, accepted in ((0.649, False), (0.65, True), (0.68, True), (float("nan"), False)):
             with self.subTest(confidence=confidence):
                 readiness = []
                 def capture_upload(storage, blob, source):
@@ -69,16 +69,19 @@ class TrainingSafetyTests(unittest.TestCase):
                      patch.object(trainer, "run_operation", side_effect=results):
                     if accepted:
                         trainer.main()
-                        self.assertEqual(readiness[0]["confidenceThreshold"], 0.70)
+                        self.assertEqual(readiness[0]["confidenceThreshold"], 0.65)
                     else:
                         with self.assertRaisesRegex(RuntimeError, "Fictional evaluation failed"):
                             trainer.main()
                         self.assertEqual(readiness, [])
 
-    def test_existing_readiness_requires_matching_threshold_or_stricter_legacy(self):
+    def test_existing_readiness_accepts_previous_threshold_and_stricter_legacy(self):
         fingerprint = hashlib.sha256(trainer.GENERATOR.read_bytes()).hexdigest()
         legacy = {"classifier": trainer.CLASSIFIER, "sampleSha256": fingerprint}
-        for marker, accepted in ((legacy, True), ({**legacy, "confidenceThreshold": 0.85}, False)):
+        for marker, accepted in ((legacy, True), ({**legacy, "confidenceThreshold": 0.65}, True),
+                                 ({**legacy, "confidenceThreshold": 0.70}, True),
+                                 ({**legacy, "confidenceThreshold": 0.64}, False),
+                                 ({**legacy, "confidenceThreshold": 0.85}, False)):
             with self.subTest(marker=marker):
                 def fake_download(storage, blob, target):
                     target.write_text(json.dumps(marker))

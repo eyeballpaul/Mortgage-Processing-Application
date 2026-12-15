@@ -47,9 +47,10 @@ Use an explicitly staff-triggered, human-reviewed analysis flow:
 
 The prototype originally used a 0.85 score threshold. A live evaluation
 classified all six generated holdouts correctly but scored them between 0.764
-and 0.825. The threshold was lowered to 0.70 for this fictional-data prototype
-at the owner's request; choosing it after seeing those scores is not an
-independent accuracy test. Neither the threshold nor the holdouts are calibrated
+and 0.825. The threshold was lowered to 0.70, and subsequently to 0.65 after a
+seeded address document scored 68%, at the owner's request. Choosing thresholds
+after seeing those scores is not an independent accuracy test. Neither the
+threshold nor the holdouts are calibrated
 evidence of accuracy. A closed-set classifier
 may assign an unrelated document a high score. Analysis is bounded to the F0
 file/page limits in code; unsupported, encrypted or oversized documents fail

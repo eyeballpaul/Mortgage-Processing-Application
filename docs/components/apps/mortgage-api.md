@@ -103,7 +103,7 @@ files over two pages; PDF, PNG and JPEG analysis is limited to 4,000,000 bytes.
 Uploads have separate limits.
 
 The F0 classifier is trained on generated fictional examples and evaluated on
-six fictional holdouts. Its 0.70 threshold is not calibrated; an unrelated
+six fictional holdouts. Its 0.65 threshold is not calibrated; an unrelated
 document may still be classified with high confidence. Only a small set of
 exact key/value labels is extracted and fields can be missing or wrong. This
 is a demonstration, not evidence of accuracy or document authenticity. Do not

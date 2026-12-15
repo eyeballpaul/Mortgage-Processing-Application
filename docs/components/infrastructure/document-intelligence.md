@@ -49,9 +49,9 @@ custom classifier. It evaluates the six holdouts before writing the readiness
 marker. If the classifier exists with a matching readiness marker, the script
 skips training and evaluation. If it exists without a readiness marker, it
 evaluates it against the current fictional holdouts. New readiness markers
-record the confidence threshold; a marker from a different threshold requires
-operator review. Legacy markers are accepted because they required 0.85,
-which is stricter than the current 0.70 threshold.
+record the confidence threshold. Markers for the previous 0.70 threshold and
+legacy markers, which required 0.85, remain valid because they are stricter
+than the current 0.65 threshold. Other mismatched markers require operator review.
 
 The training account stores sample PDFs, OCR JSON, a readiness marker and a
 pending marker. A pending marker without a matching ready marker blocks
@@ -77,7 +77,7 @@ setup; local calls without this configuration return an unavailable error.
 3. The API checks staff authorization, retrieves the stored document, and
    sends its bytes to Document Intelligence using the Mortgage API managed
    identity.
-4. The API classifies the document. For a recognized class at or above the 0.70
+4. The API classifies the document. For a recognized class at or above the 0.65
    threshold it also calls `prebuilt-layout` with key/value extraction enabled.
 5. The API stores only selected mapped values, type, classifier ID, score and
    analysis time in the existing document review. Analysis replaces any
@@ -93,7 +93,7 @@ polling; deletion is not guaranteed.
 The API accepts PDF, PNG and JPEG for analysis, up to 4,000,000 bytes. It
 rejects encrypted, malformed and more-than-two-page PDFs rather than silently
 truncating them. Existing upload limits may differ. The classifier is closed
-set and the 0.70 score threshold is not calibrated; an unrelated document can
+set and the 0.65 score threshold is not calibrated; an unrelated document can
 still receive a high score. Extracted values can be missing or wrong.
 The current extraction allowlist maps `GrossPay` and `PayPeriod` for income,
 `Address` and `DocumentDate` for address, and `DocumentKind` and `ExpiryDate`
