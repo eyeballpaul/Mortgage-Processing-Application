@@ -249,7 +249,7 @@ jq -n '
   [{name:"@",type:"Microsoft.Network/dnsZones/NS"},{name:"@",type:"Microsoft.Network/dnsZones/SOA"},
    {id:($id + "/CNAME/staff"),name:"staff",type:"Microsoft.Network/dnsZones/CNAME",etag:"etag-1",
     metadata:{"pd-owner":"mortgage-prototype","pd-target":"staff-web","pd-value":"staff.example"},
-    cnameRecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
+    CNAMERecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
 if TEST_DNS_RECORDS=owned TEST_FAIL_GRAPH=true PROTOTYPE_DNS_ZONE=prototype.example \
   bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
   echo "Expected callback removal failure." >&2; exit 1
@@ -287,7 +287,7 @@ jq -n '
   [{name:"@",type:"Microsoft.Network/dnsZones/NS"},{name:"@",type:"Microsoft.Network/dnsZones/SOA"},
    {id:($id + "/CNAME/staff"),name:"staff",type:"Microsoft.Network/dnsZones/CNAME",etag:"etag-1",
     metadata:{"pd-owner":"mortgage-prototype","pd-target":"staff-web","pd-value":"staff.example"},
-    cnameRecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
+    CNAMERecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
 if TEST_DNS_RECORDS=owned PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
   echo "Accepted a remaining generated-host callback without the staff app." >&2; exit 1
 fi

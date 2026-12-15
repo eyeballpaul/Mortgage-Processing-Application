@@ -364,7 +364,7 @@ elif [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
         error("Invalid staff redirect URI list")
       else
         ([$host] + [$records[] | select(.name == "staff" and
-          (.type | ascii_downcase) == "microsoft.network/dnszones/cname") | .cnameRecord.cname]) as $hosts |
+          (.type | ascii_downcase) == "microsoft.network/dnszones/cname") | .CNAMERecord.cname]) as $hosts |
         all($hosts[]; . as $hostname |
           all(["/signin-oidc", "/signout-callback-oidc"][]; . as $path |
             ($uris | index("https://" + $hostname + $path)) == null))
