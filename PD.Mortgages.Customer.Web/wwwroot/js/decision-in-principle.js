@@ -29,6 +29,18 @@
             </div>`;
         continueButton.disabled = true;
 
+        const slowMessageTimer = window.setTimeout(() => {
+            const loading = assessment.querySelector(".dip-loading");
+            if (!loading) {
+                return;
+            }
+
+            const message = document.createElement("p");
+            message.className = "dip-slow-note";
+            message.textContent = "This is taking longer than usual. The service may be starting up; please keep this page open.";
+            loading.append(message);
+        }, 1200);
+
         try {
             const response = await fetch(assessment.dataset.assessmentUrl, {
                 method: "POST",
@@ -72,6 +84,8 @@
             error.append(retry);
 
             assessment.append(error);
+        } finally {
+            window.clearTimeout(slowMessageTimer);
         }
     };
 

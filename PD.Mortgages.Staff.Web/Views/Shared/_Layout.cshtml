@@ -10,6 +10,15 @@
     <link rel="stylesheet" href="~/css/staff.css" asp-append-version="true" />
 </head>
 <body>
+    <div id="slow-navigation-notice" class="slow-navigation-notice" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <div class="slow-navigation-card">
+            <span class="slow-navigation-spinner" aria-hidden="true"></span>
+            <div>
+                <strong>This is taking longer than usual</strong>
+                <p class="mb-0">Please wait; this page should continue automatically.</p>
+            </div>
+        </div>
+    </div>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header">
         <div class="header-inner">
@@ -57,6 +66,7 @@
             <p>Staff access is restricted to assigned organization accounts.</p>
         </div>
     </footer>
+    <script src="~/js/slow-navigation.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

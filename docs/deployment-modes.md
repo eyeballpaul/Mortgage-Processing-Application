@@ -11,6 +11,11 @@ The Bicep application modules support `deploymentMode` values `cold` and
 | Explicit Bicep liveness/readiness probes | Not configured | Configured |
 | Expected trade-off | Lower idle app compute; cold-start delay | Continuous app compute; fewer app cold starts |
 
+In the customer and staff web apps, same-tab links and form submissions show a
+waiting notice if the next page takes more than a second to load. This indicates
+a slow response, not necessarily a cold start. A direct first visit cannot show
+the notice until the app has returned its page.
+
 Azure may apply platform defaults when explicit probes are absent. Mortgage
 API readiness checks its repository, including SQL when SQL-backed; other
 web/API readiness checks do not prove their dependencies are available. See
