@@ -95,8 +95,8 @@ case "$*" in
       jq --arg id "$record_id" --arg name "$name" --arg kind "$kind" --argjson body "$body" '
         map(select((.id | ascii_downcase) != ($id | ascii_downcase))) +
         [{id:$id,name:$name,type:("Microsoft.Network/dnsZones/" + $kind),etag:"etag-1",
-          metadata:$body.properties.metadata,cnameRecord:$body.properties.CNAMERecord,
-          txtRecords:$body.properties.TXTRecords}]
+          metadata:$body.properties.metadata,CNAMERecord:$body.properties.CNAMERecord,
+          TXTRecords:$body.properties.TXTRecords}]
       ' "$TEST_DIR/records" > "$TEST_DIR/new"
     else
       [[ "$method" == delete && "$current" != null && "$header" == "If-Match=$(jq -r '.etag' <<< "$current")" ]]
@@ -164,6 +164,7 @@ if TEST_FAIL_CERT=apply.prototype.example DNS_ACTION=bind bash infra/deployment/
 fi
 DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1 || { cat "$dir/output" >&2; exit 1; }
 jq -e 'length == 6 and ([.[] | select(.metadata["pd-owner"] == "mortgage-prototype")] | length == 4)' "$dir/records" >/dev/null
+DNS_ACTION=check bash infra/deployment/prototype-dns.sh > "$dir/output"
 jq -e 'length == 2 and all(.[]; .name | test("^pd-(staff|apply)-[0-9a-f]{20}$"))' "$dir/certs" >/dev/null
 [[ "$(grep -c '^containerapp env certificate create ' "$TEST_LOG")" == 2 ]]
 if TEST_FAIL_HEALTH=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
@@ -197,10 +198,10 @@ jq '."staff-web".properties.configuration.ingress.fqdn = "staff-web.new.azurecon
     ."mortgages-web".properties.configuration.ingress.fqdn = "mortgages-web.new.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 TEST_DEFAULT_DOMAIN=new.azurecontainerapps.io DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output"
-jq -e 'any(.[]; .name == "staff" and .cnameRecord.cname == "staff-web.new.azurecontainerapps.io")' "$dir/records" >/dev/null
+jq -e 'any(.[]; .name == "staff" and .CNAMERecord.cname == "staff-web.new.azurecontainerapps.io")' "$dir/records" >/dev/null
 grep -q 'If-Match=etag-1' "$TEST_LOG"
 
-jq 'map(if .name == "staff" then .cnameRecord.cname = "foreign.example" else . end)' "$dir/records" > "$dir/new"
+jq 'map(if .name == "staff" then .CNAMERecord.cname = "foreign.example" else . end)' "$dir/records" > "$dir/new"
 mv "$dir/new" "$dir/records"
 if DNS_ACTION=cleanup bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted a changed DNS record." >&2; exit 1
@@ -208,7 +209,7 @@ fi
 if grep -q '^rest --method delete ' "$TEST_LOG"; then
   echo "Deleted records despite a conflict." >&2; exit 1
 fi
-jq 'map(if .name == "staff" then .cnameRecord.cname = .metadata["pd-value"] else . end)' "$dir/records" > "$dir/new"
+jq 'map(if .name == "staff" then .CNAMERecord.cname = .metadata["pd-value"] else . end)' "$dir/records" > "$dir/new"
 mv "$dir/new" "$dir/records"
 DNS_ACTION=cleanup bash infra/deployment/prototype-dns.sh > "$dir/output"
 jq -e 'length == 2 and all(.[]; .name == "@")' "$dir/records" >/dev/null

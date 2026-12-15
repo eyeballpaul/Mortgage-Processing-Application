@@ -100,9 +100,9 @@ if ! jq -e --arg zone_id "$zone_id" '
       .metadata["pd-owner"] == "mortgage-prototype" and .metadata["pd-target"] == $target and
       (.metadata["pd-value"] | type == "string" and length > 0) and
       (if ($type | endswith("/cname")) then
-        .cnameRecord.cname == .metadata["pd-value"]
+        .CNAMERecord.cname == .metadata["pd-value"]
        else
-        [.txtRecords[]?.value[]?] == [.metadata["pd-value"]]
+        [.TXTRecords[]?.value[]?] == [.metadata["pd-value"]]
        end)
     end)
 ' <<< "$records" >/dev/null; then
