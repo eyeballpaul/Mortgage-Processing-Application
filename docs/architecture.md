@@ -62,6 +62,126 @@ namespace changed from `PD.Mortgages.Domain.Enums` to
 those project names or enum types must update its references and rebuild.
 The Mortgage API's separate wire contracts were not renamed.
 
+## Project dependencies
+
+The graph shows all 30 project files in the repository. Solid arrows are
+direct `ProjectReference` dependencies, pointing from the referencing project
+to its dependency. Dashed arrows show runtime hosting and service calls
+configured by [PD.AppHost](../PD.AppHost/); they are not compile-time project
+references. The five projects in the final group are outside
+[PD.Mortgages.slnx](../PD.Mortgages.slnx).
+
+```mermaid
+flowchart LR
+  subgraph Eligibility
+    EApi["PD.Eligibility.Api"]
+    EContracts["PD.Eligibility.Contracts"]
+    EApi --> EContracts
+  end
+
+  subgraph Products
+    PApi["PD.Products.Api"]
+    PApp["PD.Products.Application"]
+    PContracts["PD.Products.Contracts"]
+    PDomain["PD.Products.Domain"]
+    PInfra["PD.Products.Infrastructure"]
+    PTests["PD.Products.Tests"]
+
+    PApi --> PApp
+    PApi --> PContracts
+    PApi --> PInfra
+    PApp --> PDomain
+    PInfra --> PDomain
+    PTests --> PApp
+    PTests --> PApi
+    PTests --> PDomain
+    PTests --> PInfra
+  end
+
+  subgraph Mortgages
+    MAbs["PD.Mortgages.Abstractions"]
+    MApi["PD.Mortgages.Api"]
+    MApp["PD.Mortgages.Application"]
+    MClient["PD.Mortgages.Client"]
+    MContracts["PD.Mortgages.Contracts"]
+    MDomain["PD.Mortgages.Domain"]
+    MTypes["PD.Mortgages.Domain.Types"]
+    MInfra["PD.Mortgages.Infrastructure"]
+    MOutbox["PD.Mortgages.OutboxPublisher"]
+    MTests["PD.Mortgages.Tests"]
+    MTransport["PD.Mortgages.Transport"]
+    Sessions["PD.Mortgages.CustomerSessions"]
+    CustomerWeb["PD.Mortgages.Customer.Web"]
+    StaffWeb["PD.Mortgages.Staff.Web"]
+    Notifications["PD.Notifications.Worker"]
+    Bootstrap["PD.Mortgages.DatabaseBootstrap"]
+
+    MAbs --> MTypes
+    MDomain --> MTypes
+    MApp --> MAbs
+    MApp --> MDomain
+    MInfra --> EContracts
+    MInfra --> MApp
+    MInfra --> MDomain
+    MInfra --> PContracts
+    MTransport --> MAbs
+    MTransport --> MContracts
+    MClient --> MAbs
+    MClient --> MTransport
+    MApi --> MApp
+    MApi --> MContracts
+    MApi --> MTransport
+    MApi --> MInfra
+    CustomerWeb --> MAbs
+    CustomerWeb --> Sessions
+    CustomerWeb --> MClient
+    StaffWeb --> MAbs
+    StaffWeb --> MClient
+    MOutbox --> MInfra
+    Bootstrap --> MInfra
+    Bootstrap --> Sessions
+    Bootstrap --> PInfra
+    Bootstrap --> Notifications
+    MTests --> EApi
+    MTests --> MApp
+    MTests --> MDomain
+    MTests --> MInfra
+    MTests --> MApi
+    MTests --> MOutbox
+    MTests --> Notifications
+    MTests --> Bootstrap
+    MTests --> StaffWeb
+    MTests --> CustomerWeb
+  end
+
+  subgraph Hosting
+    AppHost["PD.AppHost"]
+  end
+
+  subgraph TestsOutsideSolution["Test projects outside PD.Mortgages.slnx"]
+    SecurityTests["tests/PD.Security.Tests"]
+    SmokeTests["tests/PD.Smoke.Tests"]
+    DatabaseTests["tests/PD.Database.Tests"]
+    ContractTests["tests/PD.Contract.Tests"]
+    E2ETests["tests/PD.Mortgages.E2E.Tests"]
+  end
+
+  SecurityTests --> MApi
+
+  AppHost -. "hosts" .-> Notifications
+  AppHost -. "hosts" .-> MOutbox
+  AppHost -. "hosts" .-> PApi
+  AppHost -. "hosts" .-> EApi
+  AppHost -. "hosts" .-> MApi
+  AppHost -. "hosts" .-> CustomerWeb
+  AppHost -. "hosts" .-> StaffWeb
+
+  MApi -. "calls at runtime" .-> PApi
+  MApi -. "calls at runtime" .-> EApi
+  CustomerWeb -. "calls at runtime" .-> MApi
+  StaffWeb -. "calls at runtime" .-> MApi
+```
+
 ## Runtime boundaries
 
 ### Azure runtime
