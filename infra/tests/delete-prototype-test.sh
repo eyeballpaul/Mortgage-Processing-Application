@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 # Configure the test inputs or expected state for the scenario under test.
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-delete-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$test_dir/az" "$test_dir/sleep" "$test_dir/resources" "$test_dir/resources.new" "$test_dir/links" "$test_dir/links.new" "$test_dir/staff" "$test_dir/staff.new" "$test_dir/log" "$test_dir/output"; rmdir "$test_dir"' EXIT
+trap 'rm -f -- "$test_dir/az" "$test_dir/sleep" "$test_dir/resources" "$test_dir/resources.new" "$test_dir/links" "$test_dir/links.new" "$test_dir/staff" "$test_dir/staff.new" "$test_dir/dns" "$test_dir/dns.new" "$test_dir/log" "$test_dir/output"; rmdir "$test_dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$test_dir/az" <<'MOCK'
@@ -20,6 +20,24 @@ case "$*" in
   "group exists --name test-rg --output tsv") echo true ;;
   "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
   "resource list --resource-group test-rg --output json") cat "$TEST_STATE/resources" ;;
+  "network dns zone list --resource-group test-rg --output json")
+    echo '[{"name":"prototype.example"}]' ;;
+  "network dns zone show --resource-group test-rg --name prototype.example --output json")
+    echo '{"id":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example","tags":{"application":"pd-mortgages-demo","managedBy":"prototype-dns","pd-owner":"mortgage-prototype"},"nameServers":["ns1.example","ns2.example"]}' ;;
+  "network dns record-set list --resource-group test-rg --zone-name prototype.example --output json")
+    if [[ "${TEST_DNS_RECORDS:-empty}" == owned ]]; then cat "$TEST_STATE/dns"
+    elif [[ "${TEST_DNS_RECORDS:-empty}" == occupied ]]; then
+      echo '[{"name":"@","type":"Microsoft.Network/dnsZones/NS"},{"name":"@","type":"Microsoft.Network/dnsZones/SOA"},{"name":"staff","type":"Microsoft.Network/dnsZones/CNAME"}]'
+    else
+      echo '[{"name":"@","type":"Microsoft.Network/dnsZones/NS"},{"name":"@","type":"Microsoft.Network/dnsZones/SOA"}]'
+    fi ;;
+  "rest --method delete "*)
+    if [[ "${TEST_FAIL_DNS_DELETE:-false}" == true ]]; then exit 1; fi
+    url="$5"
+    id="${url#https://management.azure.com}"
+    id="${id%%\?*}"
+    jq --arg id "$id" 'map(select(.id != $id))' "$TEST_STATE/dns" > "$TEST_STATE/dns.new"
+    mv "$TEST_STATE/dns.new" "$TEST_STATE/dns" ;;
   "stack group show --resource-group test-rg --name "*" --output json")
     name="$7"
     jq -cn --arg name "$name" '{
@@ -178,6 +196,110 @@ if grep -q 'resource delete .*userAssignedIdentities' "$TEST_LOG"; then
     # Fail this scenario immediately when its expected safety property is violated.
     exit 1
 fi
+
+# Retain only the configured, owned public DNS zone, and refuse cleanup while
+# it contains records that could dangle after the application is deleted.
+reset_state
+jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example",
+  type:"Microsoft.Network/dnsZones",name:"prototype.example",
+  tags:{application:"pd-mortgages-demo",managedBy:"prototype-dns","pd-owner":"mortgage-prototype"}}]' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Expected an unconfigured public DNS zone to block cleanup." >&2
+  exit 1
+fi
+jq 'map(if .name == "prototype.example" then del(.tags["pd-owner"]) else . end)' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Expected an unowned public DNS zone to block cleanup." >&2
+  exit 1
+fi
+jq 'map(if .name == "prototype.example" then .tags["pd-owner"] = "mortgage-prototype" else . end)' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if TEST_DNS_RECORDS=occupied PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Expected public DNS records to block cleanup." >&2
+  exit 1
+fi
+if grep -Eq 'resource delete|rest --method patch' "$TEST_LOG"; then
+  echo "Changed resources despite retained public DNS records." >&2
+  exit 1
+fi
+PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+jq -e 'any(.[]; .name == "prototype.example")' "$TEST_STATE/resources" >/dev/null
+if grep -q 'resource delete .*dnsZones/prototype.example' "$TEST_LOG"; then
+  echo "Deleted the retained public DNS zone." >&2
+  exit 1
+fi
+
+# Owned records are removed before their app and custom callbacks are removed.
+reset_state
+jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example",
+  type:"Microsoft.Network/dnsZones",name:"prototype.example",
+  tags:{application:"pd-mortgages-demo",managedBy:"prototype-dns","pd-owner":"mortgage-prototype"}}]' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+jq '.web.redirectUris += ["https://staff.prototype.example/signin-oidc","https://staff.prototype.example/signout-callback-oidc"]' \
+  "$TEST_STATE/staff" > "$TEST_STATE/staff.new"
+mv "$TEST_STATE/staff.new" "$TEST_STATE/staff"
+jq -n '
+  "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example" as $id |
+  [{name:"@",type:"Microsoft.Network/dnsZones/NS"},{name:"@",type:"Microsoft.Network/dnsZones/SOA"},
+   {id:($id + "/CNAME/staff"),name:"staff",type:"Microsoft.Network/dnsZones/CNAME",etag:"etag-1",
+    metadata:{"pd-owner":"mortgage-prototype","pd-target":"staff-web","pd-value":"staff.example"},
+    cnameRecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
+if TEST_DNS_RECORDS=owned TEST_FAIL_GRAPH=true PROTOTYPE_DNS_ZONE=prototype.example \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Expected callback removal failure." >&2; exit 1
+fi
+if grep -q '^rest --method delete ' "$TEST_LOG"; then
+  echo "Deleted DNS before callback validation completed." >&2; exit 1
+fi
+: > "$TEST_LOG"
+TEST_DNS_RECORDS=owned PROTOTYPE_DNS_ZONE=prototype.example \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+dns_delete_line="$(grep -n '^rest --method delete ' "$TEST_LOG" | cut -d: -f1)"
+staff_delete_line="$(grep -n 'resource delete .*containerApps/staff-web' "$TEST_LOG" | cut -d: -f1)"
+[[ "$dns_delete_line" -lt "$staff_delete_line" ]]
+jq -e 'length == 2' "$TEST_STATE/dns" >/dev/null
+jq -e '.web.redirectUris == ["https://localhost:7241/signin-oidc"]' "$TEST_STATE/staff" >/dev/null
+
+# A missing staff app cannot be used to verify ownership of callbacks for removal.
+reset_state
+jq 'map(select(.name != "staff-web")) +
+  [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example",
+    type:"Microsoft.Network/dnsZones",name:"prototype.example",
+    tags:{application:"pd-mortgages-demo",managedBy:"prototype-dns","pd-owner":"mortgage-prototype"}}]' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+jq '.web.redirectUris += ["https://staff.prototype.example/signin-oidc"]' "$TEST_STATE/staff" > "$TEST_STATE/staff.new"
+mv "$TEST_STATE/staff.new" "$TEST_STATE/staff"
+if PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted a remaining custom callback without the staff app." >&2; exit 1
+fi
+jq '.web.redirectUris |= map(select(. != "https://staff.prototype.example/signin-oidc"))' \
+  "$TEST_STATE/staff" > "$TEST_STATE/staff.new"
+mv "$TEST_STATE/staff.new" "$TEST_STATE/staff"
+jq -n '
+  "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example" as $id |
+  [{name:"@",type:"Microsoft.Network/dnsZones/NS"},{name:"@",type:"Microsoft.Network/dnsZones/SOA"},
+   {id:($id + "/CNAME/staff"),name:"staff",type:"Microsoft.Network/dnsZones/CNAME",etag:"etag-1",
+    metadata:{"pd-owner":"mortgage-prototype","pd-target":"staff-web","pd-value":"staff.example"},
+    cnameRecord:{cname:"staff.example"}}]' > "$TEST_STATE/dns"
+if TEST_DNS_RECORDS=owned PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted a remaining generated-host callback without the staff app." >&2; exit 1
+fi
+if grep -Eq '^rest --method (patch|delete) |resource delete' "$TEST_LOG"; then
+  echo "Changed resources despite unverified staff callbacks." >&2; exit 1
+fi
+jq '.web.redirectUris |= map(select(startswith("https://staff.example/") | not))' \
+  "$TEST_STATE/staff" > "$TEST_STATE/staff.new"
+mv "$TEST_STATE/staff.new" "$TEST_STATE/staff"
+TEST_DNS_RECORDS=owned PROTOTYPE_DNS_ZONE=prototype.example \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+jq -e 'length == 2' "$TEST_STATE/dns" >/dev/null
 
 # Training storage is deleted, but the AI account is retained for safe reuse.
 reset_state

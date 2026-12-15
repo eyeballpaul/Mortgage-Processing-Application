@@ -22,9 +22,10 @@ case "$*" in
   "containerapp job list "*) echo "${TEST_JOBS:-[]}" ;;
   "containerapp show "*)
     name="$6"
+    case "$name" in outbox-publisher) image="$name" ;; staff-web) image=mortgages-staff-web ;; *) image=eligibility-api ;; esac
     jq -n --arg id "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/$name" \
-      --arg image "test.azurecr.io/$([[ "$name" == outbox-publisher ]] && echo outbox-publisher || echo eligibility-api):latest" \
-      '{id:$id,tags:{application:"pd-mortgages-demo",managedBy:"bicep"},properties:{template:{containers:[{image:$image}]}}}' ;;
+      --arg image "test.azurecr.io/$image:latest" --argjson domains "${TEST_DOMAINS:-[]}" \
+      '{id:$id,tags:{application:"pd-mortgages-demo",managedBy:"bicep"},properties:{configuration:{ingress:{customDomains:$domains}},template:{containers:[{image:$image}]}}}' ;;
   "stack group list "*) echo "${TEST_STACKS:-[]}" ;;
   "stack group show "*)
     if [[ -f "$TEST_DIR/updated-stack" ]]; then cat "$TEST_DIR/updated-stack"; else echo "$TEST_STACK"; fi ;;
@@ -369,6 +370,31 @@ if grep -q '^stack group delete ' "$TEST_LOG"; then
   echo "An unsafe stack was deleted." >&2;
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
+
+# Refuse a stale binding snapshot before applying a web app stack.
+cat > "$dir/template.json" <<'JSON'
+{"resources":[{"type":"Microsoft.App/containerApps","name":"[parameters('appName')]"}]}
+JSON
+cat > "$dir/parameters.json" <<'JSON'
+{"parameters":{"appName":{"value":"staff-web"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/mortgages-staff-web:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}},"customDomains":{"value":[]}}}
+JSON
+web_domains='[{"name":"staff.example","bindingType":"SniEnabled","certificateId":"/certificate"}]'
+: > "$TEST_LOG"
+if TEST_APPS='[{"name":"staff-web"}]' TEST_DOMAINS="$web_domains" \
+  STACK_SERVICE=staff-web STACK_IMAGE=test.azurecr.io/mortgages-staff-web:latest \
+  STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
+  echo "Accepted stale custom-domain parameters." >&2; exit 1
+fi
+if grep -q '^stack group create ' "$TEST_LOG"; then
+  echo "Applied a stack with stale custom domains." >&2; exit 1
+fi
+jq --argjson domains "$web_domains" '.parameters.customDomains.value = $domains' "$dir/parameters.json" > "$dir/output"
+mv "$dir/output" "$dir/parameters.json"
+TEST_APPS='[{"name":"staff-web"}]' TEST_DOMAINS="$web_domains" \
+  TEST_STACK="$(stack_json staff-web "$group/providers/Microsoft.App/containerApps/staff-web" "$fingerprint")" \
+  STACK_SERVICE=staff-web STACK_IMAGE=test.azurecr.io/mortgages-staff-web:latest \
+  STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output"
+grep -q '^stack group create ' "$TEST_LOG"
 
 # Report the test result or a focused failure reason to the test runner.
 echo "Application stack tests passed."

@@ -20,6 +20,9 @@ publisher and worker process types.
 Each app has a Bicep module under `infra/apps`.
 Images use a mutable tag fallback or an immutable digest supplied by release.
 One active revision is retained.
+Public web app deployments preserve existing custom-domain bindings. Optional
+prototype DNS and managed-certificate lifecycle details are in the
+[public DNS runbook](public-dns.md); that path is not yet live-validated.
 
 Registry pulls use a dedicated pull identity.
 The app identity is separate from the registry pull and Service Bus scaler identities.

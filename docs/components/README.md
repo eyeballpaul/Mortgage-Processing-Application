@@ -49,6 +49,7 @@ Each component page documents:
 | [Azure Document Intelligence](infrastructure/document-intelligence.md) | Staff-triggered classification and extraction plus fictional classifier training |
 | [Service Bus](infrastructure/service-bus.md) | Wake-up and notification queues |
 | [Container Registry](infrastructure/container-registry.md) | Container images |
+| [Public DNS and certificates](infrastructure/public-dns.md) | Optional persistent Azure DNS zone and web hostnames |
 | [Log Analytics and Monitoring](infrastructure/monitoring.md) | Logs, traces, health and alerts |
 | [Managed Identity and Key Vault](infrastructure/identity-and-secrets.md) | Workload identities, service keys and optional Resend secret |
 

@@ -41,6 +41,7 @@ param otlpProtocol string
 param imageTag string
 // Optional immutable image reference overriding the tagged image.
 param imageRef string = ''
+param customDomains array = []
 // Common resource tags and Azure deployment region.
 // Shared metadata applied to deployed resources.
 param appTags object
@@ -118,6 +119,7 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
       // Public HTTPS serves staff browsers; Entra still protects staff operations.
       // Configures HTTP access to the application.
       ingress: {
+        customDomains: customDomains
         // Controls whether ingress is reachable from outside the environment.
         external: true
         // Controls unencrypted ingress traffic.

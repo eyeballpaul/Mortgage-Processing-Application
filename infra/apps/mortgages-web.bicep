@@ -40,6 +40,7 @@ param otlpProtocol string
 param imageTag string
 // Optional immutable image reference overriding the tagged image.
 param imageRef string = ''
+param customDomains array = []
 // Common resource tags and Azure deployment region.
 // Shared metadata applied to deployed resources.
 param appTags object
@@ -117,6 +118,7 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
       ]
 	  // Configures HTTP access to the application.
 	  ingress: {
+        customDomains: customDomains
 		// Public HTTPS is intentional for the customer browser journey.
 		// Controls whether ingress is reachable from outside the environment.
 		external: true

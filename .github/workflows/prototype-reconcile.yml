@@ -56,6 +56,7 @@ jobs:
           RESEND_RECIPIENT: ${{ secrets.RESEND_RECIPIENT }}
           RESEND_DAILY_LIMIT: ${{ vars.RESEND_DAILY_LIMIT }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
+          PROTOTYPE_DNS_ZONE: ${{ vars.PROTOTYPE_DNS_ZONE }}
         run: bash infra/deployment/reconcile-prototype.sh
       - name: Check customer deep health
         env:

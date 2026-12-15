@@ -14,7 +14,10 @@ cat > "$dir/az" <<'MOCK'
 set -euo pipefail
 echo "$*" >> "$TEST_LOG"
 case "$*" in
-  "containerapp show "*) echo '{"properties":{"configuration":{"ingress":{"fqdn":"staff.example"}},"template":{"containers":[{"env":[{"name":"AzureAd__ClientId","value":"staff-client"}]}]}}}' ;;
+  "containerapp show "*)
+    if [[ "${TEST_NO_CUSTOM_TLS:-false}" == true ]]; then bindings='[]'
+    else bindings='[{"name":"staff.prototype.example","bindingType":"SniEnabled","certificateId":"/certificate"}]'; fi
+    jq -cn --argjson bindings "$bindings" '{properties:{configuration:{ingress:{fqdn:"staff.example",customDomains:$bindings}},template:{containers:[{env:[{name:"AzureAd__ClientId",value:"staff-client"}]}]}}}' ;;
   "ad app show "*) cat "$TEST_DIR/state" ;;
   "rest --method patch "*)
     while [[ $# -gt 0 ]]; do
@@ -43,6 +46,7 @@ jq -e '.web.homePageUrl == "https://existing.example" and
     index("https://staff.example/signout-callback-oidc") != null)' "$dir/state" >/dev/null
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q '^rest --method patch ' "$TEST_LOG"
+
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
 # Run the target shell workflow against the isolated test fixtures.
@@ -60,5 +64,16 @@ STAFF_CALLBACK_ACTION=remove bash infra/deployment/sync-staff-callbacks.sh > "$d
 jq -e '.web.redirectUris == ["https://localhost/signin-oidc"] and .web.homePageUrl == "https://existing.example"' "$dir/state" >/dev/null
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q '^rest --method patch ' "$TEST_LOG"
+
+# Custom-domain callbacks require a secured hostname and preserve local URLs.
+if TEST_NO_CUSTOM_TLS=true PROTOTYPE_DNS_ZONE=prototype.example bash infra/deployment/sync-staff-callbacks.sh > "$dir/output" 2>&1; then
+  echo "Accepted an unsecured custom staff hostname." >&2; exit 1
+fi
+PROTOTYPE_DNS_ZONE=prototype.example bash infra/deployment/sync-staff-callbacks.sh > "$dir/output"
+jq -e '.web.redirectUris |
+  index("https://staff.prototype.example/signin-oidc") != null and
+  index("https://staff.prototype.example/signout-callback-oidc") != null' "$dir/state" >/dev/null
+PROTOTYPE_DNS_ZONE=prototype.example STAFF_CALLBACK_ACTION=remove bash infra/deployment/sync-staff-callbacks.sh > "$dir/output"
+jq -e '.web.redirectUris == ["https://localhost/signin-oidc"]' "$dir/state" >/dev/null
 # Report the test result or a focused failure reason to the test runner.
 echo "Staff callback synchronization tests passed."

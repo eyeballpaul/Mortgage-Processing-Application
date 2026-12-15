@@ -9,6 +9,11 @@ For day-to-day code changes, use the
 [beginner's release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype);
 pushes run checks but do not build images or deploy.
 
+For optional public custom domains, follow the
+[DNS and certificates runbook](components/infrastructure/public-dns.md).
+The public zone is retained and incurs charges even when the prototype is
+deleted. This path has mock tests but has not yet been validated live.
+
 ## One-time setup
 
 Do this once after the interactive quickstart. An Azure role administrator,

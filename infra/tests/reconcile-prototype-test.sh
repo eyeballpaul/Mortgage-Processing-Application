@@ -90,6 +90,9 @@ case "$1" in
     if [[ "${TEST_FAIL_SERVICE:-}" == "${STACK_SERVICE:-}" ]]; then exit 1; fi ;;
   infra/deployment/deploy-image.sh)
     if [[ "${TEST_FAIL_BOOTSTRAP:-false}" == true && "$RELEASE_SERVICE" == database-bootstrap ]]; then exit 1; fi ;;
+  infra/deployment/prototype-dns.sh)
+    echo "dns ${DNS_ACTION:-}" >> "$TEST_LOG"
+    if [[ "${TEST_FAIL_DNS_CHECK:-false}" == true && "${DNS_ACTION:-}" == check ]]; then exit 1; fi ;;
   infra/deployment/sync-staff-callbacks.sh) : ;;
   *) echo "Unexpected helper: $*" >&2; exit 1 ;;
 esac
@@ -142,6 +145,21 @@ grep -q 'deploy-image.sh .*mortgage-api' "$TEST_LOG"
 grep -q 'deploy-image.sh .*staff-web' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'app-stack.sh .*retired delete' "$TEST_LOG"
+
+: > "$TEST_LOG"
+PROTOTYPE_DNS_ZONE=prototype.example /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output"
+check_line="$(grep -n '^dns check$' "$TEST_LOG" | cut -d: -f1)"
+foundation_line="$(grep -n '^helper infra/deployment/foundation-stack.sh' "$TEST_LOG" | head -n 1 | cut -d: -f1)"
+bind_line="$(grep -n '^dns bind$' "$TEST_LOG" | cut -d: -f1)"
+callback_line="$(grep -n '^helper infra/deployment/sync-staff-callbacks.sh' "$TEST_LOG" | cut -d: -f1)"
+[[ "$check_line" -lt "$foundation_line" && "$foundation_line" -lt "$bind_line" && "$bind_line" -lt "$callback_line" ]]
+: > "$TEST_LOG"
+if PROTOTYPE_DNS_ZONE=prototype.example TEST_FAIL_DNS_CHECK=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  echo "Reconciled after the DNS preflight failed." >&2; exit 1
+fi
+if grep -q '^helper infra/deployment/foundation-stack.sh' "$TEST_LOG"; then
+  echo "Changed infrastructure after DNS preflight failed." >&2; exit 1
+fi
 
 : > "$TEST_LOG"
 if TEST_FAIL_TRAINING=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then

@@ -74,6 +74,9 @@ fi
 DEPLOYMENT_MODE="$(mode_read)"
 export DEPLOYMENT_MODE
 echo "Preserving the existing $DEPLOYMENT_MODE mode for web apps and APIs."
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
+  DNS_ACTION=check bash infra/deployment/prototype-dns.sh
+fi
 
 # Keep stack parameters, plans and image manifests in a private temporary directory.
 # Perform the next required step in prototype infrastructure and application reconciliation.
@@ -280,9 +283,15 @@ for service in "${app_services[@]}"; do
       bash infra/deployment/deploy-image.sh
   fi
   # Gate prototype reconciliation on the prerequisite being checked here.
+done
+
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
+  DNS_ACTION=bind bash infra/deployment/prototype-dns.sh
+fi
+for service in "${app_services[@]}"; do
   if [[ "$service" == staff-web ]]; then
-    # Perform the next required step in prototype reconciliation.
     bash infra/deployment/sync-staff-callbacks.sh
+    break
   fi
 done
 

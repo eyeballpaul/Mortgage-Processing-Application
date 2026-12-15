@@ -43,26 +43,44 @@ fi
 signin="https://$hostname/signin-oidc"
 # Capture the validated signout for subsequent staff application callback synchronization steps.
 signout="https://$hostname/signout-callback-oidc"
+callbacks="$(jq -cn --arg signin "$signin" --arg signout "$signout" '[$signin, $signout]')"
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
+  if [[ ! "$PROTOTYPE_DNS_ZONE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+    echo "Invalid public DNS zone." >&2
+    exit 1
+  fi
+  custom_host="staff.$PROTOTYPE_DNS_ZONE"
+  if [[ "$action" == add ]] && ! jq -e --arg host "$custom_host" '
+    any(.properties.configuration.ingress.customDomains[]?;
+      .name == $host and .bindingType == "SniEnabled" and (.certificateId | type == "string" and length > 0))
+  ' <<< "$app" >/dev/null; then
+    echo "The custom staff hostname does not have a verified TLS binding." >&2
+    exit 1
+  fi
+  callbacks="$(jq -c --arg host "$custom_host" \
+    '. + ["https://" + $host + "/signin-oidc", "https://" + $host + "/signout-callback-oidc"]' <<< "$callbacks")"
+fi
 # Capture the validated registration for subsequent staff application callback synchronization steps.
 registration="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
 # Capture the validated object id for subsequent staff application callback synchronization steps.
 object_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$registration")"
 # Prepare the smallest Graph patch while preserving unrelated registration settings.
 # Capture the validated update for subsequent staff application callback synchronization steps.
-update="$(jq -ce --arg signin "$signin" --arg signout "$signout" --arg action "$action" '
+update="$(jq -ce --argjson callbacks "$callbacks" --arg action "$action" '
   (.web.redirectUris // []) as $uris |
   if ($uris | type == "array" and all(.[]; type == "string")) and
     ((.web.redirectUriSettings // []) | type == "array" and all(.[]; .index == null)) then
     {web: (((.web // {}) | del(.redirectUriSettings)) + {redirectUris:
-      (if $action == "add" then $uris + [$signin, $signout] | unique
-       else $uris | map(select(. != $signin and . != $signout)) end)})}
+      (if $action == "add" then $uris + $callbacks | unique
+       else $uris | map(. as $uri | select(($callbacks | index($uri)) == null)) end)})}
   else error("Invalid or indexed staff redirect settings") end
 ' <<< "$registration")"
 # Avoid a write when both callbacks already have the requested state.
-if ! jq -e --arg signin "$signin" --arg signout "$signout" --arg action "$action" '
+if ! jq -e --argjson callbacks "$callbacks" --arg action "$action" '
   (.web.redirectUris // []) as $uris |
-  if $action == "add" then ($uris | index($signin)) != null and ($uris | index($signout)) != null
-  else ($uris | index($signin)) == null and ($uris | index($signout)) == null end
+  all($callbacks[]; . as $callback |
+    if $action == "add" then ($uris | index($callback)) != null
+    else ($uris | index($callback)) == null end)
 ' <<< "$registration" >/dev/null; then
   # Use the Azure or GitHub result required by staff callback synchronization.
   az rest --method patch --url "https://graph.microsoft.com/v1.0/applications/$object_id" \
@@ -74,11 +92,12 @@ if ! jq -e --arg signin "$signin" --arg signout "$signout" --arg action "$action
     # Record state needed by subsequent steps in staff callback synchronization.
     after="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
     # Gate staff callback synchronization on the prerequisite being checked here.
-    if jq -e --argjson before "$registration" --arg signin "$signin" --arg signout "$signout" --arg action "$action" '
+    if jq -e --argjson before "$registration" --argjson callbacks "$callbacks" --arg action "$action" '
       .web as $web | (.web.redirectUris // []) as $uris |
-      (if $action == "add" then ($uris | index($signin)) != null and ($uris | index($signout)) != null
-       else ($uris | index($signin)) == null and ($uris | index($signout)) == null end) and
-      all(($before.web.redirectUris // [])[] | select($action == "add" or (. != $signin and . != $signout));
+      all($callbacks[]; . as $callback |
+        if $action == "add" then ($uris | index($callback)) != null
+        else ($uris | index($callback)) == null end) and
+      all(($before.web.redirectUris // [])[] | . as $uri | select($action == "add" or ($callbacks | index($uri)) == null);
         . as $old | ($uris | index($old)) != null) and
       all((($before.web // {}) | to_entries[] | select(.key != "redirectUris" and .key != "redirectUriSettings"));
         . as $entry | $web[$entry.key] == $entry.value)

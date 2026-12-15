@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by application deployment stack reconciliation.
 source infra/deployment/services.sh
+source infra/deployment/custom-domain-bindings.sh
 
 # Fail fast when required configuration is unavailable for application deployment stack reconciliation.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -296,6 +297,13 @@ case "$STACK_ACTION" in
         echo "$resource_name does not match the planned owned resource, tags and image." >&2
         # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
         exit 1
+      fi
+      if [[ "$STACK_SERVICE" == staff-web || "$STACK_SERVICE" == mortgages-web ]]; then
+        domains="$(custom_domain_bindings <<< "$app")"
+        if ! jq -e --argjson domains "$domains" '.parameters.customDomains.value == $domains' "$STACK_PARAMETERS" >/dev/null; then
+          echo "$resource_name custom domains changed since parameters were generated; retry deployment." >&2
+          exit 1
+        fi
       fi
     # Handle the fallback path when the preceding prerequisite did not pass.
     else

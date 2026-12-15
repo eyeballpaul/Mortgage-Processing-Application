@@ -34,13 +34,17 @@ case "$*" in
   "group show --name test-rg --query location --output tsv") echo uksouth ;;
   "group create --name test-rg --location uksouth --output none") exit 0 ;;
   "containerapp list --resource-group test-rg --output json")
-    if [[ "${TEST_LEGACY_APP:-false}" == true ]]; then
+    if [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
+      echo '[{"name":"staff-web","properties":{"template":{"scale":{"minReplicas":0,"maxReplicas":1}}}}]'
+    elif [[ "${TEST_LEGACY_APP:-false}" == true ]]; then
       echo '[{"name":"mortgage-api","properties":{"template":{"containers":[{"env":[]}]}}}]'
     else
       echo '[]'
     fi ;;
   "containerapp show --resource-group test-rg --name mortgage-api --output json")
     echo '{"properties":{"managedEnvironmentId":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"}}' ;;
+  "containerapp show --resource-group test-rg --name staff-web --output json")
+    echo '{"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]}}}}' ;;
   "containerapp job list --resource-group test-rg --output json")
     if [[ "${TEST_LEGACY_PUBLISHER_JOB:-false}" == true ]]; then
       echo '[{"name":"mortgage-demo-env-outbox-publisher"}]'
@@ -79,6 +83,9 @@ case "$*" in
           .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and
           .parameters.deploymentMode.value == (env.DEPLOYMENT_MODE // "cold")' \
           "$parameter_file" > /dev/null
+        if [[ "$*" == *"deployApps=true"* && "${TEST_WEB_DOMAIN:-false}" == true ]]; then
+          jq -e '.parameters.staffCustomDomains.value == [{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}] and .parameters.customerCustomDomains.value == []' "$parameter_file" >/dev/null
+        fi
       fi
     done
     if [[ -n "${TEST_DEPLOY_FAILURE_NAME:-}" && "$*" == *"--name $TEST_DEPLOY_FAILURE_NAME "* ]]; then
@@ -252,6 +259,12 @@ if grep -q '^gh ' "$TEST_LOG"; then
   echo "Manual GitHub mode called gh." >&2;
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
+
+# Redeployment passes existing TLS bindings through to the application templates.
+reset_state
+printf cold > "$TEST_STATE/mode"
+printf '%s' "$inputs" | TEST_WEB_DOMAIN=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
+grep -q 'containerapp show --resource-group test-rg --name staff-web' "$TEST_LOG"
 
 # A private setup file avoids prompts but must match the currently selected subscription and tenant.
 # Set up or exercise the behavior covered by this regression test.

@@ -923,6 +923,29 @@ if [[ "$bootstrap_succeeded" != true ]]; then
   exit 1
 fi
 
+# Preserve existing bindings when redeploying the public apps.
+source infra/deployment/custom-domain-bindings.sh
+existing_web_apps="$(az containerapp list --resource-group "$resource_group" --output json)"
+if ! jq -e 'type == "array"' <<< "$existing_web_apps" >/dev/null; then
+  echo "Could not verify existing web apps; refusing deployment." >&2
+  exit 1
+fi
+for web_app in staff-web mortgages-web; do
+  count="$(jq -er --arg name "$web_app" '[.[] | select(.name == $name)] | length' <<< "$existing_web_apps")"
+  domains='[]'
+  if [[ "$count" == 1 ]]; then
+    current_app="$(az containerapp show --resource-group "$resource_group" --name "$web_app" --output json)"
+    domains="$(custom_domain_bindings <<< "$current_app")"
+  elif [[ "$count" != 0 ]]; then
+    echo "Duplicate web apps named $web_app; refusing deployment." >&2
+    exit 1
+  fi
+  if [[ "$web_app" == staff-web ]]; then param=staffCustomDomains; else param=customerCustomDomains; fi
+  updated_parameters="$(jq -ce --arg param "$param" --argjson domains "$domains" \
+    '.parameters[$param] = {value: $domains}' "$parameter_file")"
+  printf '%s\n' "$updated_parameters" > "$parameter_file"
+done
+
 # Deploy the public web apps and private APIs after successful database bootstrap.
 # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
 echo "Deploying applications..."

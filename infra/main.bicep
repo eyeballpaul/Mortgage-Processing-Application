@@ -71,6 +71,9 @@ param mortgageApiAppName string
 // Container App name for the staff web app.
 param staffWebAppName string
 
+param staffCustomDomains array = []
+param customerCustomDomains array = []
+
 // Identifies the existing Entra API registration, so apps can request API tokens.
 @description('Application/client ID of the Mortgage API Entra app registration.')
 // Entra application client ID identifying Mortgage API.
@@ -510,6 +513,7 @@ module staffWeb './apps/staff-web.bicep' = if (deployApps) {
     storageName: foundation.outputs.storageName
     // Passes name assigned to this Container App.
     appName: staffWebAppName
+    customDomains: staffCustomDomains
     // Passes entra application client ID identifying Mortgage API.
     mortgageApiClientId: mortgageApiClientId
     // Passes entra application client ID identifying the staff web app.
@@ -561,6 +565,7 @@ module mortgagesWeb './apps/mortgages-web.bicep' = if (deployApps) {
     storageName: foundation.outputs.storageName
     // Passes name assigned to this Container App.
     appName: mortgagesWebAppName
+    customDomains: customerCustomDomains
     // Passes entra application client ID identifying Mortgage API.
     mortgageApiClientId: mortgageApiClientId
     operatorHealthKey: operatorHealthKey

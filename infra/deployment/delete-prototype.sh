@@ -67,7 +67,8 @@ fi
 classify() {
   # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -ce --arg group "$group_id" --arg registry "$AZURE_CONTAINER_REGISTRY" \
-    --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" --arg vault "${RESEND_VAULT_NAME:-}" '
+    --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" --arg vault "${RESEND_VAULT_NAME:-}" \
+    --arg public_zone "${PROTOTYPE_DNS_ZONE:-}" '
     [ .[] | select((.type | ascii_downcase) == "microsoft.resources/deploymentstacks" and
       .tags["pd-owner"] == "mortgage-prototype" and
       (.name | startswith("pd-app-")) and
@@ -105,6 +106,9 @@ classify() {
       elif $type == "microsoft.storage/storageaccounts" and ($name == ($storage | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.servicebus/namespaces" and ($name | test("^mortgage-sb-[a-z0-9]{13}$")) and tagged then "data"
       elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "retain"
+      elif $type == "microsoft.network/dnszones" and $public_zone != "" and
+        $name == ($public_zone | ascii_downcase) and .tags.application == "pd-mortgages-demo" and
+        .tags.managedBy == "prototype-dns" and .tags["pd-owner"] == "mortgage-prototype" then "retain"
       elif $type == "microsoft.containerregistry/registries" and ($name == ($registry | ascii_downcase)) and tagged then "data"
       elif $type == "microsoft.network/virtualnetworks" and $name == "mortgage-demo-env-vnet" and tagged then "network"
       elif $type == "microsoft.network/privatednszones" and
@@ -148,6 +152,13 @@ classify() {
           then .category = "retain"
           elif any($classified[];
             (.id | ascii_downcase) as $parent |
+            .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones" and
+            ($id | startswith($parent + "/"))) and
+            ((.type | ascii_downcase) | test("^microsoft.network/dnszones/(ns|soa|cname|txt)$")) and
+            ((.name | ascii_downcase) | test("/(@|staff|apply|asuid[.]staff|asuid[.]apply)$"))
+          then .category = "retain"
+          elif any($classified[];
+            (.id | ascii_downcase) as $parent |
             (.category == "apps" or .category == "environment" or .category == "endpoints" or
              .category == "data" or .category == "network" or .category == "dns" or .category == "logs") and
             ($id | startswith($parent + "/")))
@@ -168,6 +179,11 @@ if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
   # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -r '.[] | select(.category == "unknown") | .id' <<< "$resources" >&2
   # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
+  exit 1
+fi
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]] && ! jq -e \
+  '[.[] | select(.category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")] | length == 1' <<< "$resources" >/dev/null; then
+  echo "The configured public DNS zone is missing or not owned; nothing has been deleted." >&2
   exit 1
 fi
 
@@ -251,6 +267,11 @@ while IFS= read -r zone_name; do
 # Perform the next required step in guarded prototype cleanup workflow.
 done < <(jq -r '.[] | select(.category == "dns") | .name' <<< "$resources")
 
+# Validate public records before changing callbacks or resources.
+if jq -e 'any(.[]; .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")' <<< "$resources" >/dev/null; then
+  DNS_ACTION=check-cleanup bash "$(dirname "$0")/prototype-dns.sh"
+fi
+
 # Remove only this deployment's staff callback URLs, preserving other app registrations settings.
 # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsoft.app/containerapps" and (.name | ascii_downcase) == "staff-web")' <<< "$resources" >/dev/null; then
@@ -282,17 +303,22 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
   signin="https://$staff_fqdn/signin-oidc"
   # Capture the validated signout for subsequent guarded prototype cleanup workflow steps.
   signout="https://$staff_fqdn/signout-callback-oidc"
+  callbacks="$(jq -cn --arg signin "$signin" --arg signout "$signout" '[$signin, $signout]')"
+  if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
+    callbacks="$(jq -c --arg host "staff.$PROTOTYPE_DNS_ZONE" \
+      '. + ["https://" + $host + "/signin-oidc", "https://" + $host + "/signout-callback-oidc"]' <<< "$callbacks")"
+  fi
   # Capture the validated staff update for subsequent guarded prototype cleanup workflow steps.
-  staff_update="$(jq -ce --arg signin "$signin" --arg signout "$signout" '
+  staff_update="$(jq -ce --argjson callbacks "$callbacks" '
     (.web.redirectUris // []) as $uris |
     if ($uris | type == "array" and all(.[]; type == "string")) and
        ((.web.redirectUriSettings // []) | type == "array" and all(.[]; .index == null)) then
-      {web: (((.web // {}) | del(.redirectUriSettings)) + {redirectUris:($uris | map(select(. != $signin and . != $signout)))})}
+      {web: (((.web // {}) | del(.redirectUriSettings)) + {redirectUris:($uris | map(. as $uri | select(($callbacks | index($uri)) == null)))})}
     else error("Invalid or indexed staff redirect settings") end
   ' <<< "$staff_app")"
   # Gate guarded prototype cleanup on the prerequisite being checked here.
-  if jq -e --arg signin "$signin" --arg signout "$signout" '
-    (.web.redirectUris // []) as $uris | ($uris | index($signin)) != null or ($uris | index($signout)) != null
+  if jq -e --argjson callbacks "$callbacks" '
+    (.web.redirectUris // []) as $uris | any($callbacks[]; . as $callback | ($uris | index($callback)) != null)
   ' <<< "$staff_app" >/dev/null; then
     # Use the Azure or GitHub result required by guarded prototype cleanup.
     az rest --method patch --url "https://graph.microsoft.com/v1.0/applications/$staff_id" --body "$staff_update" --output none
@@ -303,10 +329,10 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
       # Record state needed by subsequent steps in guarded prototype cleanup.
       staff_after="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
       # Gate guarded prototype cleanup on the prerequisite being checked here.
-      if jq -e --argjson before "$staff_app" --arg signin "$signin" --arg signout "$signout" '
+      if jq -e --argjson before "$staff_app" --argjson callbacks "$callbacks" '
         .web as $web | (.web.redirectUris // []) as $uris |
-        ($uris | index($signin)) == null and ($uris | index($signout)) == null and
-        all(($before.web.redirectUris // [])[] | select(. != $signin and . != $signout);
+        all($callbacks[]; . as $callback | ($uris | index($callback)) == null) and
+        all(($before.web.redirectUris // [])[] | . as $uri | select(($callbacks | index($uri)) == null);
           . as $old | ($uris | index($old)) != null) and
         all((($before.web // {}) | to_entries[] | select(.key != "redirectUris" and .key != "redirectUriSettings")); . as $entry | $web[$entry.key] == $entry.value)
       ' <<< "$staff_after" >/dev/null; then
@@ -326,6 +352,33 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
       exit 1
     fi
   fi
+elif [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
+  # Without the app, its registration ownership cannot be checked safely.
+  staff_app="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
+  public_records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" \
+    --zone-name "$PROTOTYPE_DNS_ZONE" --output json)"
+  if ! jq -en --argjson app "$staff_app" --argjson records "$public_records" \
+    --arg host "staff.$PROTOTYPE_DNS_ZONE" '
+      ($app.web.redirectUris // []) as $uris |
+      if ($uris | type != "array" or any(.[]; type != "string")) then
+        error("Invalid staff redirect URI list")
+      else
+        ([$host] + [$records[] | select(.name == "staff" and
+          (.type | ascii_downcase) == "microsoft.network/dnszones/cname") | .cnameRecord.cname]) as $hosts |
+        all($hosts[]; . as $hostname |
+          all(["/signin-oidc", "/signout-callback-oidc"][]; . as $path |
+            ($uris | index("https://" + $hostname + $path)) == null))
+      end
+    ' >/dev/null; then
+    echo "Staff app is missing and its callbacks cannot be safely removed; inspect the app registration before retrying." >&2
+    exit 1
+  fi
+  echo "Staff app is missing; inspect the app registration for any older generated-host callbacks." >&2
+fi
+
+# Remove owned public records before deleting their Container App targets.
+if jq -e 'any(.[]; .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")' <<< "$resources" >/dev/null; then
+  DNS_ACTION=cleanup bash "$(dirname "$0")/prototype-dns.sh"
 fi
 
 # Detach ownership before deleting resources directly in dependency order.
@@ -384,11 +437,11 @@ if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   exit 1
 fi
 # Provide the operator with status or guidance for guarded prototype cleanup.
-echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account and configured Resend vault remain."
+echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account, configured Resend vault and configured public DNS zone remain."
 # Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
 # Gate guarded prototype cleanup on the prerequisite being checked here.
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   # Provide the operator with status or guidance for guarded prototype cleanup.
-  printf '## Prototype resources deleted\n\nResource group, managed identities and configured Resend vault retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
+  printf '## Prototype resources deleted\n\nResource group, managed identities, Document Intelligence account, configured Resend vault and configured public DNS zone retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

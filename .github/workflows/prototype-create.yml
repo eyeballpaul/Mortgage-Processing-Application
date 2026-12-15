@@ -59,13 +59,21 @@ jobs:
           RESEND_RECIPIENT: ${{ secrets.RESEND_RECIPIENT }}
           RESEND_DAILY_LIMIT: ${{ vars.RESEND_DAILY_LIMIT }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
+          PROTOTYPE_DNS_ZONE: ${{ vars.PROTOTYPE_DNS_ZONE }}
         run: |
           if [[ ! "$DEPLOYMENT_FINGERPRINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "Set DEPLOYMENT_FINGERPRINT_KEY to 32 random bytes encoded as hexadecimal before creating." >&2
             exit 1
           fi
+          if [[ -n "$PROTOTYPE_DNS_ZONE" ]]; then
+            DNS_ACTION=check bash infra/deployment/prototype-dns.sh
+          fi
           bash infra/quickstart-deploy.sh
           bash infra/deployment/initialize-stacks.sh
+          if [[ -n "$PROTOTYPE_DNS_ZONE" ]]; then
+            DNS_ACTION=bind bash infra/deployment/prototype-dns.sh
+            bash infra/deployment/sync-staff-callbacks.sh
+          fi
       - name: Check customer deep health
         env:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}

@@ -64,7 +64,10 @@ Analytics workspace and its logs. The workspace is permanently deleted so its
 name can be reused. It retains the resource group, nine managed identities,
 group-scoped permissions and, if configured, the tagged Resend vault and its
 key. It also retains the Document Intelligence F0 account and its classifier;
-the separate fictional-training storage account is deleted. If it finds an unrecognized resource or a resource
+the separate fictional-training storage account is deleted. An optional owned
+public DNS zone is also retained and billed; its owned app records are removed
+before the apps. See the [public DNS runbook](components/infrastructure/public-dns.md).
+If it finds an unrecognized resource or a resource
 without the expected prototype tags, it stops **before deleting resources** and
 lists the resource for review; a billable resource may remain. Child resources
 of a recognized prototype resource can be deleted with their parent, even if
@@ -72,7 +75,8 @@ they were not individually created by the prototype. It removes the
 private DNS virtual network links within recognized zones before deleting the
 VNet and DNS zones, including links not created by the prototype. It removes the
 current deployed staff app's two callback URIs while preserving other staff
-registration settings. Older callbacks from previous deployments must be
+registration settings. When configured, it also removes the two prototype
+custom-domain callbacks. Older callbacks from previous deployments must be
 reviewed separately.
 
 The prototype Mortgage API seeds 12 fictional applications and associated

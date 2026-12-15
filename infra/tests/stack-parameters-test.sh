@@ -33,7 +33,9 @@ case "$*" in
   "sql server show "*) echo '{"fullyQualifiedDomainName":"sql.database.windows.net"}' ;;
   "servicebus namespace list "*) echo '[{"name":"mortgage-sb-123456789abcd","serviceBusEndpoint":"https://sb.servicebus.windows.net:443/"}]' ;;
   "containerapp list "*)
-    if [[ "${STACK_TARGET:-}" == outbox-publisher ]]; then
+    if [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
+      echo '[{"name":"staff-web"}]'
+    elif [[ "${STACK_TARGET:-}" == outbox-publisher ]]; then
       echo '[{"name":"outbox-publisher"}]'
     else
       echo '[{"name":"eligibility-api"}]'
@@ -42,6 +44,8 @@ case "$*" in
   "containerapp job show "*) echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"}}' ;;
   "containerapp show "*)
     if [[ "$*" == *"--query properties.configuration.ingress.fqdn"* ]]; then echo app.internal.example
+    elif [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
+      echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"},"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]}}}}'
     else echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"}}'; fi ;;
   "bicep build "*)
     if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
@@ -54,7 +58,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"customDomains":{"type":"array","defaultValue":[]},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -141,6 +145,17 @@ fi
 jq -e '.parameters.registryServer.value == "test.azurecr.io"' "$STACK_PARAMETERS" >/dev/null
 
 # Web apps, APIs and the bootstrap job share the single Container Apps environment.
+TEST_WEB_DOMAIN=true STACK_TARGET=staff-web STACK_IMAGE=test.azurecr.io/staff-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.customDomains.value == [{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]' "$STACK_PARAMETERS" >/dev/null
+
+# Reject bindings that cannot be safely preserved.
+source infra/deployment/custom-domain-bindings.sh
+if custom_domain_bindings <<< '{"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example","bindingType":"SniEnabled"}]}}}}' > "$dir/output" 2>&1; then
+  echo "Accepted a TLS binding without its certificate." >&2
+  exit 1
+fi
+
 # Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"

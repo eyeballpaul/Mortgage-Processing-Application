@@ -9,6 +9,7 @@ cd "$(dirname "$0")/../.."
 source infra/deployment/services.sh
 source infra/deployment/resend-settings.sh
 source infra/deployment/deployment-mode.sh
+source infra/deployment/custom-domain-bindings.sh
 
 # Fail fast when required configuration is unavailable for deployment parameter generation.
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
@@ -297,13 +298,17 @@ else
     # Stop deployment parameter generation when the current validation or operation cannot safely continue.
     exit 1
   fi
+  custom_domains='[]'
+  if [[ "$count" == 1 && ( "$STACK_TARGET" == staff-web || "$STACK_TARGET" == mortgages-web ) ]]; then
+    custom_domains="$(custom_domain_bindings <<< "$app")"
+  fi
   # Translate discovered Azure values and configured secrets into template parameter names.
   jq -n --argjson identities "$identities" --argjson tags "$tags" --arg group "$group_id" \
     --arg registry "$registry" --arg sql "$sql_fqdn" --arg sb_name "$servicebus_name" \
     --arg sb_fqdn "$servicebus_fqdn" --arg target "$STACK_TARGET" --arg image "$STACK_IMAGE" \
     --arg location "$location" --arg products_fqdn "$products_fqdn" \
     --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" \
-    --arg environment "$environment_name" '
+    --arg environment "$environment_name" --argjson domains "$custom_domains" '
     def identity($suffix):
       [ $identities[] | select(.name == ("mortgage-demo-env-" + $suffix)) ] |
       if length == 1 then
@@ -347,7 +352,7 @@ else
       environmentName:"mortgage-demo-env", otlpEndpoint:(env.OTLP_ENDPOINT // ""),
       otlpProtocol:(env.OTLP_PROTOCOL | if . == null or . == "" then "grpc" else . end),
       deploymentMode:env.DEPLOYMENT_MODE,
-      imageTag:"latest", imageRef:$image,
+      imageTag:"latest", imageRef:$image, customDomains:$domains,
       appTags:$tags, tags:$tags, location:$location
     }' > "$work/config.json"
 fi
