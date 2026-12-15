@@ -39,7 +39,7 @@
             message.className = "dip-slow-note";
             message.textContent = "This is taking longer than usual. The service may be starting up; please keep this page open.";
             loading.append(message);
-        }, 1200);
+        }, 2500);
 
         try {
             const response = await fetch(assessment.dataset.assessmentUrl, {

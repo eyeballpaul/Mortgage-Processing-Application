@@ -4,7 +4,7 @@
         return;
     }
 
-    const delayMilliseconds = 1200;
+    const delayMilliseconds = 2500;
     const pendingTimers = new Set();
 
     const scheduleNotice = event => {

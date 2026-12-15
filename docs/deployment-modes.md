@@ -12,7 +12,7 @@ The Bicep application modules support `deploymentMode` values `cold` and
 | Expected trade-off | Lower idle app compute; cold-start delay | Continuous app compute; fewer app cold starts |
 
 In the customer and staff web apps, same-tab links and form submissions show a
-waiting notice if the next page takes more than a second to load. This indicates
+waiting notice if the next page takes more than 2.5 seconds to load. This indicates
 a slow response, not necessarily a cold start. A direct first visit cannot show
 the notice until the app has returned its page.
 
