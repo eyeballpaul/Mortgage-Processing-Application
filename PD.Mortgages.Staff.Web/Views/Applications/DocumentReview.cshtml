@@ -41,11 +41,11 @@
     </section>
     <section class="staff-form-section">
         <h2>Upload a document</h2>
-        <form asp-action="UploadStaffDocument" asp-route-id="@Model.Application.Id" method="post" enctype="multipart/form-data">
+        <form class="staff-upload-form" asp-action="UploadStaffDocument" asp-route-id="@Model.Application.Id" method="post" enctype="multipart/form-data">
             <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
-            <label for="document">PDF, PNG or JPEG, up to 5 MB</label>
-            <input id="document" name="document" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
-            <button type="submit" class="btn btn-outline-primary">Upload</button>
+            <label class="form-label" for="document">PDF, PNG or JPEG, up to 5 MB</label>
+            <input class="form-control" id="document" name="document" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
+            <button type="submit" class="btn btn-outline-primary mt-3">Upload</button>
         </form>
     </section>
     <section class="staff-form-section">
@@ -62,7 +62,7 @@
                 MortgageDocumentType.ProofOfIdentity => ("DocumentKind", "Document type", "ExpiryDate", "Expiry date"),
                 _ => ("", "", "", "")
             };
-            <article class="staff-form-section">
+            <article class="staff-document-card">
                 <h3>@document.FileName</h3>
                 <p><a asp-action="DownloadDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id">View document</a></p>
                 <p>@(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {review.VerifiedBy} at {review.VerifiedAtUtc:u}")</p>
@@ -70,38 +70,44 @@
                 {
                     <p>Analysed @analysis.AnalyzedAtUtc.ToString("u") using @analysis.ClassifierId; classifier score @analysis.Confidence.ToString("P0"). Scores are not validated for real documents.</p>
                 }
-                <form asp-action="AnalyzeDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                <form class="staff-document-action" asp-action="AnalyzeDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
                     <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
                     <button class="btn btn-outline-primary" type="submit">Analyse document</button>
-                    <small>Replaces the current review and clears verification. Analysis can consume the free page allowance.</small>
+                    <p class="form-text mb-0">Replaces the current review and clears verification. Analysis can consume the free page allowance.</p>
                 </form>
-                <form asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                <form class="staff-document-action" asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
                     <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
-                    <label for="type-@document.Id">Assigned type</label>
-                    <select id="type-@document.Id" name="type">
+                    <label class="form-label" for="type-@document.Id">Assigned type</label>
+                    <select class="form-select" id="type-@document.Id" name="type" aria-describedby="type-help-@document.Id">
                         <option value="Unclassified" selected="@(type == MortgageDocumentType.Unclassified)">Unclassified</option>
                         @foreach (var (option, label) in requiredTypes)
                         {
                             <option value="@option" selected="@(type == option)">@label</option>
                         }
                     </select>
-                    <button class="btn btn-outline-primary" type="submit">Change type</button>
-                    <small>Changing the type clears saved values and verification.</small>
+                    <div class="form-text" id="type-help-@document.Id">Changing the type clears saved values and verification.</div>
+                    <button class="btn btn-outline-primary mt-3" type="submit">Change type</button>
                 </form>
                 @if (type != MortgageDocumentType.Unclassified)
                 {
                     var value1 = review?.Values.GetValueOrDefault(key1) ?? "";
                     var value2 = review?.Values.GetValueOrDefault(key2) ?? "";
-                    <form asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                    <form class="staff-document-action" asp-action="SaveDocumentReview" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
                         <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
                         <input type="hidden" name="type" value="@type" />
-                        <label for="value1-@document.Id">@label1</label>
-                        <input id="value1-@document.Id" name="value1" value="@value1" maxlength="500" />
-                        <label for="value2-@document.Id">@label2</label>
-                        <input id="value2-@document.Id" name="value2" value="@value2" maxlength="500" />
-                        <button class="btn btn-outline-primary" type="submit">Save values</button>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="value1-@document.Id">@label1</label>
+                                <input class="form-control" id="value1-@document.Id" name="value1" value="@value1" maxlength="500" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="value2-@document.Id">@label2</label>
+                                <input class="form-control" id="value2-@document.Id" name="value2" value="@value2" maxlength="500" />
+                            </div>
+                        </div>
+                        <button class="btn btn-outline-primary mt-3" type="submit">Save values</button>
                     </form>
-                    <form asp-action="VerifyDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
+                    <form class="staff-document-action" asp-action="VerifyDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
                         <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
                         <input type="hidden" name="verified" value="@(review?.VerifiedAtUtc is null ? "true" : "false")" />
                         <button class="btn btn-outline-primary" type="submit">@(review?.VerifiedAtUtc is null ? "Mark verified" : "Remove verification")</button>

@@ -28,6 +28,11 @@
 .staff-form-section:first-of-type { padding-top: 0; }
 .staff-form-section h2 { margin-bottom: .65rem; font-size: 1.2rem; }
 .staff-form-section > p { font-size: .91rem; }
+.staff-document-card { margin-top: 1rem; padding: 1.25rem; border: 1px solid #e0e6ed; border-radius: 10px; background: #f8fafc; }
+.staff-document-card h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.staff-document-card > p { margin-bottom: .6rem; font-size: .9rem; overflow-wrap: anywhere; }
+.staff-document-action { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e5eaf0; }
+.staff-document-action .form-text { font-size: .83rem; }
 .staff-submit-check { margin-top: 1.25rem; padding: 1rem; border-radius: 8px; background: #f5f7fa; font-weight: 650; }
 .staff-audit-heading { margin-top: 1.5rem; font-size: 1rem; }
 .staff-audit-list { display: grid; gap: .75rem; margin: .8rem 0 0; padding: 0; list-style: none; }
