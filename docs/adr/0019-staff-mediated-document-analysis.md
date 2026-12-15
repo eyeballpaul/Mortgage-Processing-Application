@@ -45,8 +45,12 @@ Use an explicitly staff-triggered, human-reviewed analysis flow:
   operations. Retain the F0 resource during guarded prototype cleanup but
   delete the separate training storage.
 
-The prototype uses a 0.85 score threshold and evaluates six generated holdout
-documents. Neither is calibrated evidence of accuracy. A closed-set classifier
+The prototype originally used a 0.85 score threshold. A live evaluation
+classified all six generated holdouts correctly but scored them between 0.764
+and 0.825. The threshold was lowered to 0.70 for this fictional-data prototype
+at the owner's request; choosing it after seeing those scores is not an
+independent accuracy test. Neither the threshold nor the holdouts are calibrated
+evidence of accuracy. A closed-set classifier
 may assign an unrelated document a high score. Analysis is bounded to the F0
 file/page limits in code; unsupported, encrypted or oversized documents fail
 explicitly rather than being silently truncated.

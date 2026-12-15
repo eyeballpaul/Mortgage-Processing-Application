@@ -21,7 +21,7 @@ public sealed class AzureDocumentAnalysisEngine(
     ILogger<AzureDocumentAnalysisEngine> logger) : IDocumentAnalysisEngine
 {
     private const int MaximumBytes = 4_000_000;
-    private const double ClassificationThreshold = 0.85;
+    private const double ClassificationThreshold = 0.70;
     private const string ApiVersion = "2024-11-30";
     private static readonly TokenRequestContext TokenContext = new(["https://cognitiveservices.azure.com/.default"]);
 

@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -17,6 +18,7 @@ import urllib.request
 VERSION = "2024-11-30"
 CLASSIFIER = "mortgage-prototype-v1"
 CLASSES = ("proof-of-address", "proof-of-income", "proof-of-identity")
+CONFIDENCE_THRESHOLD = 0.70
 CONTAINER = "classifier-training"
 GENERATOR = Path(__file__).with_name("generate-samples.py")
 
@@ -124,7 +126,11 @@ def main():
         if exists(training_storage, ready_blob):
             download(training_storage, ready_blob, ready_file)
             ready = json.loads(ready_file.read_text())
-            if existing is None or ready != {"classifier": CLASSIFIER, "sampleSha256": fingerprint}:
+            legacy_ready = {"classifier": CLASSIFIER, "sampleSha256": fingerprint}
+            current_ready = {**legacy_ready, "confidenceThreshold": CONFIDENCE_THRESHOLD}
+            # Legacy markers were written only after evaluation at 0.85.
+            if existing is None or (ready != current_ready and
+                                    not (CONFIDENCE_THRESHOLD <= 0.85 and ready == legacy_ready)):
                 raise RuntimeError("Classifier or sample version differs from the verified training state.")
             print("Prototype classifier is already trained and evaluated.")
             return
@@ -162,9 +168,18 @@ def main():
                     {"base64Source": base64.b64encode(pdf.read_bytes()).decode("ascii")},
                     f"/documentintelligence/documentClassifiers/{CLASSIFIER}/analyzeResults/")
                 documents = result.get("analyzeResult", {}).get("documents", [])
-                if len(documents) != 1 or documents[0].get("docType") != kind or documents[0].get("confidence", 0) < 0.85:
-                    raise RuntimeError("The fictional evaluation failed; the classifier was not marked ready.")
-        ready_file.write_text(json.dumps({"classifier": CLASSIFIER, "sampleSha256": fingerprint}))
+                confidence = documents[0].get("confidence") if len(documents) == 1 else None
+                actual_type = documents[0].get("docType") if len(documents) == 1 else None
+                if (len(documents) != 1 or actual_type != kind or
+                        isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or
+                        not math.isfinite(confidence) or not CONFIDENCE_THRESHOLD <= confidence <= 1):
+                    raise RuntimeError(
+                        f"Fictional evaluation failed for {kind}/{pdf.name} "
+                        f"(document count: {len(documents)}, type: {actual_type}, confidence: {confidence}); "
+                        "the classifier was not marked ready."
+                    )
+        ready_file.write_text(json.dumps({"classifier": CLASSIFIER, "sampleSha256": fingerprint,
+                                          "confidenceThreshold": CONFIDENCE_THRESHOLD}))
         upload(training_storage, ready_blob, ready_file)
     print("Prototype classifier trained and evaluated on fictional examples only.")
 

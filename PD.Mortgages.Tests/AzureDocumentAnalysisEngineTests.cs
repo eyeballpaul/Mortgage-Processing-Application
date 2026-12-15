@@ -26,15 +26,19 @@ public sealed class AzureDocumentAnalysisEngineTests
         Assert.Equal(2, handler.Deletes);
     }
 
-    [Fact]
-    public async Task LowConfidenceStaysUnclassifiedAndSkipsExtraction()
+    [Theory]
+    [InlineData(0.699, false)]
+    [InlineData(0.70, true)]
+    [InlineData(0.84, true)]
+    public async Task ClassificationThresholdControlsExtraction(double confidence, bool classified)
     {
-        var handler = new Handler(0.84);
+        var handler = new Handler(confidence);
         var result = await CreateEngine(handler).AnalyzeAsync("sample.png", [1], TestContext.Current.CancellationToken);
-        Assert.Equal(MortgageDocumentType.Unclassified, result.Type);
-        Assert.Empty(result.Values);
-        Assert.Equal(1, handler.Starts);
-        Assert.Equal(1, handler.Deletes);
+        Assert.Equal(classified ? MortgageDocumentType.ProofOfIncome : MortgageDocumentType.Unclassified, result.Type);
+        if (classified) Assert.Equal("GBP 3000", result.Values["GrossPay"]);
+        else Assert.Empty(result.Values);
+        Assert.Equal(classified ? 2 : 1, handler.Starts);
+        Assert.Equal(classified ? 2 : 1, handler.Deletes);
     }
 
     [Fact]
