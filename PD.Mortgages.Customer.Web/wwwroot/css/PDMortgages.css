@@ -292,7 +292,7 @@ p { color: var(--pd-muted); }
     .main-content { padding-top: 1.2rem; padding-bottom: 2rem; }
     .hero-panel { grid-template-columns: 1fr; min-height: 0; padding: 1.7rem; }
     .hero-copy h1 { font-size: 2.55rem; }
-    .hero-art { min-height: 235px; margin-top: .5rem; transform: scale(.8); transform-origin: top center; }
+    .hero-art { min-height: 310px; margin-top: .5rem; transform: scale(.8); transform-origin: top center; }
     .benefits-section { padding: 2.6rem 0; }
     .benefit-grid, .dashboard-grid, .review-grid { grid-template-columns: 1fr; }
     .benefit-card { min-height: 0; }
