@@ -99,6 +99,34 @@ public sealed class StaffConcurrencyWebTests
         Assert.Null(transport.Version);
     }
 
+    [Theory]
+    [InlineData(false, "Document review saved; verify it after checking the document.")]
+    [InlineData(true, "Document marked as verified.")]
+    public async Task DocumentReviewConfirmationAppearsOnce(bool verify, string message)
+    {
+        var transport = new ConflictHandler { Submitted = true, IncludeDocuments = true, AcceptDocumentReview = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var reviewPath = $"/applications/{transport.Id}/document-review";
+        var page = await client.GetStringAsync(reviewPath, TestContext.Current.CancellationToken);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        var form = new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token),
+            new("expectedVersion", "7")
+        };
+        form.Add(verify ? new("verified", "true") : new("type", "ProofOfAddress"));
+        var action = verify ? "/verification" : "";
+
+        using var response = await client.PostAsync($"{reviewPath}/{transport.DocumentId}{action}",
+            new FormUrlEncodedContent(form), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        page = WebUtility.HtmlDecode(await client.GetStringAsync(response.Headers.Location, TestContext.Current.CancellationToken));
+        Assert.Single(Regex.Matches(page, Regex.Escape(message)).Cast<Match>());
+        Assert.DoesNotContain(message, await client.GetStringAsync(reviewPath, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task DocumentAnalysisRequiresAntiforgeryAndCarriesVersion()
     {
@@ -290,6 +318,7 @@ public sealed class StaffConcurrencyWebTests
         public bool Unavailable { get; init; }
         public bool IncludeDocuments { get; init; }
         public bool RejectAnalysis { get; init; }
+        public bool AcceptDocumentReview { get; init; }
         public int CreationCount { get; private set; }
         public int ProductLookupCount { get; private set; }
 
@@ -329,6 +358,9 @@ public sealed class StaffConcurrencyWebTests
                     });
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
             }
+            if (AcceptDocumentReview && request.Method == HttpMethod.Put &&
+                request.RequestUri!.AbsolutePath.Contains("/document-reviews/", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
             if (request.Method == HttpMethod.Put || request.RequestUri!.AbsolutePath.EndsWith("/decision", StringComparison.Ordinal))
             {
                 Version = request.Headers.GetValues("X-Expected-Version").Single();

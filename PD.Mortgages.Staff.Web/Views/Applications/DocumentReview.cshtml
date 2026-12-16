@@ -27,7 +27,6 @@
         <a class="btn btn-outline-secondary" asp-action="Edit" asp-route-id="@Model.Application.Id">Back to application</a>
     }
 </div>
-@if (TempData["Notice"] is string notice) { <div class="alert alert-success" role="status">@notice</div> }
 @if (TempData["UploadError"] is string uploadError) { <div class="alert alert-danger" role="alert">@uploadError</div> }
 @if (!analysisDocumentPresent && analysisNotice is not null) { <div class="alert alert-success" role="status">@analysisNotice</div> }
 @if (!analysisDocumentPresent && analysisError is not null) { <div class="alert alert-danger" role="alert">@analysisError</div> }
