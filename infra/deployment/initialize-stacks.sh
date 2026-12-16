@@ -61,11 +61,7 @@ for service in "${job_services[@]}" "${app_services[@]}"; do
   # Capture the repository mapping for the selected service image for subsequent deployment stack initialization steps.
   image="$(jq -er '.properties.template.containers | select(length == 1) |
     .[0].image | select(type == "string" and length > 0)' <<< "$app")"
-  # Record state needed by subsequent steps in stack initialization.
-  STACK_TARGET="$service" STACK_IMAGE="$image" bash infra/deployment/stack-parameters.sh
-  # Record state needed by subsequent steps in stack initialization.
-  STACK_SERVICE="$service" STACK_ACTION=apply STACK_IMAGE="$image" ALLOW_CREATE=true \
-    bash infra/deployment/app-stack.sh
+  apply_service_stack "$service" "$image" true
 done
 # Provide the operator with status or guidance for stack initialization.
 echo "Prototype deployment stack ownership initialized."

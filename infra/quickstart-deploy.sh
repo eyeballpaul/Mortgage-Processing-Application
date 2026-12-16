@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # Load shared helpers used by prototype deployment and prerequisite checks.
 source infra/deployment/services.sh
+source infra/deployment/pipeline.sh
 source infra/deployment/resend-settings.sh
 source infra/deployment/deployment-mode.sh
 source infra/deployment/mode-state.sh
@@ -688,6 +689,7 @@ deploy() {
   done
 }
 
+deployment_foundation() {
 # Reuse the requested SQL server rather than attempting to create a duplicate.
 # Capture the validated servers for subsequent prototype deployment and prerequisite checks steps.
 servers="$(az sql server list --resource-group "$resource_group" --output json)"
@@ -854,27 +856,19 @@ if [[ "$automated" != true ]]; then
   fi
 fi
 
+}
+
+deployment_prepare_images() {
 # Build every prototype image in ACR so the deployment host needs no local Docker daemon.
 # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
 echo "Building images in Azure Container Registry..."
-# Apply the prototype deployment and prerequisite checks step to every item in the declared set.
-for image_and_dockerfile in \
-  "database-bootstrap:PD.Mortgages.DatabaseBootstrap/Dockerfile" \
-  "mortgages-web:PD.Mortgages.Customer.Web/Dockerfile" \
-  "mortgages-staff-web:PD.Mortgages.Staff.Web/Dockerfile" \
-  "mortgages-api:PD.Mortgages.Api/Dockerfile" \
-  "notifications-worker:PD.Notifications.Worker/Dockerfile" \
-  "outbox-publisher:PD.Mortgages.OutboxPublisher/Dockerfile" \
-  "products-api:PD.Products.Api/Dockerfile" \
-  "eligibility-api:PD.Eligibility.Api/Dockerfile"; do
-  # Capture the repository mapping for the selected service image for subsequent prototype deployment and prerequisite checks steps.
-  image="${image_and_dockerfile%%:*}"
-  # Capture the validated dockerfile for subsequent prototype deployment and prerequisite checks steps.
-  dockerfile="${image_and_dockerfile#*:}"
-  # Apply or configure the Azure state needed for prototype deployment and prerequisite checks.
-  az acr build --registry "$registry" --image "$image:latest" --file "$dockerfile" .
-done
+}
 
+deployment_verify_images() {
+  :
+}
+
+deployment_bootstrap() {
 # Apply and wait for the private schema bootstrap before deploying dependent applications.
 # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
 echo "Deploying the private database bootstrap job..."
@@ -883,46 +877,11 @@ deploy mortgage-bootstrap false true false
 # Capture the validated job name for subsequent prototype deployment and prerequisite checks steps.
 job_name="$(az deployment group show --name mortgage-bootstrap --resource-group "$resource_group" \
   --query properties.outputs.databaseBootstrapJobName.value --output tsv)"
-# Capture the validated execution for subsequent prototype deployment and prerequisite checks steps.
-execution="$(az containerapp job start --name "$job_name" --resource-group "$resource_group" --query name --output tsv)"
-# Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-if [[ -z "$execution" || "$execution" == "None" ]]; then
-  # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-  echo "The bootstrap job did not return an execution name." >&2
-  # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-  exit 1
-fi
+run_bootstrap_job "$job_name" "$resource_group"
 
-# Capture the validated bootstrap succeeded for subsequent prototype deployment and prerequisite checks steps.
-bootstrap_succeeded=false
-# Apply the prototype deployment and prerequisite checks step to every item in the declared set.
-for ((attempt=1; attempt<=120; attempt++)); do
-  # Capture the exit status of the operation being handled for subsequent prototype deployment and prerequisite checks steps.
-  status="$(az containerapp job execution show --name "$job_name" --resource-group "$resource_group" \
-    --job-execution-name "$execution" --query properties.status --output tsv)"
-  case "$status" in
-    # Handle this input or result as a distinct branch of the workflow.
-    Succeeded)
-      # Complete this separate operation before continuing the workflow.
-      bootstrap_succeeded=true; break ;;
-    # Handle this input or result as a distinct branch of the workflow.
-    Failed|Stopped|Degraded)
-      # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-      echo "Database bootstrap execution $execution ended with status $status. Inspect the job logs in Azure." >&2
-      # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-      exit 1 ;;
-  esac
-  # Coordinate a required shell operation in prototype deployment and prerequisite checks.
-  sleep 15
-done
-# Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-if [[ "$bootstrap_succeeded" != true ]]; then
-  # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-  echo "Database bootstrap did not finish in time. Inspect execution $execution in Azure before retrying." >&2
-  # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-  exit 1
-fi
+}
 
+deployment_apps() {
 # Preserve existing bindings when redeploying the public apps.
 source infra/deployment/custom-domain-bindings.sh
 existing_web_apps="$(az containerapp list --resource-group "$resource_group" --output json)"
@@ -958,6 +917,9 @@ customer_url="$(az deployment group show --name mortgage-apps --resource-group "
 staff_url="$(az deployment group show --name mortgage-apps --resource-group "$resource_group" \
   --query properties.outputs.staffWebUrl.value --output tsv)"
 
+}
+
+deployment_finish() {
 # Register the deployed staff app callback URLs without removing existing redirect URIs.
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
 if [[ "$staff_url" != https://* ]]; then
@@ -1026,27 +988,7 @@ for url in "$customer_url" "$staff_url"; do
     # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
     exit 1
   fi
-  # Capture the validated ready for subsequent prototype deployment and prerequisite checks steps.
-  ready=false
-  # Apply the prototype deployment and prerequisite checks step to every item in the declared set.
-  for ((attempt=1; attempt<=60; attempt++)); do
-    # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-    if curl --silent --show-error --fail --max-time 10 "$url/health/ready" >/dev/null; then
-      # Capture the validated ready for subsequent prototype deployment and prerequisite checks steps.
-      ready=true
-      # Perform the next required step in prototype deployment and prerequisite checks.
-      break
-    fi
-    # Coordinate a required shell operation in prototype deployment and prerequisite checks.
-    sleep 10
-  done
-  # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-  if [[ "$ready" != true ]]; then
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "Readiness check failed for $url. Inspect the Container App logs." >&2
-    # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-    exit 1
-  fi
+  wait_for_web_readiness "$url"
 done
 
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
@@ -1079,3 +1021,6 @@ if [[ "$automated" == true && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   printf '## Prototype deployed\n\n- Customer: %s\n- Staff: %s\n\nResources remain billable until removed.\n' \
     "$customer_url" "$staff_url" >> "$GITHUB_STEP_SUMMARY"
 fi
+}
+
+run_deployment_pipeline create "$registry"

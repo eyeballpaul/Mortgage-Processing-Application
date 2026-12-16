@@ -276,6 +276,17 @@ if grep -q '^tag update\|^containerapp update ' "$TEST_LOG"; then
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
 
+: > "$TEST_LOG"
+if TEST_JOB_STATUS=Running RELEASE_SERVICE=database-bootstrap bash infra/deployment/release-service.sh > "$test_dir/output" 2>&1; then
+  echo "A timed-out bootstrap was accepted." >&2
+  exit 1
+fi
+grep -q 'timed out; inspect Azure before retrying' "$test_dir/output"
+if grep -q '^tag update\|^containerapp update ' "$TEST_LOG"; then
+  echo "A timed-out migration changed an app or success tag." >&2
+  exit 1
+fi
+
 # Planning compares live app revisions against a verified baseline and builds changed services only.
 # Configure the test inputs or expected state for the scenario under test.
 export APP_PLAN="$test_dir/app-plan.json" TEST_BASELINE_ALL="$GITHUB_SHA" TEST_BASELINE_DIGEST="$TEST_DIGEST"

@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by prototype infrastructure and application reconciliation.
 source infra/deployment/services.sh
+source infra/deployment/pipeline.sh
 source infra/deployment/mode-state.sh
 
 # Fail fast when required configuration is unavailable for prototype infrastructure and application reconciliation.
@@ -132,6 +133,7 @@ while IFS= read -r target; do
 done < <(jq -r '.[] | select(.tags["pd-owner"] == "mortgage-prototype" and
   (.name | startswith("pd-app-"))) | .tags["pd-target"]' <<< "$stacks")
 
+deployment_foundation() {
 # Reconcile shared infrastructure, plan changed services, then build only needed images.
 # Capture the validated STACK TARGET for subsequent prototype infrastructure and application reconciliation steps.
 STACK_TARGET=foundation bash infra/deployment/stack-parameters.sh
@@ -157,6 +159,9 @@ echo "Preparing the fictional document classifier..."
 python3 infra/document-analysis/train-classifier.py
 # Preserve the exact foundation inputs while application parameters are generated.
 cp -- "$STACK_PARAMETERS" "$work/foundation-parameters.json"
+}
+
+deployment_prepare_images() {
 # Perform the next required step in prototype infrastructure and application reconciliation.
 bash infra/deployment/plan-apps.sh
 # Gate prototype infrastructure and application reconciliation on the prerequisite expressed in this condition.
@@ -166,8 +171,9 @@ if [[ ! -f "$APP_PLAN" ]]; then
   # Stop prototype infrastructure and application reconciliation when the current validation or operation cannot safely continue.
   exit 1
 fi
-# Perform the next required step in prototype infrastructure and application reconciliation.
-bash infra/deployment/build-images.sh
+}
+
+deployment_verify_images() {
 # Gate prototype infrastructure and application reconciliation on the prerequisite expressed in this condition.
 if ! jq -e --arg commit "$GITHUB_SHA" --arg registry "$AZURE_CONTAINER_REGISTRY" \
   '.commit == $commit and .registry == $registry and (.images | type == "object")' "$RELEASE_MANIFEST" >/dev/null; then
@@ -199,7 +205,9 @@ image_for_build() {
   # Provide the operator with status or guidance for prototype reconciliation.
   printf '%s/%s@%s\n' "$registry" "$repository" "$digest"
 }
+}
 
+deployment_bootstrap() {
 # Ensure the bootstrap stack exists, run changed migrations, and mark the foundation only
 # after the migration succeeds so retries do not repeat completed database work.
 bootstrap_image="$(jq -r '.bootstrap.sourceImage' "$APP_PLAN")"
@@ -213,10 +221,7 @@ if [[ -z "$bootstrap_image" ]]; then
   bootstrap_image="$(image_for_build database-bootstrap)"
 fi
 # Record state needed by subsequent steps in prototype reconciliation.
-STACK_TARGET=database-bootstrap STACK_IMAGE="$bootstrap_image" bash infra/deployment/stack-parameters.sh
-# Record state needed by subsequent steps in prototype reconciliation.
-STACK_SERVICE=database-bootstrap STACK_ACTION=apply STACK_IMAGE="$bootstrap_image" \
-  ALLOW_CREATE="$bootstrap_missing" bash infra/deployment/app-stack.sh
+apply_service_stack database-bootstrap "$bootstrap_image" "$bootstrap_missing"
 
 # Record state needed by subsequent steps in prototype reconciliation.
 foundation="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name pd-foundation --output json)"
@@ -245,6 +250,9 @@ if [[ "$(jq -r '.bootstrapBuild' "$APP_PLAN")" == true || "$migrated_sha" != "$f
     bash infra/deployment/foundation-stack.sh
 fi
 
+}
+
+deployment_apps() {
 # Apply each app's stack, then release its digest when the plan requires an update.
 for service in "${app_services[@]}"; do
   # Record state needed by subsequent steps in prototype reconciliation.
@@ -270,10 +278,7 @@ for service in "${app_services[@]}"; do
         exit 1 ;;
   esac
   # Record state needed by subsequent steps in prototype reconciliation.
-  STACK_TARGET="$service" STACK_IMAGE="$app_image" bash infra/deployment/stack-parameters.sh
-  # Record state needed by subsequent steps in prototype reconciliation.
-  STACK_SERVICE="$service" STACK_ACTION=apply STACK_IMAGE="$app_image" ALLOW_CREATE="$allow_create" \
-    bash infra/deployment/app-stack.sh
+  apply_service_stack "$service" "$app_image" "$allow_create"
   # Gate prototype reconciliation on the prerequisite being checked here.
   if [[ "$status" != unchanged ]]; then
     # Record state needed by subsequent steps in prototype reconciliation.
@@ -285,6 +290,9 @@ for service in "${app_services[@]}"; do
   # Gate prototype reconciliation on the prerequisite being checked here.
 done
 
+}
+
+deployment_finish() {
 if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
   DNS_ACTION=bind bash infra/deployment/prototype-dns.sh
 fi
@@ -322,3 +330,6 @@ done < <(jq -r '.[] | select(.tags["pd-owner"] == "mortgage-prototype" and
 
 # Provide the operator with status or guidance for prototype reconciliation.
 echo "Prototype reconciliation completed. Verify application behaviour and review Azure costs."
+}
+
+run_deployment_pipeline reconcile "$AZURE_CONTAINER_REGISTRY"

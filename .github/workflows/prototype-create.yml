@@ -68,7 +68,9 @@ jobs:
           if [[ -n "$PROTOTYPE_DNS_ZONE" ]]; then
             DNS_ACTION=check bash infra/deployment/prototype-dns.sh
           fi
+          echo "Create: validate prerequisites, reserve the selected mode and deploy all resources."
           bash infra/quickstart-deploy.sh
+          echo "Create: initialize deployment stack ownership and baselines."
           bash infra/deployment/initialize-stacks.sh
           if [[ -n "$PROTOTYPE_DNS_ZONE" ]]; then
             DNS_ACTION=bind bash infra/deployment/prototype-dns.sh

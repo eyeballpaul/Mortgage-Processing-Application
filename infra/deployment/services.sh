@@ -141,6 +141,56 @@ service_image() {
   esac
 }
 
+build_service_image() {
+  local service="$1" registry="$2" tag="$3" project image
+  shift 3
+  project="$(service_project "$service")" || return 1
+  image="$(service_image "$service")" || return 1
+  az acr build --registry "$registry" --image "$image:$tag" \
+    --file "$project/Dockerfile" . "$@"
+}
+
+apply_service_stack() {
+  local service="$1" image="$2" allow_create="$3"
+  STACK_TARGET="$service" STACK_IMAGE="$image" bash infra/deployment/stack-parameters.sh || return 1
+  STACK_SERVICE="$service" STACK_ACTION=apply STACK_IMAGE="$image" ALLOW_CREATE="$allow_create" \
+    bash infra/deployment/app-stack.sh
+}
+
+run_bootstrap_job() {
+  local job="$1" group="$2" execution status attempt
+  execution="$(az containerapp job start --name "$job" --resource-group "$group" --query name --output tsv)" || return 1
+  if [[ -z "$execution" || "$execution" == None ]]; then
+    echo "The bootstrap job did not return an execution name." >&2
+    return 1
+  fi
+  for ((attempt=1; attempt<=120; attempt++)); do
+    status="$(az containerapp job execution show --name "$job" --resource-group "$group" \
+      --job-execution-name "$execution" --query properties.status --output tsv)" || return 1
+    case "$status" in
+      Succeeded) return 0 ;;
+      Failed|Stopped|Degraded)
+        echo "Database bootstrap execution $execution ended with status $status. Inspect the job logs in Azure." >&2
+        return 1 ;;
+    esac
+    sleep 15
+  done
+  echo "Database bootstrap execution $execution timed out; inspect Azure before retrying." >&2
+  return 1
+}
+
+wait_for_web_readiness() {
+  local url="$1" attempt
+  for ((attempt=1; attempt<=60; attempt++)); do
+    if curl --silent --show-error --fail --max-time 10 "$url/health/ready" >/dev/null; then
+      return 0
+    fi
+    sleep 10
+  done
+  echo "Readiness check failed for $url. Inspect the Container App logs." >&2
+  return 1
+}
+
 # Require the Mortgage API's separate-worker identity and settings before release.
 # Define a reusable operation for shared service deployment mappings and checks.
 verify_mortgage_identity() {

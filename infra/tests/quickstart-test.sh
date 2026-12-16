@@ -158,7 +158,7 @@ case "$*" in
         '. + [{scope:$scope,roleDefinitionName:"Role Based Access Control Administrator",roleDefinitionId:("/roles/" + $role),condition:$condition,conditionVersion:"2.0"}]' "$TEST_STATE/roles" > "$TEST_STATE/roles.new"
     fi
     mv "$TEST_STATE/roles.new" "$TEST_STATE/roles" ;;
-  "acr build "*) exit 0 ;;
+  "acr build "*) [[ "${TEST_FAIL_IMAGE_BUILD:-false}" != true ]] ;;
   "containerapp job start "*) echo job-execution ;;
   "containerapp job execution show "*) echo "${TEST_JOB_STATUS:-Succeeded}" ;;
   *) echo "Unexpected az invocation: $*" >&2; exit 1 ;;
@@ -229,6 +229,18 @@ grep -q 'DEPLOYMENT_MODE must be cold or warm' "$test_dir/output"
 reset_state
 printf '%s' "$inputs" | bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
 [[ "$(cat "$test_dir/mode")" == cold ]]
+[[ "$(grep -c '^acr build ' "$TEST_LOG")" == 8 ]]
+foundation_line="$(grep -n '^deployment group create --name mortgage-foundation ' "$TEST_LOG" | cut -d: -f1)"
+first_build_line="$(grep -n '^acr build ' "$TEST_LOG" | head -n 1 | cut -d: -f1)"
+last_build_line="$(grep -n '^acr build ' "$TEST_LOG" | tail -n 1 | cut -d: -f1)"
+bootstrap_line="$(grep -n '^containerapp job start ' "$TEST_LOG" | cut -d: -f1)"
+apps_line="$(grep -n '^deployment group create --name mortgage-apps ' "$TEST_LOG" | cut -d: -f1)"
+[[ "$foundation_line" -lt "$first_build_line" && "$last_build_line" -lt "$bootstrap_line" && "$bootstrap_line" -lt "$apps_line" ]]
+[[ "$(grep '^acr build ' "$TEST_LOG" | grep -c -- '--image [^ ]*:latest ')" == 8 ]]
+for image in database-bootstrap products-api eligibility-api mortgages-api notifications-worker \
+  outbox-publisher mortgages-web mortgages-staff-web; do
+  [[ "$(grep -c -- "--image $image:latest " "$TEST_LOG")" == 1 ]]
+done
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q 'deployment group create --name mortgage-foundation .*createSqlServer=true' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
@@ -259,6 +271,23 @@ if grep -q '^gh ' "$TEST_LOG"; then
   echo "Manual GitHub mode called gh." >&2;
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
+
+# Creation's all-image policy ignores any inherited selective-build plan.
+reset_state
+APP_PLAN="$TEST_STATE/staff" BUILD_ALL=false BASE_SHA=1111111111111111111111111111111111111111 \
+  AZURE_CONTAINER_REGISTRY=registryname bash infra/deployment/build-images.sh --all-latest > "$test_dir/output"
+[[ "$(grep -c '^acr build ' "$TEST_LOG")" == 8 ]]
+
+# A build failure must stop the common pipeline before bootstrap and app changes.
+reset_state
+if printf '%s' "$inputs" | TEST_FAIL_IMAGE_BUILD=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
+  echo "Expected an image build failure to stop creation." >&2
+  exit 1
+fi
+if grep -Eq '^containerapp job start |^deployment group create --name mortgage-(bootstrap|apps) ' "$TEST_LOG"; then
+  echo "Creation continued after an image build failed." >&2
+  exit 1
+fi
 
 # Redeployment passes existing TLS bindings through to the application templates.
 reset_state

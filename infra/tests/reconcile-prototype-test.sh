@@ -48,6 +48,7 @@ echo "helper $* ${STACK_TARGET:-} ${STACK_SERVICE:-} ${STACK_ACTION:-} ${RELEASE
 case "$1" in
   infra/deployment/stack-parameters.sh)
     echo "mode ${STACK_TARGET:-} ${DEPLOYMENT_MODE:-unset}" >> "$TEST_LOG"
+    if [[ "${TEST_FAIL_PARAMETERS_TARGET:-}" == "${STACK_TARGET:-}" ]]; then exit 1; fi
     if [[ "${STACK_TARGET:-}" == foundation ]]; then
       if [[ "${TEST_SQL_TRANSITION:-false}" == true &&
             ( "${TEST_SQL_STAYS_MISSING:-false}" == true || ! -f "$TEST_DIR/sql-created" ) ]]; then
@@ -80,6 +81,7 @@ case "$1" in
        bootstrapBuild:($bootstrap == "true" or $missing_job == "true"),
        bootstrap:{sourceImage:(if $missing_job == "true" then "" else "registry.example/database-bootstrap@" + $digest end),sourceDigest:$digest}}' > "$APP_PLAN" ;;
   infra/deployment/build-images.sh)
+    if [[ "${TEST_FAIL_IMAGE_BUILD:-false}" == true ]]; then exit 1; fi
     jq -cn --arg sha "$GITHUB_SHA" --arg registry "$AZURE_CONTAINER_REGISTRY" --arg digest "$TEST_DIGEST" '
       {commit:$sha,registry:$registry,images:{
         "database-bootstrap":{repository:"database-bootstrap",digest:$digest},
@@ -168,6 +170,16 @@ if TEST_FAIL_TRAINING=true /bin/bash infra/deployment/reconcile-prototype.sh > "
 fi
 if grep -q 'helper infra/deployment/build-images.sh' "$TEST_LOG"; then
   echo "Images were built after classifier training failed." >&2
+  exit 1
+fi
+
+: > "$TEST_LOG"
+if TEST_FAIL_IMAGE_BUILD=true /bin/bash infra/deployment/reconcile-prototype.sh > "$dir/output" 2>&1; then
+  echo "Reconciliation continued after an image build failed." >&2
+  exit 1
+fi
+if grep -Eq 'helper infra/deployment/deploy-image.sh|app-stack.sh .* apply ' "$TEST_LOG"; then
+  echo "Reconciliation changed apps or ran bootstrap after an image build failed." >&2
   exit 1
 fi
 
@@ -323,5 +335,15 @@ foundation_line="$(grep -n 'helper infra/deployment/foundation-stack.sh' "$TEST_
 bootstrap_line="$(grep -n 'helper infra/deployment/app-stack.sh .*database-bootstrap' "$TEST_LOG" | cut -d: -f1)"
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$foundation_line" -lt "$bootstrap_line" ]]
+
+: > "$TEST_LOG"
+if TEST_FAIL_PARAMETERS_TARGET=database-bootstrap /bin/bash infra/deployment/initialize-stacks.sh > "$dir/output" 2>&1; then
+  echo "Stack initialization accepted failed bootstrap parameters." >&2
+  exit 1
+fi
+if grep -q 'helper infra/deployment/app-stack.sh' "$TEST_LOG"; then
+  echo "Stack initialization applied an app after parameter generation failed." >&2
+  exit 1
+fi
 # Report the test result or a focused failure reason to the test runner.
 echo "Prototype reconciliation orchestration tests passed."

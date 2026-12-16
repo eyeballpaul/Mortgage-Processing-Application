@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
-# Build selected prototype images (changed by default) and record immutable digests.
-# Requires the CI commit and output path; APP_PLAN or BASE_SHA selects build scope.
+# Build all latest-tagged images for creation, or selected immutable images for release.
 # Perform the next required step in container image build process.
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by container image build process.
 source infra/deployment/services.sh
 
+: "${AZURE_CONTAINER_REGISTRY:?Missing AZURE_CONTAINER_REGISTRY}"
+case "$#:${1:-}" in
+  0:) policy=verified; services=("${app_services[@]}" "${job_services[@]}") ;;
+  1:--all-latest) policy=all-latest; services=("${job_services[@]}" "${app_services[@]}") ;;
+  *) echo "Usage: build-images.sh [--all-latest]" >&2; exit 1 ;;
+esac
+
+if [[ "$policy" == verified ]]; then
 # Fail fast when required configuration is unavailable for container image build process.
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
-# Fail fast when required configuration is unavailable for container image build process.
-: "${AZURE_CONTAINER_REGISTRY:?Missing AZURE_CONTAINER_REGISTRY}"
 # Fail fast when required configuration is unavailable for container image build process.
 : "${GITHUB_SHA:?Missing GITHUB_SHA}"
 # Fail fast when required configuration is unavailable for container image build process.
@@ -51,13 +56,19 @@ if jq -e 'length == 0' <<< "$registries" >/dev/null; then
   # Stop container image build process when the current validation or operation cannot safely continue.
   exit 0
 fi
+fi
 
 # Walk the shared service inventory, using a reviewed plan when supplied and
 # otherwise deriving changed projects from the Git base commit.
 # Capture the validated images for subsequent container image build process steps.
 images='{}'
 # Apply the container image build process step to every item in the declared set.
-for service in "${app_services[@]}" "${job_services[@]}"; do
+for service in "${services[@]}"; do
+  if [[ "$policy" == all-latest ]]; then
+    echo "Building $service with the latest tag."
+    build_service_image "$service" "$AZURE_CONTAINER_REGISTRY" latest
+    continue
+  fi
   # Capture the validated project for subsequent container image build process steps.
   project="$(service_project "$service")"
   # Capture the repository mapping for the selected service image for subsequent container image build process steps.
@@ -103,8 +114,7 @@ for service in "${app_services[@]}" "${job_services[@]}"; do
   # Provide the operator with status or guidance for container image build process.
   echo "Building $service for commit $GITHUB_SHA."
   # Apply or configure the Azure state needed for container image build process.
-  az acr build --registry "$AZURE_CONTAINER_REGISTRY" --image "$image:$GITHUB_SHA" \
-    --file "$project/Dockerfile" . --output none
+  build_service_image "$service" "$AZURE_CONTAINER_REGISTRY" "$GITHUB_SHA" --output none
   # Capture the validated digest for subsequent container image build process steps.
   digest="$(az acr repository show --name "$AZURE_CONTAINER_REGISTRY" \
     --image "$image:$GITHUB_SHA" --query digest --output tsv)"
@@ -120,9 +130,11 @@ for service in "${app_services[@]}" "${job_services[@]}"; do
     --arg image "$image" --arg digest "$digest" \
     '$images + {($service): {repository: $image, digest: $digest}}')"
 done
+if [[ "$policy" == verified ]]; then
 # Save only verified image repositories and digests for downstream release steps.
 # Extract or validate structured deployment state for container image build process.
 jq -n --arg commit "$GITHUB_SHA" --arg registry "$AZURE_CONTAINER_REGISTRY" \
   --argjson images "$images" '{commit: $commit, registry: $registry, images: $images}' > "$RELEASE_MANIFEST"
 # Provide the operator with status or guidance for container image build process.
 echo "Built image digests recorded for this successful test run."
+fi

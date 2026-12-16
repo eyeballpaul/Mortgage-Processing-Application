@@ -283,6 +283,16 @@ Use either creation action for a fresh environment. For routine changes, use
 the reconciliation workflow below; it preserves the saved mode. See
 [deployment modes](deployment-modes.md#choose-a-mode-when-creating).
 
+Creation validates the retained identities and selected mode, deploys the full
+foundation and apps, and initializes deployment-stack ownership. It rebuilds
+all eight images and runs database bootstrap, without requiring a successful
+push build. Deploy changes requires existing stack ownership and a successful
+push build, then plans selective updates. Both paths use the same pipeline stage
+order: foundation, image builds, database bootstrap, applications and
+finalization. They share the image builder and stack-application operations,
+but use different stage implementations where initialization and incremental
+reconciliation require different safeguards. Creation is not a selective deployment.
+
 ### Everyday changes: one button
 
 1. Make and test your changes, then commit and push to `main`.

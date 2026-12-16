@@ -67,45 +67,7 @@ if [[ "$RELEASE_SERVICE" == database-bootstrap ]]; then
   # Apply or configure the Azure state needed for single-service image release workflow.
   az containerapp job update --name "$job" --resource-group "$AZURE_RESOURCE_GROUP" \
     --image "$registry/$image@$RELEASE_DIGEST" --output none
-  # Capture the validated execution for subsequent single-service image release workflow steps.
-  execution="$(az containerapp job start --name "$job" --resource-group "$AZURE_RESOURCE_GROUP" \
-    --query name --output tsv)"
-  # Gate single-service image release workflow on the prerequisite expressed in this condition.
-  if [[ -z "$execution" || "$execution" == None ]]; then
-    # Provide the operator with status or guidance for single-service image release workflow.
-    echo "The bootstrap job did not return an execution name." >&2
-    # Stop single-service image release workflow when the current validation or operation cannot safely continue.
-    exit 1
-  fi
-  # Capture the validated succeeded for subsequent single-service image release workflow steps.
-  succeeded=false
-  # Apply the single-service image release workflow step to every item in the declared set.
-  for ((attempt=1; attempt<=120; attempt++)); do
-    # Capture the exit status of the operation being handled for subsequent single-service image release workflow steps.
-    status="$(az containerapp job execution show --name "$job" --resource-group "$AZURE_RESOURCE_GROUP" \
-      --job-execution-name "$execution" --query properties.status --output tsv)"
-    case "$status" in
-      # Handle this input or result as a distinct branch of the workflow.
-      Succeeded)
-        # Complete this separate operation before continuing the workflow.
-        succeeded=true; break ;;
-      # Handle this input or result as a distinct branch of the workflow.
-      Failed|Stopped|Degraded)
-        # Provide the operator with status or guidance for single-service image release workflow.
-        echo "Bootstrap execution $execution ended with status $status." >&2
-        # Stop single-service image release workflow when the current validation or operation cannot safely continue.
-        exit 1 ;;
-    esac
-    # Coordinate a required shell operation in single-service image release workflow.
-    sleep 15
-  done
-  # Gate single-service image release workflow on the prerequisite expressed in this condition.
-  if [[ "$succeeded" != true ]]; then
-    # Provide the operator with status or guidance for single-service image release workflow.
-    echo "Bootstrap execution $execution timed out; inspect Azure before retrying." >&2
-    # Stop single-service image release workflow when the current validation or operation cannot safely continue.
-    exit 1
-  fi
+  run_bootstrap_job "$job" "$AZURE_RESOURCE_GROUP"
   # Apply or configure the Azure state needed for single-service image release workflow.
   az tag update --resource-id "$job_id" --operation merge \
     --tags "pd-bootstrap-commit=$RELEASE_COMMIT" "pd-bootstrap-digest=$RELEASE_DIGEST" --output none
@@ -183,27 +145,7 @@ if [[ "$RELEASE_SERVICE" == mortgages-web || "$RELEASE_SERVICE" == staff-web ]];
     # Stop single-service image release workflow when the current validation or operation cannot safely continue.
     exit 1
   fi
-  # Capture the validated ready for subsequent single-service image release workflow steps.
-  ready=false
-  # Apply the single-service image release workflow step to every item in the declared set.
-  for ((attempt=1; attempt<=60; attempt++)); do
-    # Gate single-service image release workflow on the prerequisite expressed in this condition.
-    if curl --silent --show-error --fail --max-time 10 "https://$hostname/health/ready" >/dev/null; then
-      # Capture the validated ready for subsequent single-service image release workflow steps.
-      ready=true
-      # Perform the next required step in single-service image release workflow.
-      break
-    fi
-    # Coordinate a required shell operation in single-service image release workflow.
-    sleep 10
-  done
-  # Gate single-service image release workflow on the prerequisite expressed in this condition.
-  if [[ "$ready" != true ]]; then
-    # Provide the operator with status or guidance for single-service image release workflow.
-    echo "The updated app did not pass its public readiness check." >&2
-    # Stop single-service image release workflow when the current validation or operation cannot safely continue.
-    exit 1
-  fi
+  wait_for_web_readiness "https://$hostname"
 fi
 # Apply or configure the Azure state needed for single-service image release workflow.
 az tag update --resource-id "$app_id" --operation merge \
