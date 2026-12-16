@@ -193,14 +193,14 @@ flowchart LR
     Staff <-->|OIDC sign-in| Entra[Microsoft Entra ID]
     Customer -->|Managed identity token + server session| API[Internal Mortgage API]
     Staff -->|Delegated staff token| API
-    Customer --> Sessions[(customer-sessions SQL)]
-    API --> Mortgage[(mortgages SQL)]
+    Customer --> Sessions[(sqldb-customer-sessions)]
+    API --> Mortgage[(sqldb-mortgages)]
     API -->|Wake-up after commit| Wake[Service Bus wake-up queue]
     Wake -->|Scale from zero| Publisher[Outbox publisher app]
     Publisher -->|Read and lease| Mortgage
     Publisher -->|Send| Bus[Service Bus notifications queue]
     Bus -->|Receive| Worker[Notifications Worker]
-    Worker --> Notifications[(notifications SQL)]
+    Worker --> Notifications[(sqldb-notifications)]
     Worker -.->|Optional HTTPS| Resend[Resend email API]
     Worker -.->|Optional secret reference| Vault[Azure Key Vault]
     API --> Documents[(Mortgage document storage)]
@@ -209,7 +209,7 @@ flowchart LR
     DocumentAI -->|System identity reads fictional training set| Training[(Classifier training Blob)]
     API -->|Internal product lookup| Products[Internal Products API]
     API -->|Indicative decision| Eligibility[Internal Eligibility API]
-    Products --> ProductDb[(products SQL)]
+    Products --> ProductDb[(sqldb-products)]
 ```
 
 The diagram shows the deployed Azure configuration, not the default local
@@ -319,7 +319,7 @@ delete each operation result after polling, but does not guarantee deletion.
 | --- | --- | --- | --- | --- | --- |
 | Aspire | `mortgages` SQL | Local files under `LocalApplicationData/PD.Mortgages` | `products` SQL | `customer-sessions` SQL | Separate `notifications` SQL; processed by default in Development |
 | Standalone API | In-memory by default in Development | In memory with in-memory persistence | Mock catalog by default | Owned by customer app | Disabled by default |
-| Azure | `mortgages` Azure SQL | Private Blob container | `products` Azure SQL | `customer-sessions` Azure SQL | Separate `notifications` Azure SQL |
+| Azure | `sqldb-mortgages` | Private Blob container | `sqldb-products` | `sqldb-customer-sessions` | Separate `sqldb-notifications` |
 
 Aspire uses one local SQL Server container and volume for the application databases; they are logically separate. The emulator has a second SQL Server container for its own use. Azure uses four separate serverless databases on one logical SQL server. Each database has its own migration history, and the session cache is created only in the customer-session database. Existing databases with previous migration histories require the data-safe or disposable-local reset procedure in the [migration guidance](../README.md#database-migrations).
 

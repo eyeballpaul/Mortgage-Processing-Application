@@ -11,7 +11,7 @@ terms used by mortgage flows.
 
 ## Dependencies
 
-- `products` SQL database
+- Products SQL database (`sqldb-products` in Azure; `products` locally)
 - Mortgage API caller
 - Products application/domain/infrastructure projects
 
@@ -63,7 +63,7 @@ alert. No component-specific metrics exporter or alert is configured.
 ## Cost
 
 - Container compute
-- `products` SQL database
+- `sqldb-products` Azure SQL database
 - Private endpoint and DNS
 - Logging and optional tracing
 

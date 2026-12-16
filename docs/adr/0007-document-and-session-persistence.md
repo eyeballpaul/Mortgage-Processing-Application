@@ -16,7 +16,8 @@ Azure dependencies.
 - Store Azure mortgage documents in a private Blob container.
 - Store the customer application's Data Protection keys in a separate private
   Blob container.
-- Store distributed customer sessions in the `customer-sessions` SQL database.
+- Store distributed customer sessions in a separate SQL database:
+  `sqldb-customer-sessions` in Azure and `customer-sessions` in local Aspire.
 - Use local files for document storage in Development when Azure is unavailable.
 - Keep staff Data Protection keys in a separate private Blob container in Azure.
 

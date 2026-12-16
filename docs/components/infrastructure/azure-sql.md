@@ -7,12 +7,12 @@ has an independent EF Core migration history.
 
 | Database | Owner | Runtime access |
 | --- | --- | --- |
-| `mortgages` | Mortgage API | Reader/writer |
-| `products` | Products API | Reader |
-| `customer-sessions` | Customer Web | Reader/writer |
-| `notifications` | Notifications Worker | Reader/writer |
+| `sqldb-mortgages` | Mortgage API | Reader/writer |
+| `sqldb-products` | Products API | Reader |
+| `sqldb-customer-sessions` | Customer Web | Reader/writer |
+| `sqldb-notifications` | Notifications Worker | Reader/writer |
 
-The `mortgages` outbox publisher receives table-specific `SELECT` and `UPDATE`,
+The outbox publisher receives table-specific `SELECT` and `UPDATE` on `sqldb-mortgages`,
 not general mortgage writer access.
 
 ## Prototype

@@ -372,7 +372,7 @@ application status before retrying.
 Inspect the publisher app's replica logs, unpublished `SubmissionOutbox` rows,
 worker error logs,
 the queue's active/dead-letter counts, and `SimulatedNotifications` in the
-private `notifications` database. In the Azure portal, use Service Bus Explorer with suitable Entra
+private `sqldb-notifications` database. In the Azure portal, use Service Bus Explorer with suitable Entra
 data-plane permissions to peek at dead-lettered messages and their reasons.
 After fixing the cause, resend a valid message with its original message ID;
 resending leaves the original in the dead-letter queue, so explicitly remove it

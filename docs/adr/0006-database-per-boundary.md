@@ -15,15 +15,17 @@ allow one runtime identity or migration to affect unrelated features.
 
 Use separate Azure SQL databases, with separate EF Core migration histories:
 
-| Database | Owner |
+| Logical database | Owner |
 | --- | --- |
 | `mortgages` | Mortgage applications, audit history, tombstones and outbox |
 | `products` | Product catalog and seed data |
 | `customer-sessions` | Distributed customer session cache |
 | `notifications` | Worker notification deduplication and email delivery state |
 
-The local Aspire environment also uses logically separate databases in one
-SQL container. The database-bootstrap job applies migrations and provisioned
+Azure uses the corresponding names `sqldb-mortgages`, `sqldb-products`,
+`sqldb-customer-sessions` and `sqldb-notifications`. The local Aspire environment
+uses the logical names above for separate databases in one SQL container.
+The database-bootstrap job applies migrations and provisioned
 data roles in Azure. Runtime identities do not receive schema-migration
 administration rights.
 

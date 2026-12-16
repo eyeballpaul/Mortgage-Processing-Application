@@ -44,7 +44,7 @@ Each component page documents:
 | --- | --- |
 | [Container App](infrastructure/container-app.md) | Web, API, publisher and worker |
 | [Container Apps Environment](infrastructure/container-apps-environment.md) | Shared prototype environment |
-| [Azure SQL](infrastructure/azure-sql.md) | `mortgages`, `products`, `customer-sessions`, `notifications` |
+| [Azure SQL](infrastructure/azure-sql.md) | `sqldb-mortgages`, `sqldb-products`, `sqldb-customer-sessions`, `sqldb-notifications` |
 | [Blob Storage](infrastructure/blob-storage.md) | Documents and Data Protection keys |
 | [Azure Document Intelligence](infrastructure/document-intelligence.md) | Staff-triggered classification and extraction plus fictional classifier training |
 | [Service Bus](infrastructure/service-bus.md) | Wake-up and notification queues |

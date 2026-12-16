@@ -12,7 +12,7 @@ coordinates Product and Eligibility services.
 
 ## Dependencies
 
-- `mortgages` SQL database
+- Mortgage SQL database (`sqldb-mortgages` in Azure; `mortgages` locally)
 - Mortgage document Blob container
 - Products API
 - Eligibility API
@@ -47,7 +47,7 @@ The worker and publisher are separate dependencies.
 
 - Internal app-level HTTPS ingress
 - Shared Container Apps environment
-- `mortgages` Azure SQL private endpoint
+- Private endpoint for Azure SQL, including `sqldb-mortgages`
 - Document private Blob endpoint
 - Entra JWT bearer authentication
 - Development custom header only when Development

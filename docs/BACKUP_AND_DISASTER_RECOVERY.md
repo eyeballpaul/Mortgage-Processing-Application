@@ -9,7 +9,7 @@ than assuming a backup exists.
 
 | Asset | Prototype considerations |
 | --- | --- |
-| Four Azure SQL databases | Independent `mortgages`, `products`, `customer-sessions` and `notifications` histories and restore points. The template requests local backup redundancy; confirm actual retention and restore availability. |
+| Four Azure SQL databases | Independent `sqldb-mortgages`, `sqldb-products`, `sqldb-customer-sessions` and `sqldb-notifications` histories and restore points. The template requests local backup redundancy; confirm actual retention and restore availability. |
 | Document blobs | SQL restoration alone does not recover document content. Blob versioning, soft delete and isolated recovery must be separately assessed and tested. |
 | Data Protection keys | Lost keys can invalidate cookies and sessions. Customer and staff keys are in separate Blob containers. |
 | Service Bus queues and outbox | SQL and queues are not restored atomically. Reconcile pending, published and dead-lettered events to avoid loss or duplicates. |

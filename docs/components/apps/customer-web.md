@@ -41,7 +41,7 @@ browser session actor and submission receipt for recovery.
 ## Dependencies
 
 - Mortgage API
-- `customer-sessions` Azure SQL database
+- `sqldb-customer-sessions` Azure SQL database
 - Customer Data Protection Blob container
 - Microsoft Entra only for API workload identity, not customer account sign-in
 
