@@ -35,6 +35,7 @@ jobs:
       - name: Test deployment scripts
         run: |
           python3 -m unittest discover -s infra/tests -p 'test_affected.py'
+          python3 -m unittest discover -s infra/tests -p 'test_cloudflare_dns.py'
           python3 infra/tests/train-classifier-test.py
           bash infra/tests/release-test.sh
           bash infra/tests/app-stack-test.sh

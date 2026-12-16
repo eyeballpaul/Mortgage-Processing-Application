@@ -1,10 +1,13 @@
 # ADR-0020: Delegate a Prototype DNS Subdomain
 
-- **Status:** Documented prototype choice
+- **Status:** Superseded for DNS hosting by Cloudflare; see the [current runbook](../components/infrastructure/public-dns.md).
 - **Recorded:** 2026-12-15
 - **Relevant areas:** Azure platform, deployment, security and operations
 
 ## Context
+
+This ADR records the original Azure DNS decision. The current implementation
+uses the parent Cloudflare zone instead of delegating a public Azure DNS zone.
 
 The two prototype web apps need stable, understandable HTTPS hostnames even
 when the Container Apps environment is destroyed and recreated. The parent

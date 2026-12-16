@@ -2,103 +2,86 @@
 
 ## Purpose and status
 
-An optional persistent Azure DNS zone delegates only the prototype subdomain;
-the registrar continues to host the parent domain. The two public Container
-Apps use `apply.<zone>` and `staff.<zone>`. Generated Azure hostnames remain
-available. APIs stay internal. This automation is mock-tested, **not yet
-validated against live Azure, DNS, certificates or staff sign-in**.
-
-Certificates use explicit, randomly generated names instead of the Azure CLI
-2.93.0 automatic binding path, which checks the wrong name for availability.
-Creation is not conditional, so a concurrent external creation with the same
-80-bit random name remains a theoretical race. The certificate lifecycle still
-requires live validation. Explicit certificate creation and managed-only
-listing use Azure CLI preview commands. Existing unrelated certificates for
-the same hostname cause the workflow to stop rather than adopt them.
+The optional custom domains use records in the parent Cloudflare zone, not a
+delegated Azure public DNS zone. The Container Apps use `apply.<prototype
+subdomain>` and `staff.<prototype subdomain>`; their generated Azure hostnames
+remain available and the APIs stay internal. The Cloudflare migration and
+certificate lifecycle have mock tests but have **not yet been verified live**.
 
 ## One-time setup
 
-Commit and push these workflows to `main` and let CI complete before using
-them. An administrator must have the existing GitHub deployment identity and
-group-scoped Contributor permissions. Creating the zone is billable.
+1. Make Cloudflare authoritative for the parent domain. Remove any child NS
+   delegation or DS record for the prototype subdomain after checking DNSSEC;
+   conflicting CNAME or DNAME records on the subdomain also block setup.
+   Preserve unrelated records.
+2. Set repository variable `PROTOTYPE_DNS_ZONE` to the lowercase prototype
+   subdomain, for example `mortgageprototype.pdsoftware.uk`, and
+   `CLOUDFLARE_ZONE_ID` to the parent Cloudflare zone ID.
+3. Store a Cloudflare API token as repository secret `CLOUDFLARE_API_TOKEN`.
+   Scope it to the parent zone with DNS Edit permission. The token can edit
+   DNS throughout that zone, even though these scripts restrict their own
+   changes to the four prototype names. Protect the secret and restrict who can
+   modify or run deployment workflows.
+4. Commit and push the workflows to `main`, let CI pass, then run **Prepare
+   prototype DNS zone**. It checks the Azure subscription and group, the
+   Cloudflare zone and credentials, public nameservers, child delegation and
+   conflicts. It does not create an Azure DNS zone.
+5. Run Create or Deploy. The workflow creates DNS-only CNAMEs and Azure
+   verification TXT records, waits for public DNS propagation, requests
+   managed certificates, checks HTTPS readiness and configures staff sign-in.
+   Negative DNS caching can delay propagation; inspect the logs and retry if
+   the wait times out.
 
-1. Set the GitHub repository variable `PROTOTYPE_DNS_ZONE` to the lower-case
-   subdomain, for example `mortgageprototype.pdsoftware.uk`. Do not set it to
-   a hostname such as `staff...`. Until setup succeeds, creation and deletion
-   workflows stop because the configured zone does not exist.
-2. Run **Prepare prototype DNS zone** from `main`. It verifies the configured
-   subscription and resource group, checks parent authoritative servers for an
-   existing delegation, creates a new zone without overwriting an existing one,
-   and prints Azure's assigned nameservers. A same-named existing zone is
-   accepted only with the expected prototype ownership tags.
-3. In the parent domain's DNS at the registrar, add NS records for the
-   `mortgageprototype` subdomain using **all** nameservers printed in the
-   workflow. Do not replace the parent domain's nameservers or its other DNS
-   records. If DNSSEC or DS records are in use, arrange a valid delegation with
-   the DNS administrator; a mismatched DS record can break resolution.
-4. Wait for propagation. Check `dig +short NS mortgageprototype.pdsoftware.uk`
-   and compare all answers with the workflow output. Then run the cold or warm
-   create workflow. It checks delegation, deploys the apps, creates direct
-   CNAME and `asuid` TXT validation records, requests managed certificates,
-   verifies TLS and readiness, and adds the staff custom-domain OIDC callbacks.
-   The workflow summary lists both custom URLs.
-
-The managed certificate requires public HTTP ingress accessible to DigiCert,
-a direct CNAME to the app's generated domain, and any applicable CAA policy to
+Managed certificates require public HTTP ingress accessible to DigiCert, a
+direct CNAME to the generated app hostname, and any applicable CAA policy to
 permit DigiCert. The app must be running during issuance and renewal. Whether
-scale-to-zero satisfies those requirements in this deployment is not yet
-verified; use warm mode if necessary and test renewal. See
-[Microsoft's managed certificate requirements](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates).
+scale-to-zero satisfies those requirements is not verified; use warm mode if
+necessary and test renewal. See Microsoft's [managed certificate
+requirements](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates).
 
 ## Reconciliation, deletion and recovery
 
-Create and deploy-changes workflows reconcile configured custom domains. Web
-app infrastructure deployments carry forward existing TLS bindings. Records
-are created only if absent, or updated only when the ownership metadata and
-current value match; conditional ETags protect against concurrent updates.
-Unexpected zone records or conflicting ownership stop automation rather than
-being adopted or overwritten.
+Create and Deploy manage only `apply`, `staff`, `asuid.apply` and
+`asuid.staff` under `PROTOTYPE_DNS_ZONE`. CNAMEs are DNS-only, not proxied.
+Records are created if absent and changed or deleted only when their type,
+ownership comment, value and other checks match. Unexpected or modified
+records at these names stop the operation; unrelated parent-zone records are
+not managed. Inspect and resolve conflicts deliberately rather than removing
+ownership comments to force an operation.
 
-Delete validates the zone and its records, removes the current staff generated
-and custom callbacks, removes owned app records, and then removes apps and the
-environment (including its managed certificates). It retains the public DNS
-zone and parent delegation so a later create can repopulate the records. The
-workflow refuses unknown, modified or extra zone records, including additional
-CAA records placed directly in this dedicated zone. Manage any necessary CAA
-policy in the appropriate parent DNS zone after checking inheritance.
-Inspect and resolve a conflict deliberately; do not strip ownership tags to
-force deletion. The scripts can stop after partial changes; inspect the log and
-retry. If the zone is missing while configured, delete stops.
-If the staff app is already missing, delete cannot establish its registration
-ownership: it stops if known callbacks remain. Inspect and remove obsolete
-generated-host callbacks manually before retrying; older hostnames may no longer
-be discoverable from DNS.
+The scripts re-read records immediately before updates or deletes, but
+Cloudflare conditional update/delete guarantees have not been established.
+These checks are **not atomic** against a concurrent manual or external
+writer. Avoid simultaneous DNS edits. Deployment workflows serialize with each
+other, but cannot serialize external changes. A failure can leave partial
+changes: inspect the workflow log and DNS records before retrying.
 
-Do not delete the zone or resource group as part of normal teardown. Deleting
-the zone loses its allocated nameservers; recreating a same-named zone may
-allocate different ones and break the parent delegation. The setup workflow
-refuses to create a replacement while the parent is still delegated. For
-permanent retirement, remove app records and callbacks, remove the parent NS
-delegation, then deliberately remove the zone and the GitHub variable. Inspect
-the remaining resources and charges.
+Delete checks Cloudflare records before removing staff callbacks, then removes
+owned prototype records and Azure resources. It leaves the Cloudflare zone and
+unrelated records intact. If the staff app is missing, known callbacks block
+deletion; older generated-host callbacks might not be discoverable and must be
+reviewed manually.
+
+### Retiring the legacy Azure zone
+
+Normal Delete retains any correctly tagged, empty legacy Azure public DNS
+zone; it stops if that zone contains records other than its default NS and SOA.
+The zone remains billable until explicitly deleted. After the new workflows
+are pushed and Cloudflare setup has succeeded, verify the subscription,
+resource group, zone identity, ownership tags, zone contents, public
+nameservers and absence of an active deployment. Remove the old Azure zone
+only when it is no longer delegated and no workflow depends on it. Do not
+delete Azure's private DNS zones.
 
 ## Operations, security and cost
 
-- DNS is global and has no cold or warm replica setting; web apps retain their
-  existing cold/warm scaling and can have cold-start delays.
-- Staff sign-in remains protected by Entra; custom names do not add a WAF,
-  private origin, MFA policy or production-grade edge. Customer sessions and
-  backend managed identities are unchanged.
-- Workflow output records failures and checks HTTPS readiness during
-  provisioning. There is no independent DNS, certificate-expiry, renewal,
-  external availability or alerting monitor; add these before relying on it.
-- Azure DNS charges for the retained zone and queries; domain registration and
-  other Azure services also have costs. Container Apps managed certificates
-  are currently provided without a separate certificate charge, subject to
-  provider requirements. Check current
-  [Azure DNS pricing](https://azure.microsoft.com/pricing/details/dns/) and
-  [managed-certificate documentation](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates).
-- Production needs approved domain ownership, DNSSEC/CAA and renewal policy,
-  independent monitoring and alerting, an appropriate WAF and access edge,
-  controlled recovery, and a tested certificate lifecycle. This prototype
-  remains intended for fictional data.
+- DNS is global; apps retain their cold/warm scaling and may have cold starts.
+- Custom domains do not add a WAF, private origin, MFA policy or monitoring.
+  Add independent availability and certificate-renewal monitoring before
+  relying on the service.
+- Cloudflare plan, domain registration and Azure services may incur charges.
+  Container Apps managed certificates currently have no separate certificate
+  charge, subject to provider requirements. Check current provider pricing.
+- Production requires an approved domain, DNSSEC/CAA and renewal policy,
+  controlled recovery, a suitable security edge and a tested certificate
+  lifecycle. This prototype is intended for fictional data.

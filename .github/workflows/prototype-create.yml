@@ -60,6 +60,8 @@ jobs:
           RESEND_DAILY_LIMIT: ${{ vars.RESEND_DAILY_LIMIT }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
           PROTOTYPE_DNS_ZONE: ${{ vars.PROTOTYPE_DNS_ZONE }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [[ ! "$DEPLOYMENT_FINGERPRINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "Set DEPLOYMENT_FINGERPRINT_KEY to 32 random bytes encoded as hexadecimal before creating." >&2

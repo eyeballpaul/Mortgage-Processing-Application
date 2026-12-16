@@ -2,34 +2,72 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-dns-test.XXXXXXXX")"
-trap 'rm -f -- "$dir/az" "$dir/dig" "$dir/curl" "$dir/log" "$dir/zone" "$dir/records" "$dir/apps" "$dir/certs" "$dir/new" "$dir/output"; rmdir "$dir"' EXIT
+trap 'rm -f -- "$dir/az" "$dir/dig" "$dir/curl" "$dir/python3" "$dir/sleep" "$dir/log" "$dir/zone" "$dir/records" "$dir/apps" "$dir/certs" "$dir/new" "$dir/output"; rmdir "$dir"' EXIT
 
 cat > "$dir/dig" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "$*" == *"+norecurse"* ]]; then
-  echo ';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1'
-  if [[ "${TEST_PARENT_DELEGATED:-false}" == true ]]; then echo 'prototype.example. 300 IN NS ns1.foreign.example.'; fi
-elif [[ "$*" == *"NS example" ]]; then echo ns.parent.example.
-elif [[ "${TEST_BAD_DELEGATION:-false}" == true ]]; then echo ns.foreign.example.
-else printf '%s\n' ns1.azure.example. ns2.azure.example.; fi
+name="${@: -1}"
+if [[ "${TEST_NO_PROPAGATION:-false}" == true ]]; then exit 0; fi
+if [[ "$*" == *"CNAME "* ]]; then
+  label="${name%%.*}"
+  jq -r --arg label "$label" '.[] | select(.name == $label) | .CNAMERecord.cname // empty' "$TEST_DIR/records"
+elif [[ "$*" == *"TXT "* ]]; then
+  label="${name%.prototype.example}"
+  jq -r --arg label "$label" '.[] | select(.name == $label) | .TXTRecords[]?.value[]? | "\"" + . + "\""' "$TEST_DIR/records"
+fi
 MOCK
 cat > "$dir/curl" <<'MOCK'
 #!/usr/bin/env bash
 [[ "${TEST_FAIL_HEALTH:-false}" != true ]]
+MOCK
+cat > "$dir/sleep" <<'MOCK'
+#!/usr/bin/env bash
+exit 0
+MOCK
+cat > "$dir/python3" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == infra/deployment/cloudflare_dns.py ]]
+action="$2"
+if [[ "$action" == check && "${TEST_BAD_DELEGATION:-false}" == true ]]; then exit 1; fi
+if ! jq -e 'all(.[]; .name == "@" or
+  (.metadata["pd-owner"] == "mortgage-prototype" and
+    (if .CNAMERecord != null then .CNAMERecord.cname == .metadata["pd-value"]
+     else [.TXTRecords[]?.value[]?] == [.metadata["pd-value"]] end)))' "$TEST_DIR/records" >/dev/null; then
+  exit 1
+fi
+case "$action" in
+  check|check-cleanup) ;;
+  staff-target) jq -r '.[] | select(.name == "staff") | .CNAMERecord.cname' "$TEST_DIR/records" ;;
+  put)
+    name="$3"; kind="$4"; value="$5"
+    if [[ "${TEST_FAIL_RECORD:-}" == "$name" ]]; then exit 1; fi
+    existing="$(jq -r --arg name "$name" '.[] | select(.name == $name) | .metadata["pd-value"]' "$TEST_DIR/records")"
+    if [[ "$existing" == "$value" ]]; then exit 0; fi
+    echo "cloudflare put $name $kind" >> "$TEST_LOG"
+    if [[ "$name" == *staff ]]; then app=staff-web; else app=mortgages-web; fi
+    jq --arg name "$name" --arg kind "$kind" --arg value "$value" --arg app "$app" '
+      map(select(.name != $name)) +
+      [{name:$name,metadata:{"pd-owner":"mortgage-prototype","pd-target":$app,"pd-value":$value},
+        CNAMERecord:(if $kind == "CNAME" then {cname:$value} else null end),
+        TXTRecords:(if $kind == "TXT" then [{value:[$value]}] else null end)}]
+    ' "$TEST_DIR/records" > "$TEST_DIR/new"
+    mv "$TEST_DIR/new" "$TEST_DIR/records" ;;
+  cleanup)
+    echo "cloudflare cleanup" >> "$TEST_LOG"
+    jq 'map(select(.name == "@"))' "$TEST_DIR/records" > "$TEST_DIR/new"
+    mv "$TEST_DIR/new" "$TEST_DIR/records" ;;
+  *) exit 1 ;;
+esac
 MOCK
 cat > "$dir/az" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "$TEST_LOG"
 group=/subscriptions/sub/resourceGroups/rg
-zone_id="$group/providers/Microsoft.Network/dnsZones/prototype.example"
 case "$*" in
   "account show --query id --output tsv") echo sub ;;
   "group show --name rg --query id --output tsv") echo "$group" ;;
-  "network dns zone list --resource-group rg --output json")
-    if [[ -s "$TEST_DIR/zone" ]]; then jq -c '[.]' "$TEST_DIR/zone"; else echo '[]'; fi ;;
-  "network dns zone show --resource-group rg --name prototype.example --output json") cat "$TEST_DIR/zone" ;;
-  "network dns record-set list --resource-group rg --zone-name prototype.example --output json") cat "$TEST_DIR/records" ;;
   "containerapp env show --resource-group rg --name mortgage-demo-env --output json")
     jq -cn --arg id "$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" \
       --arg domain "${TEST_DEFAULT_DOMAIN:-env.azurecontainerapps.io}" '{id:$id,properties:{defaultDomain:$domain}}' ;;
@@ -66,48 +104,10 @@ case "$*" in
       ' "$TEST_DIR/apps" > "$TEST_DIR/new"
     fi
     mv "$TEST_DIR/new" "$TEST_DIR/apps" ;;
-  "rest --method "*)
-    method="$3"
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --url) url="$2"; shift ;;
-        --body) body="$2"; shift ;;
-        --headers) header="$2"; shift ;;
-      esac
-      shift
-    done
-    path="${url%%\?*}"
-    if [[ "$path" == "https://management.azure.com$zone_id" ]]; then
-      [[ "$method" == put && "$header" == 'If-None-Match=*' && ! -s "$TEST_DIR/zone" ]]
-      jq -cn --arg id "$zone_id" --argjson body "$body" \
-        '{id:$id,name:"prototype.example",tags:$body.tags,nameServers:["ns1.azure.example","ns2.azure.example"]}' > "$TEST_DIR/zone"
-      exit 0
-    fi
-    name="${path##*/}"
-    parent="${path%/*}"
-    kind="${parent##*/}"
-    record_id="$zone_id/$kind/$name"
-    current="$(jq -c --arg id "$record_id" '[.[] | select((.id | ascii_downcase) == ($id | ascii_downcase))] | .[0] // null' "$TEST_DIR/records")"
-    if [[ "$method" == put ]]; then
-      if [[ "${TEST_FAIL_RECORD:-}" == "$name" ]]; then exit 1; fi
-      if [[ "$current" == null ]]; then [[ "$header" == 'If-None-Match=*' ]]
-      else [[ "$header" == "If-Match=$(jq -r '.etag' <<< "$current")" ]]; fi
-      jq --arg id "$record_id" --arg name "$name" --arg kind "$kind" --argjson body "$body" '
-        map(select((.id | ascii_downcase) != ($id | ascii_downcase))) +
-        [{id:$id,name:$name,type:("Microsoft.Network/dnsZones/" + $kind),etag:"etag-1",
-          metadata:$body.properties.metadata,CNAMERecord:$body.properties.CNAMERecord,
-          TXTRecords:$body.properties.TXTRecords}]
-      ' "$TEST_DIR/records" > "$TEST_DIR/new"
-    else
-      [[ "$method" == delete && "$current" != null && "$header" == "If-Match=$(jq -r '.etag' <<< "$current")" ]]
-      jq --arg id "$record_id" 'map(select((.id | ascii_downcase) != ($id | ascii_downcase)))' \
-        "$TEST_DIR/records" > "$TEST_DIR/new"
-    fi
-    mv "$TEST_DIR/new" "$TEST_DIR/records" ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
 MOCK
-chmod +x "$dir/az" "$dir/dig" "$dir/curl"
+chmod +x "$dir/az" "$dir/dig" "$dir/curl" "$dir/python3" "$dir/sleep"
 export PATH="$dir:$PATH" TEST_DIR="$dir" TEST_LOG="$dir/log"
 export AZURE_SUBSCRIPTION_ID=sub AZURE_RESOURCE_GROUP=rg PROTOTYPE_DNS_ZONE=prototype.example
 : > "$TEST_LOG"; : > "$dir/zone"
@@ -124,20 +124,8 @@ jq -n --arg id "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Network
   ["NS","SOA"] | map({name:"@",type:("Microsoft.Network/dnsZones/" + .),id:($id + "/" + . + "/@")})
 ' > "$dir/records"
 
-if TEST_PARENT_DELEGATED=true DNS_ACTION=setup bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
-  echo "Accepted a pre-existing parent delegation." >&2; exit 1
-fi
 DNS_ACTION=setup bash infra/deployment/prototype-dns.sh > "$dir/output"
-grep -q ns1.azure.example "$dir/output"
-DNS_ACTION=setup bash infra/deployment/prototype-dns.sh > "$dir/output"
-[[ "$(grep -c '^rest --method put .*dnsZones/prototype.example?' "$TEST_LOG")" == 1 ]]
-jq '.tags["pd-owner"] = "foreign"' "$dir/zone" > "$dir/new"
-mv "$dir/new" "$dir/zone"
-if DNS_ACTION=setup bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
-  echo "Accepted a foreign DNS zone." >&2; exit 1
-fi
-jq '.tags["pd-owner"] = "mortgage-prototype"' "$dir/zone" > "$dir/new"
-mv "$dir/new" "$dir/zone"
+grep -q 'Cloudflare zone and public delegation verified' "$dir/output"
 if TEST_BAD_DELEGATION=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted an incorrect DNS delegation." >&2; exit 1
 fi
@@ -156,6 +144,13 @@ jq '."staff-web".properties.configuration.ingress.fqdn = "staff-web.env.azurecon
     ."staff-web".properties.managedEnvironmentId = ."staff-web".properties.environmentId |
     del(."staff-web".properties.environmentId)' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
+if TEST_NO_PROPAGATION=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
+  echo "Accepted DNS records that have not propagated." >&2; exit 1
+fi
+grep -q 'have not propagated' "$dir/output"
+if grep -q '^containerapp hostname add ' "$TEST_LOG"; then
+  echo "Bound a hostname before DNS propagation." >&2; exit 1
+fi
 if TEST_FAIL_RECORD=apply DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Expected a simulated record creation failure." >&2; exit 1
 fi
@@ -191,27 +186,26 @@ if DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; 
 fi
 jq --arg cert "$staff_cert" '."staff-web".properties.configuration.ingress.customDomains[0].certificateId = $cert' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
-before="$(grep -c '^rest --method put ' "$TEST_LOG")"
+before="$(grep -c '^cloudflare put ' "$TEST_LOG")"
 DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output"
-[[ "$(grep -c '^rest --method put ' "$TEST_LOG")" == "$before" ]]
+[[ "$(grep -c '^cloudflare put ' "$TEST_LOG")" == "$before" ]]
 jq '."staff-web".properties.configuration.ingress.fqdn = "staff-web.new.azurecontainerapps.io" |
     ."mortgages-web".properties.configuration.ingress.fqdn = "mortgages-web.new.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 TEST_DEFAULT_DOMAIN=new.azurecontainerapps.io DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output"
 jq -e 'any(.[]; .name == "staff" and .CNAMERecord.cname == "staff-web.new.azurecontainerapps.io")' "$dir/records" >/dev/null
-grep -q 'If-Match=etag-1' "$TEST_LOG"
+grep -q '^cloudflare put staff CNAME' "$TEST_LOG"
 
 jq 'map(if .name == "staff" then .CNAMERecord.cname = "foreign.example" else . end)' "$dir/records" > "$dir/new"
 mv "$dir/new" "$dir/records"
 if DNS_ACTION=cleanup bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted a changed DNS record." >&2; exit 1
 fi
-if grep -q '^rest --method delete ' "$TEST_LOG"; then
+if grep -q '^cloudflare cleanup' "$TEST_LOG"; then
   echo "Deleted records despite a conflict." >&2; exit 1
 fi
 jq 'map(if .name == "staff" then .CNAMERecord.cname = .metadata["pd-value"] else . end)' "$dir/records" > "$dir/new"
 mv "$dir/new" "$dir/records"
 DNS_ACTION=cleanup bash infra/deployment/prototype-dns.sh > "$dir/output"
 jq -e 'length == 2 and all(.[]; .name == "@")' "$dir/records" >/dev/null
-[[ -s "$dir/zone" ]]
 echo "Prototype DNS tests passed."

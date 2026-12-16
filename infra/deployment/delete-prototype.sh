@@ -181,12 +181,6 @@ if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
   # Stop guarded prototype cleanup workflow when the current validation or operation cannot safely continue.
   exit 1
 fi
-if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]] && ! jq -e \
-  '[.[] | select(.category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")] | length == 1' <<< "$resources" >/dev/null; then
-  echo "The configured public DNS zone is missing or not owned; nothing has been deleted." >&2
-  exit 1
-fi
-
 # Validate every stack's exact ID, owner, target and managed-resource scope before detaching.
 # Retry the guarded prototype cleanup workflow check until the remote or local state is ready.
 while IFS= read -r stack_name; do
@@ -267,8 +261,21 @@ while IFS= read -r zone_name; do
 # Perform the next required step in guarded prototype cleanup workflow.
 done < <(jq -r '.[] | select(.category == "dns") | .name' <<< "$resources")
 
-# Validate public records before changing callbacks or resources.
+# An old Azure public zone may remain during migration, but it must be empty.
 if jq -e 'any(.[]; .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")' <<< "$resources" >/dev/null; then
+  legacy_records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" \
+    --zone-name "$PROTOTYPE_DNS_ZONE" --output json)"
+  if ! jq -e 'type == "array" and length == 2 and
+    ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/ns")] | length == 1) and
+    ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/soa")] | length == 1)
+  ' <<< "$legacy_records" >/dev/null; then
+    echo "The old Azure public DNS zone contains records; inspect them before deleting resources." >&2
+    exit 1
+  fi
+fi
+
+# Validate public records before changing callbacks or resources.
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
   DNS_ACTION=check-cleanup bash "$(dirname "$0")/prototype-dns.sh"
 fi
 
@@ -355,16 +362,14 @@ if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsof
 elif [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
   # Without the app, its registration ownership cannot be checked safely.
   staff_app="$(az ad app show --id "$STAFF_CLIENT_ID" --output json)"
-  public_records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" \
-    --zone-name "$PROTOTYPE_DNS_ZONE" --output json)"
-  if ! jq -en --argjson app "$staff_app" --argjson records "$public_records" \
+  staff_target="$(DNS_ACTION=staff-target bash "$(dirname "$0")/prototype-dns.sh")"
+  if ! jq -en --argjson app "$staff_app" --arg target "$staff_target" \
     --arg host "staff.$PROTOTYPE_DNS_ZONE" '
       ($app.web.redirectUris // []) as $uris |
       if ($uris | type != "array" or any(.[]; type != "string")) then
         error("Invalid staff redirect URI list")
       else
-        ([$host] + [$records[] | select(.name == "staff" and
-          (.type | ascii_downcase) == "microsoft.network/dnszones/cname") | .CNAMERecord.cname]) as $hosts |
+        ([$host] + (if $target == "" then [] else [$target] end)) as $hosts |
         all($hosts[]; . as $hostname |
           all(["/signin-oidc", "/signout-callback-oidc"][]; . as $path |
             ($uris | index("https://" + $hostname + $path)) == null))
@@ -377,7 +382,7 @@ elif [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
 fi
 
 # Remove owned public records before deleting their Container App targets.
-if jq -e 'any(.[]; .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")' <<< "$resources" >/dev/null; then
+if [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
   DNS_ACTION=cleanup bash "$(dirname "$0")/prototype-dns.sh"
 fi
 
@@ -437,11 +442,11 @@ if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   exit 1
 fi
 # Provide the operator with status or guidance for guarded prototype cleanup.
-echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account, configured Resend vault and configured public DNS zone remain."
+echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account, configured Resend vault and any legacy Azure public DNS zone remain."
 # Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
 # Gate guarded prototype cleanup on the prerequisite being checked here.
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   # Provide the operator with status or guidance for guarded prototype cleanup.
-  printf '## Prototype resources deleted\n\nResource group, managed identities, Document Intelligence account, configured Resend vault and configured public DNS zone retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
+  printf '## Prototype resources deleted\n\nResource group, managed identities, Document Intelligence account, configured Resend vault and any legacy Azure public DNS zone retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

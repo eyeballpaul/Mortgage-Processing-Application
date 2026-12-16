@@ -336,7 +336,7 @@ prototype integration is not approved for production or real customer data.
 | Area | Prototype | Proposed production target |
 | --- | --- | --- |
 | Customer edge | Direct public Container Apps HTTPS; no WAF | Front Door Premium, managed WAF and private origin |
-| Public names | Optional delegated Azure DNS subzone and managed certificates; generated hostnames remain | Governed DNS, certificates, edge and origin access |
+| Public names | Optional Cloudflare DNS records and managed certificates; generated hostnames remain | Governed DNS, certificates, edge and origin access |
 | Staff | Public HTTPS and Entra role checks | Approved private workforce access, MFA and Conditional Access |
 | App isolation | One shared Container Apps environment | Boundaries and segmentation chosen from a threat model |
 | Data and messaging | Private SQL/Blob; public identity-protected Basic Service Bus and registry | Private service access, monitored egress and approved tiers |
@@ -350,7 +350,7 @@ prototype integration is not approved for production or real customer data.
 flowchart LR
     CustomerBrowser[Customer browser] -->|Public HTTPS| Customer
     StaffBrowser[Staff browser] -->|Public HTTPS| Staff
-    Registrar[Parent DNS at registrar] -.->|Optional NS delegation| PublicDns
+    Registrar[Domain registrar] -.->|Parent nameservers| PublicDns[Cloudflare public DNS]
     PublicDns -.->|Optional CNAMEs| Customer
     PublicDns -.->|Optional CNAMEs| Staff
     Staff <-->|Staff sign-in| Entra[Microsoft Entra ID]
@@ -375,7 +375,6 @@ flowchart LR
             end
         end
         Dns[Private DNS zones linked to VNet]
-        PublicDns[Optional persistent Azure public DNS zone]
         Sql[(Azure SQL server: four databases)]
         Blob[(Storage account: three Blob containers)]
         Registry[Container Registry: public endpoint]
@@ -421,8 +420,8 @@ prototype delete/create runs; its endpoint is public and
 access is controlled by Azure RBAC, not a private endpoint. The worker's Resend
 HTTPS traffic leaves Azure through normal outbound internet access; there is no
 dedicated egress firewall. See [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
-The optional public zone and its delegated names are separate from private DNS.
-Its creation and certificate binding have not been verified live; see
+The optional public names are managed in Cloudflare, separate from private DNS.
+The Cloudflare migration and certificate binding have not been verified live; see
 the [public DNS runbook](components/infrastructure/public-dns.md).
 The arrows show logical connections, not every DNS query or network hop. The
 customer and staff web apps have public HTTPS ingress in the shared environment.

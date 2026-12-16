@@ -65,8 +65,9 @@ name can be reused. It retains the resource group, nine managed identities,
 group-scoped permissions and, if configured, the tagged Resend vault and its
 key. It also retains the Document Intelligence F0 account and its classifier;
 the separate fictional-training storage account is deleted. An optional owned
-public DNS zone is also retained and billed; its owned app records are removed
-before the apps. See the [public DNS runbook](components/infrastructure/public-dns.md).
+Cloudflare records are removed before the apps. A legacy Azure public DNS zone,
+if still present, is retained and billed until separately removed. See the
+[public DNS runbook](components/infrastructure/public-dns.md).
 If it finds an unrecognized resource or a resource
 without the expected prototype tags, it stops **before deleting resources** and
 lists the resource for review; a billable resource may remain. Child resources

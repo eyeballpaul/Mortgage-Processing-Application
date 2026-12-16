@@ -11,7 +11,7 @@ if [[ ! "$zone" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])
   echo "PROTOTYPE_DNS_ZONE must be a lowercase DNS zone name." >&2
   exit 1
 fi
-case "$DNS_ACTION" in setup|check|check-cleanup|bind|cleanup) ;; *) echo "Invalid DNS_ACTION." >&2; exit 1 ;; esac
+case "$DNS_ACTION" in setup|check|check-cleanup|staff-target|bind|cleanup) ;; *) echo "Invalid DNS_ACTION." >&2; exit 1 ;; esac
 if [[ "$(az account show --query id --output tsv)" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   echo "Selected Azure subscription does not match the configured subscription." >&2
   exit 1
@@ -23,126 +23,17 @@ if ! jq -en --arg actual "$group" --arg expected "$expected_group" \
   echo "Resource group does not match the configured subscription." >&2
   exit 1
 fi
-zone_id="$group/providers/Microsoft.Network/dnsZones/$zone"
-zone_url="https://management.azure.com$zone_id?api-version=2018-05-01"
-zones="$(az network dns zone list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
-count="$(jq -er --arg zone "$zone" '
-  if type == "array" then [.[] | select((.name | ascii_downcase) == $zone)] | length
-  else error("Invalid DNS zone listing") end' <<< "$zones")"
-if [[ "$count" == 0 ]]; then
-  if [[ "$DNS_ACTION" != setup ]]; then
-    echo "The configured DNS zone is missing; run DNS setup first." >&2
-    exit 1
-  fi
-  # A previous zone may have been deleted while its parent delegation remains.
-  parent="${zone#*.}"
-  parent_servers="$(dig +time=3 +tries=2 +short NS "$parent")"
-  if [[ -z "$parent_servers" ]]; then
-    echo "Could not resolve authoritative nameservers for $parent." >&2
-    exit 1
-  fi
-  while IFS= read -r nameserver; do
-    [[ "$nameserver" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Invalid parent nameserver." >&2; exit 1; }
-    answer="$(dig +time=3 +tries=2 +norecurse @"$nameserver" NS "$zone")"
-    if ! grep -Eq 'status: (NOERROR|NXDOMAIN),' <<< "$answer"; then
-      echo "Could not verify delegation at parent nameserver $nameserver." >&2
-      exit 1
-    fi
-    if awk -v zone="$zone." 'tolower($1) == zone && toupper($4) == "NS" {found=1} END {exit !found}' <<< "$answer"; then
-      echo "$zone is already delegated; refusing to create a replacement zone." >&2
-      exit 1
-    fi
-  done <<< "$parent_servers"
-  az rest --method put --url "$zone_url" --headers 'If-None-Match=*' \
-    --body '{"location":"global","tags":{"application":"pd-mortgages-demo","managedBy":"prototype-dns","pd-owner":"mortgage-prototype"}}' --output none
-elif [[ "$count" != 1 ]]; then
-  echo "DNS zone listing is ambiguous." >&2
-  exit 1
-fi
-zone_state="$(az network dns zone show --resource-group "$AZURE_RESOURCE_GROUP" --name "$zone" --output json)"
-if ! jq -e --arg id "$zone_id" '
-  (.id | type == "string" and ascii_downcase == ($id | ascii_downcase)) and
-  .tags.application == "pd-mortgages-demo" and .tags.managedBy == "prototype-dns" and
-  .tags["pd-owner"] == "mortgage-prototype" and
-  (.nameServers | type == "array" and length >= 2 and
-    all(.[]; type == "string" and test("^[A-Za-z0-9.-]+$")))
-' <<< "$zone_state" >/dev/null; then
-  echo "DNS zone ownership, scope or nameservers could not be verified." >&2
-  exit 1
-fi
-if [[ "$DNS_ACTION" == setup ]]; then
-  echo "Delegate $zone to these Azure DNS nameservers:"
-  jq -r '.nameServers[]' <<< "$zone_state"
-  exit 0
-fi
-
-# Accept only records created by this workflow whose values still match their
-# ownership metadata; this prevents adoption or deletion of edited records.
-records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" --zone-name "$zone" --output json)"
-if ! jq -e --arg zone_id "$zone_id" '
-  def expected:
-    if .name == "staff" and (.type | ascii_downcase) == "microsoft.network/dnszones/cname" then "staff-web"
-    elif .name == "apply" and (.type | ascii_downcase) == "microsoft.network/dnszones/cname" then "mortgages-web"
-    elif .name == "asuid.staff" and (.type | ascii_downcase) == "microsoft.network/dnszones/txt" then "staff-web"
-    elif .name == "asuid.apply" and (.type | ascii_downcase) == "microsoft.network/dnszones/txt" then "mortgages-web"
-    else null end;
-  type == "array" and
-  ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/ns")] | length == 1) and
-  ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/soa")] | length == 1) and
-  (group_by([.type, .name]) | all(.[]; length == 1)) and
-  all(.[];
-    (.type | ascii_downcase) as $type |
-    if .name == "@" and ($type == "microsoft.network/dnszones/ns" or $type == "microsoft.network/dnszones/soa") then true
-    else
-      expected as $target | .name as $name | $target != null and
-      (.id | type == "string" and ascii_downcase == (($zone_id + "/" + ($type | split("/") | last) + "/" + $name) | ascii_downcase)) and
-      (.etag | type == "string" and length > 0) and
-      .metadata["pd-owner"] == "mortgage-prototype" and .metadata["pd-target"] == $target and
-      (.metadata["pd-value"] | type == "string" and length > 0) and
-      (if ($type | endswith("/cname")) then
-        .CNAMERecord.cname == .metadata["pd-value"]
-       else
-        [.TXTRecords[]?.value[]?] == [.metadata["pd-value"]]
-       end)
-    end)
-' <<< "$records" >/dev/null; then
-  echo "DNS records are unexpected, unowned or changed; no DNS records were changed." >&2
-  exit 1
-fi
-
-if [[ "$DNS_ACTION" == check-cleanup ]]; then
-  echo "Public DNS records are safe to remove."
-  exit 0
-fi
-if [[ "$DNS_ACTION" == cleanup ]]; then
-  while IFS= read -r record; do
-    id="$(jq -er '.id' <<< "$record")"
-    etag="$(jq -er '.etag' <<< "$record")"
-    az rest --method delete --url "https://management.azure.com$id?api-version=2018-05-01" \
-      --headers "If-Match=$etag" --output none
-  done < <(jq -c '.[] | select(.name != "@")' <<< "$records")
-  remaining="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" --zone-name "$zone" --output json)"
-  if ! jq -e 'type == "array" and length == 2 and
-    ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/ns")] | length == 1) and
-    ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/soa")] | length == 1)
-  ' <<< "$remaining" >/dev/null; then
-    echo "Public DNS records remain after cleanup; inspect them before retrying." >&2
-    exit 1
-  fi
-  echo "Removed owned application DNS records; the DNS zone remains."
-  exit 0
-fi
-
-expected_ns="$(jq -r '.nameServers[] | ascii_downcase | rtrimstr(".")' <<< "$zone_state" | LC_ALL=C sort -u)"
-actual_ns="$(dig +short NS "$zone" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//' | LC_ALL=C sort -u)"
-if [[ -z "$actual_ns" || "$actual_ns" != "$expected_ns" ]]; then
-  echo "Public DNS does not yet delegate $zone to the assigned Azure nameservers." >&2
-  exit 1
-fi
-if [[ "$DNS_ACTION" == check ]]; then
-  echo "DNS zone ownership and public delegation verified."
-  exit 0
-fi
+dns_helper="$(dirname "$0")/cloudflare_dns.py"
+case "$DNS_ACTION" in
+  setup|check)
+    python3 "$dns_helper" check
+    echo "Cloudflare zone and public delegation verified."
+    exit 0 ;;
+  check-cleanup|staff-target|cleanup)
+    python3 "$dns_helper" "$DNS_ACTION"
+    exit 0 ;;
+esac
+python3 "$dns_helper" check
 
 # Read and verify both apps before writing either record.
 environment_id="$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"
@@ -203,20 +94,34 @@ for entry in 'staff staff-web' 'apply mortgages-web'; do
       name="asuid.$label"
       value="$(jq -er --arg app "$app" '.[$app].properties.customDomainVerificationId' <<< "$apps")"
     fi
-    existing="$(jq -c --arg name "$name" --arg kind "$kind" \
-      '[.[] | select(.name == $name and (.type | ascii_downcase | endswith("/" + ($kind | ascii_downcase))))] | .[0] // null' <<< "$records")"
-    if [[ "$existing" != null ]] && [[ "$(jq -r '.metadata["pd-value"]' <<< "$existing")" == "$value" ]]; then
-      continue
-    fi
-    body="$(jq -cn --arg app "$app" --arg value "$value" --arg kind "$kind" '
-      {properties:({TTL:300, metadata:{"pd-owner":"mortgage-prototype","pd-target":$app,"pd-value":$value}} +
-        if $kind == "CNAME" then {CNAMERecord:{cname:$value}} else {TXTRecords:[{value:[$value]}]} end)}')"
-    header='If-None-Match=*'
-    if [[ "$existing" != null ]]; then header="If-Match=$(jq -er '.etag' <<< "$existing")"; fi
-    az rest --method put --url "https://management.azure.com$zone_id/$kind/$name?api-version=2018-05-01" \
-      --headers "$header" --body "$body" --output none
+    python3 "$dns_helper" put "$name" "$kind" "$value"
   done
   hostname="$label.$zone"
+  expected_cname="$(jq -er --arg app "$app" '.[$app].properties.configuration.ingress.fqdn | ascii_downcase' <<< "$apps")"
+  expected_txt="$(jq -er --arg app "$app" '.[$app].properties.customDomainVerificationId' <<< "$apps")"
+  resolved=false
+  for ((attempt=1; attempt<=121; attempt++)); do
+    cname=''
+    txt=''
+    if ! cname="$(dig +time=3 +tries=2 +short CNAME "$hostname")"; then
+      echo "DNS lookup failed for $hostname; retrying." >&2
+    fi
+    if ! txt="$(dig +time=3 +tries=2 +short TXT "asuid.$hostname")"; then
+      echo "DNS verification lookup failed for $hostname; retrying." >&2
+    fi
+    cname="$(printf '%s' "$cname" | tr '[:upper:]' '[:lower:]' | sed 's/\.$//')"
+    txt="${txt#\"}"
+    txt="${txt%\"}"
+    if [[ "$cname" == "$expected_cname" && "$txt" == "$expected_txt" ]]; then
+      resolved=true
+      break
+    fi
+    if (( attempt < 121 )); then sleep 15; fi
+  done
+  if [[ "$resolved" != true ]]; then
+    echo "DNS records for $hostname have not propagated; inspect DNS before retrying." >&2
+    exit 1
+  fi
   binding="$(jq -c --arg app "$app" --arg host "$hostname" '
     [.[$app].properties.configuration.ingress.customDomains[]? | select(.name == $host)] | .[0] // null
   ' <<< "$apps")"

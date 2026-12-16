@@ -46,8 +46,8 @@ Assumptions:
   free-compute exhaustion, which can make it unavailable until the allowance
   resets. Eligibility and actual usage must be verified.
 - The registry stays within its included 10 GB of storage. Two private
-  endpoints and two private DNS zones remain deployed. The optional public DNS
-  zone, alerts and notification provider are not included.
+  endpoints and two private DNS zones remain deployed. Cloudflare DNS, any
+  legacy Azure public DNS zone, alerts and notification provider are not included.
 - The Container Apps free grant is fully available to this example and is
   shared across the subscription. Other workloads or job executions can use
   it first.

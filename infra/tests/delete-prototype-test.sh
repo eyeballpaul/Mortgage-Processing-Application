@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 # Configure the test inputs or expected state for the scenario under test.
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-delete-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$test_dir/az" "$test_dir/sleep" "$test_dir/resources" "$test_dir/resources.new" "$test_dir/links" "$test_dir/links.new" "$test_dir/staff" "$test_dir/staff.new" "$test_dir/dns" "$test_dir/dns.new" "$test_dir/log" "$test_dir/output"; rmdir "$test_dir"' EXIT
+trap 'rm -f -- "$test_dir/az" "$test_dir/sleep" "$test_dir/python3" "$test_dir/resources" "$test_dir/resources.new" "$test_dir/links" "$test_dir/links.new" "$test_dir/staff" "$test_dir/staff.new" "$test_dir/dns" "$test_dir/dns.new" "$test_dir/log" "$test_dir/output"; rmdir "$test_dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$test_dir/az" <<'MOCK'
@@ -25,8 +25,7 @@ case "$*" in
   "network dns zone show --resource-group test-rg --name prototype.example --output json")
     echo '{"id":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example","tags":{"application":"pd-mortgages-demo","managedBy":"prototype-dns","pd-owner":"mortgage-prototype"},"nameServers":["ns1.example","ns2.example"]}' ;;
   "network dns record-set list --resource-group test-rg --zone-name prototype.example --output json")
-    if [[ "${TEST_DNS_RECORDS:-empty}" == owned ]]; then cat "$TEST_STATE/dns"
-    elif [[ "${TEST_DNS_RECORDS:-empty}" == occupied ]]; then
+    if [[ "${TEST_DNS_RECORDS:-empty}" == occupied ]]; then
       echo '[{"name":"@","type":"Microsoft.Network/dnsZones/NS"},{"name":"@","type":"Microsoft.Network/dnsZones/SOA"},{"name":"staff","type":"Microsoft.Network/dnsZones/CNAME"}]'
     else
       echo '[{"name":"@","type":"Microsoft.Network/dnsZones/NS"},{"name":"@","type":"Microsoft.Network/dnsZones/SOA"}]'
@@ -99,8 +98,29 @@ cat > "$test_dir/sleep" <<'MOCK'
 #!/usr/bin/env bash
 exit 0
 MOCK
+cat > "$test_dir/python3" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == */cloudflare_dns.py ]]
+action="$2"
+if [[ "$action" == check-cleanup && "${TEST_FAIL_DNS_CHECK:-false}" == true ]]; then exit 1; fi
+if ! jq -e 'all(.[]; .name == "@" or
+  (.metadata["pd-owner"] == "mortgage-prototype" and .CNAMERecord.cname == .metadata["pd-value"]))' "$TEST_STATE/dns" >/dev/null; then
+  exit 1
+fi
+case "$action" in
+  check-cleanup) echo "cloudflare check-cleanup" >> "$TEST_LOG" ;;
+  staff-target) jq -r '.[] | select(.name == "staff") | .CNAMERecord.cname' "$TEST_STATE/dns" ;;
+  cleanup)
+    if [[ "${TEST_FAIL_DNS_DELETE:-false}" == true ]]; then exit 1; fi
+    echo "cloudflare cleanup" >> "$TEST_LOG"
+    jq 'map(select(.name == "@"))' "$TEST_STATE/dns" > "$TEST_STATE/dns.new"
+    mv "$TEST_STATE/dns.new" "$TEST_STATE/dns" ;;
+  *) exit 1 ;;
+esac
+MOCK
 # Set up or clean the isolated resources required by this test scenario.
-chmod +x "$test_dir/az" "$test_dir/sleep"
+chmod +x "$test_dir/az" "$test_dir/sleep" "$test_dir/python3"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir" \
   AZURE_SUBSCRIPTION_ID=subscription-id AZURE_RESOURCE_GROUP=test-rg AZURE_CONTAINER_REGISTRY=registryname \
@@ -111,6 +131,7 @@ export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir" \
 reset_state() {
   # Set up or exercise the behavior covered by this regression test.
   : > "$TEST_LOG"
+  echo '[]' > "$TEST_STATE/dns"
   # Report the test result or a focused failure reason to the test runner.
   echo '{"id":"staff-object","web":{"homePageUrl":"https://existing.example","redirectUris":["https://localhost:7241/signin-oidc","https://staff.example/signin-oidc","https://staff.example/signout-callback-oidc"],"redirectUriSettings":[{"uri":"https://localhost:7241/signin-oidc","index":null},{"uri":"https://staff.example/signin-oidc","index":null},{"uri":"https://staff.example/signout-callback-oidc","index":null}]}}' > "$TEST_STATE/staff"
   # Verify the resulting state and ensure this regression scenario behaves as expected.
@@ -234,6 +255,19 @@ if grep -q 'resource delete .*dnsZones/prototype.example' "$TEST_LOG"; then
   exit 1
 fi
 
+# Cloudflare is checked even when the legacy Azure zone is already absent.
+reset_state
+if TEST_FAIL_DNS_CHECK=true PROTOTYPE_DNS_ZONE=prototype.example \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted a failed Cloudflare preflight." >&2; exit 1
+fi
+if grep -Eq '^rest --method patch |^cloudflare cleanup|resource delete' "$TEST_LOG"; then
+  echo "Changed callbacks, DNS or resources after failed Cloudflare preflight." >&2; exit 1
+fi
+PROTOTYPE_DNS_ZONE=prototype.example bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+grep -q '^cloudflare check-cleanup' "$TEST_LOG"
+grep -q '^cloudflare cleanup' "$TEST_LOG"
+
 # Owned records are removed before their app and custom callbacks are removed.
 reset_state
 jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/dnsZones/prototype.example",
@@ -254,13 +288,13 @@ if TEST_DNS_RECORDS=owned TEST_FAIL_GRAPH=true PROTOTYPE_DNS_ZONE=prototype.exam
   bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
   echo "Expected callback removal failure." >&2; exit 1
 fi
-if grep -q '^rest --method delete ' "$TEST_LOG"; then
+if grep -q '^cloudflare cleanup' "$TEST_LOG"; then
   echo "Deleted DNS before callback validation completed." >&2; exit 1
 fi
 : > "$TEST_LOG"
 TEST_DNS_RECORDS=owned PROTOTYPE_DNS_ZONE=prototype.example \
   bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
-dns_delete_line="$(grep -n '^rest --method delete ' "$TEST_LOG" | cut -d: -f1)"
+dns_delete_line="$(grep -n '^cloudflare cleanup' "$TEST_LOG" | cut -d: -f1)"
 staff_delete_line="$(grep -n 'resource delete .*containerApps/staff-web' "$TEST_LOG" | cut -d: -f1)"
 [[ "$dns_delete_line" -lt "$staff_delete_line" ]]
 jq -e 'length == 2' "$TEST_STATE/dns" >/dev/null
