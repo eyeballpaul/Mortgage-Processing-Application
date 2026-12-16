@@ -269,6 +269,10 @@ Do not share the full response or authentication details.
    | `AZURE_CONTAINER_REGISTRY` | Resource group → container registry → name, without `.azurecr.io` |
    | `AZURE_SQL_SERVER` | Resource group → SQL server → name |
    | `AZURE_STORAGE_ACCOUNT` | Resource group → storage account → name |
+   | `AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT` | Retained Document Intelligence account name |
+   | `AZURE_TRAINING_STORAGE_ACCOUNT` | Classifier training storage account name |
+   | `AZURE_SERVICE_BUS_NAMESPACE` | Prototype Service Bus namespace name |
+   | `AZURE_RESOURCE_NAMING_VERSION` | Set to `2` after all resource names are configured |
    | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
    | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
    | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
