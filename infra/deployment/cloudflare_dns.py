@@ -98,6 +98,8 @@ class CloudflareDNS:
         value = record.get("content")
         if kind == "TXT" and isinstance(value, str) and value.startswith('"') and value.endswith('"'):
             value = value[1:-1]
+        elif kind == "CNAME" and isinstance(value, str) and value.endswith("."):
+            value = value[:-1]
         expected = HOSTS[(label, kind)]
         if (record.get("type") != kind or not isinstance(value, str)
                 or not re.fullmatch(r"[A-Za-z0-9]+" if kind == "TXT" else r"[A-Za-z0-9.-]+", value)
@@ -121,7 +123,10 @@ class CloudflareDNS:
         if current != existing:
             raise RuntimeError("DNS record changed during validation; retry after inspecting it.")
         comment = f"pd-owner=mortgage-prototype;pd-target={HOSTS[key]};pd-value={value}"
-        content = f'"{value}"' if kind == "TXT" else value
+        if kind == "TXT":
+            content = f'"{value}"'
+        else:
+            content = value if value.endswith(".") else value + "."
         if existing and existing.get("comment") == comment:
             return
         body = {"type": kind, "name": f"{label}.{self.prototype}", "content": content,
