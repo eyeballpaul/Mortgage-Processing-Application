@@ -54,6 +54,11 @@ records at these names stop the operation; unrelated parent-zone records are
 not managed. Inspect and resolve conflicts deliberately rather than removing
 ownership comments to force an operation.
 
+New ownership comments use a SHA-256 digest of the record value to stay within
+Cloudflare's 100-character Free plan limit. Existing value-based ownership
+comments remain supported. Cloudflare API failures report numeric error codes
+when available, without printing the provider's error messages.
+
 The scripts re-read records immediately before updates or deletes, but
 Cloudflare conditional update/delete guarantees have not been established.
 These checks are **not atomic** against a concurrent manual or external

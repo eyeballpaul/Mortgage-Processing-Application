@@ -21,6 +21,7 @@ class FakeCloudflare(cloudflare.CloudflareDNS):
         self.records = []
         self.changes = []
         self.pages = 1
+        self.comment_limit = None
 
     def request(self, method, path, body=None):
         if path == "":
@@ -33,6 +34,8 @@ class FakeCloudflare(cloudflare.CloudflareDNS):
             name = parse_qs(parsed.query)["name.exact"][0]
             return {"success": True, "result_info": {"total_pages": self.pages},
                     "result": copy.deepcopy([item for item in self.records if item["name"] == name])}
+        if body and self.comment_limit and len(body["comment"]) > self.comment_limit:
+            raise RuntimeError("Cloudflare rejected the DNS comment.")
         self.changes.append((method, path))
         if method == "POST":
             self.records.append({"id": f"{len(self.records) + 1:032x}", **body})
@@ -75,6 +78,32 @@ class CloudflareDNSTests(unittest.TestCase):
                     self.dns.cleanup()
                 self.assertEqual(before, len(self.dns.changes))
                 self.dns.records[1][field] = original
+
+    def test_long_azure_values_fit_free_plan_and_detect_tampering(self):
+        self.dns.comment_limit = 100
+        fqdn = "ca-pd-mortgage-staff-web.redfield-636b186b.uksouth.azurecontainerapps.io"
+        self.dns.put("staff", "CNAME", fqdn)
+        self.dns.put("asuid.staff", "TXT", "A" * 64)
+        self.dns.put("apply", "CNAME", fqdn)
+        self.dns.put("asuid.apply", "TXT", "B" * 64)
+        self.assertTrue(all(len(record["comment"]) <= 100 for record in self.dns.records))
+        self.dns.records[0]["content"] = "different.example.com"
+        before = len(self.dns.changes)
+        with self.assertRaises(RuntimeError):
+            self.dns.cleanup()
+        self.assertEqual(before, len(self.dns.changes))
+
+    def test_legacy_value_comments_remain_usable(self):
+        fqdn = "staff.env.azurecontainerapps.io"
+        self.dns.put("staff", "CNAME", fqdn)
+        self.dns.records[0]["comment"] = cloudflare.ownership_comments("staff-web", fqdn)[1]
+        before = len(self.dns.changes)
+        self.dns.put("staff", "CNAME", fqdn)
+        self.assertEqual(before, len(self.dns.changes))
+        self.dns.put("staff", "CNAME", "staff.new.azurecontainerapps.io")
+        self.assertEqual("PATCH", self.dns.changes[-1][0])
+        self.dns.cleanup()
+        self.assertEqual([], self.dns.records)
 
     def test_rejects_conflicting_or_incomplete_listings(self):
         self.dns.records.append({"name": "staff.prototype.example.com", "type": "A"})
@@ -129,6 +158,13 @@ class CloudflareDNSTests(unittest.TestCase):
         )):
             with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
                 client.request("GET", "")
+        error = HTTPError("https://api.cloudflare.com", 400, "Bad Request", {},
+                          io.BytesIO(b'{"errors":[{"code":1004,"message":"private response"}]}'))
+        with patch.object(cloudflare, "urlopen", side_effect=error):
+            with self.assertRaises(RuntimeError) as raised:
+                client.request("POST", "/dns_records", {})
+        self.assertIn("HTTP 400. Cloudflare error codes: 1004.", str(raised.exception))
+        self.assertNotIn("private response", str(raised.exception))
         with patch.object(cloudflare, "urlopen", return_value=io.BytesIO(b'{"success": false}')):
             with self.assertRaisesRegex(RuntimeError, "reported an error"):
                 client.request("GET", "")

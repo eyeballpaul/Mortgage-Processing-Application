@@ -2,6 +2,8 @@
 """Manage only the prototype's explicitly owned Cloudflare DNS records."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -19,6 +21,22 @@ HOSTS = {
     ("asuid.apply", "TXT"): "mortgages-web",
 }
 DNS_NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+
+
+def ownership_comments(target, value):
+    digest = base64.urlsafe_b64encode(hashlib.sha256(value.encode("ascii")).digest()).decode("ascii").rstrip("=")
+    return (
+        f"pd-owner=mortgage-prototype;target={target};sha256={digest}",
+        f"pd-owner=mortgage-prototype;pd-target={target};pd-value={value}",
+    )
+
+
+def error_codes(result):
+    if not isinstance(result, dict) or not isinstance(result.get("errors"), list):
+        return ""
+    codes = [str(error["code"]) for error in result["errors"][:10]
+             if isinstance(error, dict) and type(error.get("code")) is int and 0 <= error["code"] <= 999999999]
+    return f" Cloudflare error codes: {', '.join(codes)}." if codes else ""
 
 
 class CloudflareDNS:
@@ -44,11 +62,17 @@ class CloudflareDNS:
             with urlopen(request, timeout=30) as response:
                 result = json.load(response)
         except HTTPError as error:
-            raise RuntimeError(f"Cloudflare API {method} failed with HTTP {error.code}.") from error
+            details = ""
+            if error.fp is not None:
+                try:
+                    details = error_codes(json.loads(error.read(65536)))
+                except (ValueError, UnicodeDecodeError, OSError):
+                    pass
+            raise RuntimeError(f"Cloudflare API {method} failed with HTTP {error.code}.{details}") from error
         except URLError as error:
             raise RuntimeError(f"Cloudflare API {method} could not be reached: {error.reason}") from error
         if not isinstance(result, dict) or result.get("success") is not True:
-            raise RuntimeError(f"Cloudflare API {method} reported an error.")
+            raise RuntimeError(f"Cloudflare API {method} reported an error.{error_codes(result)}")
         return result
 
     def list_name(self, name):
@@ -104,7 +128,7 @@ class CloudflareDNS:
         if (record.get("type") != kind or not isinstance(value, str)
                 or not re.fullmatch(r"[A-Za-z0-9]+" if kind == "TXT" else r"[A-Za-z0-9.-]+", value)
                 or not re.fullmatch(r"[0-9a-f]{32}", str(record.get("id", "")))
-                or record.get("comment") != f"pd-owner=mortgage-prototype;pd-target={expected};pd-value={value}"
+                or record.get("comment") not in ownership_comments(expected, value)
                 or (kind == "CNAME" and record.get("proxied") is not False)):
             raise RuntimeError(f"DNS record {name} is unowned, modified, proxied or invalid.")
         return record
@@ -118,16 +142,21 @@ class CloudflareDNS:
             r"[A-Za-z0-9]+" if kind == "TXT" else r"[A-Za-z0-9.-]+", value
         ):
             raise ValueError("Invalid prototype DNS record.")
+        if kind == "CNAME":
+            value = value.removesuffix(".").lower()
+            if not value:
+                raise ValueError("Invalid prototype DNS record.")
         existing = self.snapshot()[key]
         current = self.read_record(label, kind)
         if current != existing:
             raise RuntimeError("DNS record changed during validation; retry after inspecting it.")
-        comment = f"pd-owner=mortgage-prototype;pd-target={HOSTS[key]};pd-value={value}"
+        comments = ownership_comments(HOSTS[key], value)
+        comment = comments[0]
         if kind == "TXT":
             content = f'"{value}"'
         else:
             content = value if value.endswith(".") else value + "."
-        if existing and existing.get("comment") == comment:
+        if existing and existing.get("comment") in comments:
             return
         body = {"type": kind, "name": f"{label}.{self.prototype}", "content": content,
                 "ttl": 300, "comment": comment}
@@ -138,7 +167,10 @@ class CloudflareDNS:
         if existing:
             path += "/" + existing["id"]
             method = "PATCH"
-        self.request(method, path, body)
+        try:
+            self.request(method, path, body)
+        except RuntimeError as error:
+            raise RuntimeError(f"Could not write {kind} for {label}.{self.prototype}: {error}") from error
         updated = self.read_record(label, kind)
         if not updated or updated.get("comment") != comment:
             raise RuntimeError("Cloudflare DNS update could not be verified.")
