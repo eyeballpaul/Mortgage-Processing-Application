@@ -101,6 +101,19 @@ case "$*" in
             echo 'ERROR: {"error":{"code":"DeploymentFailed","details":[{"code":"AuthorizationFailed"}]}}' >&2 ;;
           nested-other)
             echo 'ERROR: {"error":{"code":"ConflictingDatabaseOperation","innererror":{"code":"AuthorizationFailed"}}}' >&2 ;;
+          ai|ai-foreign|ai-mixed|ai-sibling|ai-create)
+            target="/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.CognitiveServices/accounts/${AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT:-storageaccount-ai}"
+            if [[ "$TEST_DEPLOY_FAILURE_KIND" == ai-foreign ]]; then target="${target}-other"; fi
+            message="Failed to Update the resource. Provisioning state: failed"
+            if [[ "$TEST_DEPLOY_FAILURE_KIND" == ai-create ]]; then message="Failed to Create the resource. Provisioning state: failed"; fi
+            error="$(jq -cn --arg target "$target" --arg message "$message" --arg kind "$TEST_DEPLOY_FAILURE_KIND" '
+              {error:{code:"DeploymentFailed",details:([{code:"ResourceDeploymentFailure",details:[
+                {code:"DeploymentFailed",details:[{code:"ResourceDeploymentFailure",target:$target,details:[
+                  {code:"OperationError",message:$message,details:[{code:"InternalServerError",message:"Provisioning failed."}]}
+                ]}]}
+              ]} + (if $kind == "ai-mixed" then {innererror:{code:"AuthorizationFailed"}} else {} end)] +
+                (if $kind == "ai-sibling" then [{code:"AuthorizationFailed"}] else [] end))}}')"
+            echo "ERROR: $error" >&2 ;;
           invalid) echo 'ERROR: not JSON' >&2 ;;
           multiple) printf '%s\n' 'ERROR: {"error":{"code":"AuthorizationFailed"}}' '{"error":{"code":"ConflictingDatabaseOperation"}}' >&2 ;;
         esac
@@ -671,7 +684,16 @@ TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-apps \
   bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1
 [[ "$(grep -c '^deployment group create --name mortgage-apps ' "$TEST_LOG")" == 2 ]]
 
-for kind in mixed other nested-other invalid multiple; do
+reset_state
+TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_KIND=ai \
+  TEST_DEPLOY_FAILURE_COUNT=2 AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT=retained-ai \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1
+[[ "$(grep -c '^deployment group create --name mortgage-bootstrap ' "$TEST_LOG")" == 3 ]]
+[[ "$(grep -c '^deployment group create --name mortgage-apps ' "$TEST_LOG")" == 1 ]]
+grep -q 'InternalServerError' "$test_dir/output"
+grep -q 'Document Intelligence returned an internal error while updating; retrying mortgage-bootstrap in 120 seconds' "$test_dir/output"
+
+for kind in mixed other nested-other invalid multiple ai-foreign ai-mixed ai-sibling ai-create; do
   reset_state
   status=0
   TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_KIND="$kind" \
@@ -700,6 +722,23 @@ if grep -q '^deployment group create --name mortgage-apps ' "$TEST_LOG"; then
   echo "Apps deployed after SQL retry exhaustion." >&2
   exit 1
 fi
+
+reset_state
+status=0
+TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_KIND=ai \
+  TEST_DEPLOY_FAILURE_COUNT=10 bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1 || status=$?
+[[ "$status" == 43 ]]
+[[ "$(grep -c '^deployment group create --name mortgage-bootstrap ' "$TEST_LOG")" == 4 ]]
+if grep -q '^deployment group create --name mortgage-apps ' "$TEST_LOG"; then
+  echo "Apps deployed after Document Intelligence retry exhaustion." >&2; exit 1
+fi
+
+reset_state
+status=0
+TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-foundation TEST_DEPLOY_FAILURE_KIND=ai \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1 || status=$?
+[[ "$status" == 43 ]]
+[[ "$(grep -c '^deployment group create --name mortgage-foundation ' "$TEST_LOG")" == 1 ]]
 
 reset_state
 if TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-foundation \

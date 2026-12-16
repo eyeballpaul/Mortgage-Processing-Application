@@ -654,7 +654,8 @@ unset staff_secret products_key eligibility_key operator_health_key RESEND_RECIP
 # creation, bootstrap-job creation, and whether a new SQL server is created.
 # Define a reusable operation for prototype deployment and prerequisite checks.
 deploy() {
-  local attempt status
+  local attempt status document_analysis_name
+  document_analysis_name="$(jq -er '.parameters.documentAnalysisName.value // (.parameters.documentStorageAccountName.value + "-ai")' "$parameter_file")"
   deploy_error_file="$(mktemp "${TMPDIR:-/tmp}/mortgage-deployment-error.XXXXXXXX")"
   for attempt in 1 2 3 4; do
     if az deployment group create --name "$1" --resource-group "$resource_group" \
@@ -685,6 +686,30 @@ deploy() {
             .code == "DeploymentFailed" or .code == "ResourceDeploymentFailure"))
       ' >/dev/null 2>&1; then
       echo "SQL database operations are still in progress; retrying $1 in $((attempt * 60)) seconds (attempt $((attempt + 1)) of 4)." >&2
+      sleep "$((attempt * 60))"
+    elif [[ "$4" == false && "$attempt" -lt 4 ]] &&
+      sed -n '/^ERROR: /,$p' "$deploy_error_file" | sed '1s/^ERROR: //' | jq -se \
+        --arg account "/subscriptions/$subscription_id/resourceGroups/$resource_group/providers/Microsoft.CognitiveServices/accounts/$document_analysis_name" '
+        def only_account_update_error:
+          if type != "object" then false
+          elif .code == "InternalServerError" then ((.details // []) | type == "array" and length == 0)
+          elif .code == "OperationError" then
+            .message == "Failed to Update the resource. Provisioning state: failed" and
+            (.details | type == "array" and length == 1 and all(.[]; only_account_update_error))
+          elif .code == "DeploymentFailed" or .code == "ResourceDeploymentFailure" then
+            (.details | type == "array" and length == 1 and all(.[]; only_account_update_error))
+          else false end;
+        length == 1 and (.[0].error |
+          only_account_update_error and
+          ([.. | objects | select(.code == "ResourceDeploymentFailure" and
+            ((.target // "") | ascii_downcase) == ($account | ascii_downcase))] | length == 1) and
+          ([.. | objects | select(.code == "OperationError")] | length == 1) and
+          ([.. | objects | select(.code == "InternalServerError")] | length == 1) and
+          all(.. | objects | select(has("code"));
+            .code == "DeploymentFailed" or .code == "ResourceDeploymentFailure" or
+            .code == "OperationError" or .code == "InternalServerError"))
+      ' >/dev/null 2>&1; then
+      echo "Document Intelligence returned an internal error while updating; retrying $1 in $((attempt * 60)) seconds (attempt $((attempt + 1)) of 4)." >&2
       sleep "$((attempt * 60))"
     else
       rm -f -- "$deploy_error_file"
