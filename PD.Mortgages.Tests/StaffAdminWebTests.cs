@@ -7,7 +7,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PD.Mortgages.Staff.Web.Controllers;
 using PD.Mortgages.Staff.Web.Security;
@@ -71,6 +74,25 @@ public sealed class StaffAdminWebTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(1, transport.Requests);
         Assert.Equal("https://customer.env.azurecontainerapps.io/health/deep", transport.Uri);
+        Assert.Equal(Key, transport.Key);
+    }
+
+    [Fact]
+    public async Task AdminCanRunLocalCustomerCheck()
+    {
+        var transport = new HealthHandler();
+        using var factory = CreateFactory(transport, host: "", localBaseUrl: "https://localhost:7136/");
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "both");
+        var page = await client.GetStringAsync("/admin", TestContext.Current.CancellationToken);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync("/admin/customer-health",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        var result = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains("customer deep health check passed", result);
+        Assert.DoesNotContain(Key, result);
+        Assert.Equal("https://localhost:7136/health/deep", transport.Uri);
         Assert.Equal(Key, transport.Key);
     }
 
@@ -142,8 +164,44 @@ public sealed class StaffAdminWebTests
         Assert.Contains("could not connect", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("Development", "https://localhost:7136/", true)]
+    [InlineData("Production", "https://localhost:7136/", false)]
+    [InlineData("Development", "http://localhost:7136/", false)]
+    [InlineData("Development", "https://localhost.example.com:7136/", false)]
+    [InlineData("Development", "https://localhost:7136/other", false)]
+    [InlineData("Development", "https://localhost:7136/?redirect=elsewhere", false)]
+    [InlineData("Development", "https://user@localhost:7136/", false)]
+    public async Task LocalCustomerCheckOnlyUsesDevelopmentHttpsLocalhost(string environmentName, string localUrl, bool allowed)
+    {
+        var transport = new HealthHandler();
+        using var client = new HttpClient(transport);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CustomerHealth:LocalBaseUrl"] = localUrl,
+            ["CustomerHealth:OperatorKey"] = Key
+        }).Build();
+        var check = new CustomerHealthCheck(client, configuration,
+            new TestEnvironment { EnvironmentName = environmentName }, NullLogger<CustomerHealthCheck>.Instance);
+
+        var result = await check.RunAsync(TestContext.Current.CancellationToken);
+
+        if (allowed)
+        {
+            Assert.Contains("passed", result);
+            Assert.Equal(1, transport.Requests);
+            Assert.Equal("https://localhost:7136/health/deep", transport.Uri);
+            Assert.Equal(Key, transport.Key);
+        }
+        else
+        {
+            Assert.Contains("misconfigured", result);
+            Assert.Equal(0, transport.Requests);
+        }
+    }
+
     private static WebApplicationFactory<AdminController> CreateFactory(HealthHandler? transport,
-        string host = "customer.env.azurecontainerapps.io", string key = Key) =>
+        string host = "customer.env.azurecontainerapps.io", string key = Key, string? localBaseUrl = null) =>
         new WebApplicationFactory<AdminController>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
@@ -160,6 +218,7 @@ public sealed class StaffAdminWebTests
                 ["MortgageApi:BaseUrl"] = "https://localhost:7270/",
                 ["MortgageApi:Scope"] = "api://22222222-2222-2222-2222-222222222222/Mortgage.Staff",
                 ["CustomerHealth:Host"] = host,
+                ["CustomerHealth:LocalBaseUrl"] = localBaseUrl,
                 ["CustomerHealth:OperatorKey"] = key
             }));
             builder.ConfigureServices(services =>
@@ -190,6 +249,14 @@ public sealed class StaffAdminWebTests
             var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
         }
+    }
+
+    private sealed class TestEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Development";
+        public string ApplicationName { get; set; } = "StaffAdminTests";
+        public string ContentRootPath { get; set; } = "/";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private sealed class HealthHandler : HttpMessageHandler

@@ -108,6 +108,10 @@ check is not configured. After changing the key, deploy both web apps so they
 agree; inspect deployment failures before retrying. Checks may wake services
 and incur costs, and do not verify notification delivery.
 
+In local Aspire Development, the check targets the local customer app over
+HTTPS. Aspire generates a fresh operator key when it starts and supplies it to
+both web apps; it does not use the Azure key. Restart Aspire to regenerate it.
+
 ## Document review
 
 Staff can open document review from any step of a draft or from a

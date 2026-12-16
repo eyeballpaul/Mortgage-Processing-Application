@@ -1,20 +1,42 @@
 namespace PD.Mortgages.Staff.Web.Security;
 
-public sealed class CustomerHealthCheck(HttpClient client, IConfiguration configuration, ILogger<CustomerHealthCheck> logger)
+public sealed class CustomerHealthCheck(
+    HttpClient client, IConfiguration configuration, IHostEnvironment environment, ILogger<CustomerHealthCheck> logger)
 {
     public async Task<string> RunAsync(CancellationToken cancellationToken)
     {
         var host = configuration["CustomerHealth:Host"];
+        var localBaseUrl = configuration["CustomerHealth:LocalBaseUrl"];
         var key = configuration["CustomerHealth:OperatorKey"];
-        if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(key))
+        if ((string.IsNullOrEmpty(host) && string.IsNullOrEmpty(localBaseUrl)) || string.IsNullOrEmpty(key))
             return "Customer health checking is not configured. Contact the deployment administrator.";
 
-        if (key.Length != 64 || !key.All(Uri.IsHexDigit) ||
-            Uri.CheckHostName(host) != UriHostNameType.Dns ||
-            !host.EndsWith(".azurecontainerapps.io", StringComparison.OrdinalIgnoreCase))
+        if (key.Length != 64 || !key.All(Uri.IsHexDigit))
             return "Customer health checking is misconfigured. Contact the deployment administrator.";
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, new UriBuilder(Uri.UriSchemeHttps, host) { Path = "/health/deep" }.Uri);
+        Uri target;
+        if (!string.IsNullOrEmpty(localBaseUrl))
+        {
+            if (!environment.IsDevelopment() ||
+                !Uri.TryCreate(localBaseUrl, UriKind.Absolute, out var localUri) ||
+                localUri.Scheme != Uri.UriSchemeHttps ||
+                !string.Equals(localUri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                localUri.AbsolutePath != "/" || !string.IsNullOrEmpty(localUri.UserInfo) ||
+                !string.IsNullOrEmpty(localUri.Query) || !string.IsNullOrEmpty(localUri.Fragment))
+                return "Customer health checking is misconfigured. Contact the deployment administrator.";
+
+            target = new Uri(localUri, "/health/deep");
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(host) || Uri.CheckHostName(host) != UriHostNameType.Dns ||
+                !host.EndsWith(".azurecontainerapps.io", StringComparison.OrdinalIgnoreCase))
+                return "Customer health checking is misconfigured. Contact the deployment administrator.";
+
+            target = new UriBuilder(Uri.UriSchemeHttps, host) { Path = "/health/deep" }.Uri;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, target);
         request.Headers.Add("X-Operator-Key", key);
         try
         {

@@ -91,7 +91,7 @@ else
     outboxPublisher.WithEnvironment("Notifications__Enabled", "false");
 }
 
-builder.AddDotnetProject("mortgages-web", "../PD.Mortgages.Customer.Web/PD.Mortgages.Customer.Web.csproj")
+var customerWeb = builder.AddDotnetProject("mortgages-web", "../PD.Mortgages.Customer.Web/PD.Mortgages.Customer.Web.csproj")
     .WithHttpHealthCheck("/health/ready")
     .WithReference(customerSessionsDatabase)
     .WithEnvironment("Session__Provider", "SqlServer")
@@ -102,10 +102,18 @@ builder.AddDotnetProject("mortgages-web", "../PD.Mortgages.Customer.Web/PD.Mortg
     .WaitFor(customerSessionsDatabase)
     .WaitFor(mortgageApi);
 
-builder.AddDotnetProject("mortgages-staff-web", "../PD.Mortgages.Staff.Web/PD.Mortgages.Staff.Web.csproj")
+var staffWeb = builder.AddDotnetProject("mortgages-staff-web", "../PD.Mortgages.Staff.Web/PD.Mortgages.Staff.Web.csproj")
     .WithHttpHealthCheck("/health/ready")
     .WithEnvironment("MortgageApi__BaseUrl", mortgageApi.GetEndpoint("https"))
     .WithEnvironment("MortgageApi__Scope", $"api://{apiClientId}/Mortgage.Staff")
     .WaitFor(mortgageApi);
+
+if (builder.Environment.IsDevelopment())
+{
+    var operatorHealthKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    customerWeb.WithEnvironment("HealthChecks__OperatorKey", operatorHealthKey);
+    staffWeb.WithEnvironment("CustomerHealth__OperatorKey", operatorHealthKey)
+        .WithEnvironment("CustomerHealth__LocalBaseUrl", customerWeb.GetEndpoint("https"));
+}
 
 builder.Build().Run();
