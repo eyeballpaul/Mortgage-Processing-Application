@@ -83,6 +83,31 @@ The staff app requires:
 
 The API also validates issuer, audience, calling client ID and tenant/object IDs.
 
+## Administration
+
+The **Admin** page requires both `MortgageStaff` and `MortgageAdmin` roles on
+the Staff Web enterprise application, plus the usual tenant and object claims.
+The Mortgage API still requires its own `MortgageStaff` assignment. Existing
+staff access and the staff `/health/deep` endpoint are unchanged.
+
+For an existing registration, an Entra administrator must create an enabled
+Staff Web app role with display name `Mortgage Admin`, value `MortgageAdmin`
+and allowed member types **Users/Groups**. New bootstrap registrations include
+the role, but do not assign it automatically. In **Enterprise applications →
+Staff Web → Users and groups**, assign `MortgageAdmin` to each intended
+administrator in addition to their existing `MortgageStaff` assignment. Have
+them sign out and back in to refresh their claims. Admin page access does not
+grant Azure portal or GitHub permissions.
+
+The customer check sends the `OPERATOR_HEALTH_KEY` server-to-server over HTTPS
+to the Azure-generated hostname of the customer app. Deployment verifies the
+app and its environment before configuring the hostname. Redirects are not
+followed; the key is not displayed in the browser. The key is stored as a
+Container Apps secret in both web apps. If absent, the page reports that the
+check is not configured. After changing the key, deploy both web apps so they
+agree; inspect deployment failures before retrying. Checks may wake services
+and incur costs, and do not verify notification delivery.
+
 ## Document review
 
 Staff can open document review from any step of a draft or from a

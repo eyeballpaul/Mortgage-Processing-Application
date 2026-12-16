@@ -1,0 +1,34 @@
+@{
+    ViewData["Title"] = "Admin";
+}
+
+<h1>Administration</h1>
+<p>Operational tools for authorised administrators. Access to Azure and GitHub still requires separate permissions.</p>
+
+<section class="staff-link-section" aria-labelledby="health-heading">
+    <h2 id="health-heading">Deep health checks</h2>
+    <p>These checks can wake services and databases, take time and incur costs. They do not test a complete customer journey or notification delivery.</p>
+    <p><a class="btn btn-outline-primary" href="/health/deep">Run staff deep health check</a></p>
+    <form asp-controller="Admin" asp-action="CustomerHealth" method="post">
+        <button class="btn btn-outline-primary" type="submit">Run customer deep health check</button>
+    </form>
+    @if (ViewData["CustomerHealthResult"] is string result)
+    {
+        <p class="staff-document-summary" role="status">@result</p>
+    }
+</section>
+
+<section class="staff-link-section" aria-labelledby="deployment-heading">
+    <h2 id="deployment-heading">Deployments and operations</h2>
+    <p>Live status is not shown here. Use the existing operational tools:</p>
+    <ul>
+        <li><a href="https://github.com/eyeballpaul/Mortgage-Processing-Application/actions">GitHub Actions runs and deployments</a></li>
+        <li><a href="https://portal.azure.com/">Azure portal: Container Apps, logs and alerts</a></li>
+    </ul>
+</section>
+
+<section class="staff-link-section" aria-labelledby="notifications-heading">
+    <h2 id="notifications-heading">Notification troubleshooting</h2>
+    <p>Check the notification worker and outbox publisher logs, the Service Bus queue and its dead-letter queue. A healthy deep check does not confirm that an email was sent.</p>
+    <p><a href="https://github.com/eyeballpaul/Mortgage-Processing-Application/blob/main/docs/HEALTH_CHECKS.md">Health check guidance</a></p>
+</section>

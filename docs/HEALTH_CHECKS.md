@@ -19,6 +19,13 @@ incur cost; they do not prove Blob upload, notification delivery or staff
 sign-in. Customer checks return 503 when the operator key is not configured;
 an incorrect key returns 403 when configured. Protect the key.
 
+Staff administrators can open **Admin** in Staff Web to run the customer deep
+check without handling the key and to open the existing staff deep check.
+The customer result reports the HTTP outcome; a 503 can mean an unhealthy
+dependency or missing customer-side key configuration. The admin page is not
+a live status dashboard. For access and setup see
+[Staff Web administration](components/apps/staff-web.md#administration).
+
 In warm mode, Bicep explicitly configures liveness and readiness probes for
 the HTTP apps. Cold mode does not explicitly configure these probes; Azure
 platform defaults may still apply. The configured warm readiness interval is

@@ -336,6 +336,8 @@ quickstart. Do not reuse another application's key. If the key is absent,
 customer `/health/deep` and `/health/dependencies` return 503 without checking
 dependencies; a startup warning is logged. An invalid configured key prevents
 startup. The key must be 64 hexadecimal characters.
+The Staff Web admin customer check uses the same key; it is stored as a
+Container Apps secret in both web apps. Deploy both apps when rotating it.
 
 After the deployment steps succeed, the creation actions and **Deploy
 prototype changes** perform the check once and report the result in the run summary.

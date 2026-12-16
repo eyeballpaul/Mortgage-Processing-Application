@@ -227,6 +227,7 @@ customer_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 api_staff_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 # Capture the validated web staff role id for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 web_staff_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+web_admin_role_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 
 # Create the isolated prototype group before registering its application identities.
 # Capture the validated bootstrap phase for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
@@ -327,7 +328,8 @@ staff_client_id="$(jq -er '.clientId' <<< "$new_staff")"
 staff_config="$(jq -n \
   --arg scope "$api_scope_id" \
   --arg api "$api_client_id" \
-  --arg role "$web_staff_role_id" '{
+  --arg role "$web_staff_role_id" \
+  --arg admin "$web_admin_role_id" '{
     web: {
       redirectUris:["https://localhost:7241/signin-oidc"],
       implicitGrantSettings:{enableIdTokenIssuance:true}
@@ -337,7 +339,8 @@ staff_config="$(jq -n \
       resourceAccess:[{id:$scope,type:"Scope"}]
     }],
     appRoles:[
-      {allowedMemberTypes:["User"],description:"Access the staff mortgage application.",displayName:"Mortgage Staff",id:$role,isEnabled:true,value:"MortgageStaff"}
+      {allowedMemberTypes:["User"],description:"Access the staff mortgage application.",displayName:"Mortgage Staff",id:$role,isEnabled:true,value:"MortgageStaff"},
+      {allowedMemberTypes:["User"],description:"Access staff administration tools.",displayName:"Mortgage Admin",id:$admin,isEnabled:true,value:"MortgageAdmin"}
     ]
   }')"
 # Apply or configure the Azure state needed for one-time Azure, Entra, and GitHub bootstrap.

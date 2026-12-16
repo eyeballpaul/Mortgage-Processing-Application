@@ -30,6 +30,12 @@
                 @if (User.IsInRole(StaffAuthorization.StaffRole))
                 {
                     <a asp-controller="Applications" asp-action="Index">Applications</a>
+                    @if (User.IsInRole(StaffAuthorization.AdminRole) &&
+                         User.HasClaim(c => c.Type == StaffAuthorization.TenantIdClaim) &&
+                         User.HasClaim(c => c.Type == StaffAuthorization.ObjectIdClaim))
+                    {
+                        <a asp-controller="Admin" asp-action="Index">Admin</a>
+                    }
                     <form asp-controller="ApplicationWizard" asp-action="Start" method="post">
                         <button class="nav-link" type="submit">New application</button>
                     </form>

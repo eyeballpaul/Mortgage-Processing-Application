@@ -42,7 +42,7 @@ if [[ "$STACK_TARGET" != foundation ]]; then
   # Fail fast when required configuration is unavailable for deployment parameter generation.
   : "${ELIGIBILITY_API_KEY:?Missing ELIGIBILITY_API_KEY}"
 fi
-if [[ "$STACK_TARGET" == mortgages-web && -n "${OPERATOR_HEALTH_KEY:-}" &&
+if [[ ( "$STACK_TARGET" == mortgages-web || "$STACK_TARGET" == staff-web ) && -n "${OPERATOR_HEALTH_KEY:-}" &&
       ! "$OPERATOR_HEALTH_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
   echo "OPERATOR_HEALTH_KEY must be 32 random bytes encoded as hexadecimal." >&2
   exit 1
@@ -238,6 +238,7 @@ else
   eligibility_fqdn=''
   # Record state needed by subsequent steps in deployment parameter generation.
   mortgage_fqdn=''
+  customer_fqdn=''
   # Gate deployment parameter generation on the prerequisite being checked here.
   if [[ "$STACK_TARGET" == mortgage-api ]]; then
     # Record state needed by subsequent steps in deployment parameter generation.
@@ -251,6 +252,25 @@ else
     # Record state needed by subsequent steps in deployment parameter generation.
     mortgage_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$(service_app_name mortgage-api)" \
       --query properties.configuration.ingress.fqdn --output tsv)"
+  fi
+  if [[ "$STACK_TARGET" == staff-web && -n "${OPERATOR_HEALTH_KEY:-}" ]]; then
+    customer_name="$(service_app_name mortgages-web)"
+    customer_environment="$(service_environment_name mortgages-web)"
+    customer_app="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$customer_name" \
+      --query '{id:id,environmentId:properties.environmentId,external:properties.configuration.ingress.external,fqdn:properties.configuration.ingress.fqdn}' --output json)"
+    customer_env="$(az containerapp env show --resource-group "$AZURE_RESOURCE_GROUP" --name "$customer_environment" \
+      --query '{id:id,defaultDomain:properties.defaultDomain}' --output json)"
+    customer_fqdn="$(jq -ner --argjson app "$customer_app" --argjson env "$customer_env" \
+      --arg group "$group_id" --arg name "$customer_name" --arg environment "$customer_environment" '
+      ($group + "/providers/Microsoft.App/managedEnvironments/" + $environment | ascii_downcase) as $environmentId |
+      ($env.defaultDomain // "" | ascii_downcase) as $domain |
+      ($app.fqdn // "" | ascii_downcase) as $host |
+      if ($app.id // "" | ascii_downcase) == ($group + "/providers/Microsoft.App/containerApps/" + $name | ascii_downcase) and
+         ($env.id // "" | ascii_downcase) == $environmentId and
+         ($app.environmentId // "" | ascii_downcase) == $environmentId and $app.external == true and
+         ($domain | test("^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)*\\.azurecontainerapps\\.io$")) and
+         $host == ($name + "." + $domain)
+      then $host else error("Customer app hostname or environment could not be verified") end')"
   fi
   # Apply the deployment parameter generation step to each item in this declared set.
   for hostname in "$sql_fqdn" "$servicebus_fqdn" "$products_fqdn" "$eligibility_fqdn" "$mortgage_fqdn"; do
@@ -313,7 +333,7 @@ else
     --arg registry "$registry" --arg sql "$sql_fqdn" --arg sb_name "$servicebus_name" \
     --arg sb_fqdn "$servicebus_fqdn" --arg target "$STACK_TARGET" --arg image "$STACK_IMAGE" \
     --arg location "$location" --arg products_fqdn "$products_fqdn" \
-    --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" \
+    --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" --arg customer_fqdn "$customer_fqdn" \
     --arg environment "$environment_name" --arg app_name "$app_name" --argjson domains "$custom_domains" '
     def identity($suffix):
       [ $identities[] | select(.name == ("mortgage-demo-env-" + $suffix)) ] |
@@ -332,7 +352,7 @@ else
       sqlServerFqdn:$sql, serviceBusFqdn:$sb_fqdn, serviceBusName:$sb_name,
       serviceBusQueueName:"queue-submission-notifications",
       productsApiFqdn:$products_fqdn, eligibilityApiFqdn:$eligibility_fqdn,
-      mortgageApiFqdn:$mortgage_fqdn,
+      mortgageApiFqdn:$mortgage_fqdn, customerWebFqdn:$customer_fqdn,
       mortgagesIdentityName:identity("mortgages").name,
       productsIdentityName:identity("products").name,
       customerSessionsIdentityName:identity("customer-sessions").name,

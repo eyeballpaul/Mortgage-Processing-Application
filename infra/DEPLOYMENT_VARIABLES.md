@@ -113,7 +113,9 @@ suffix to avoid overwriting a competing certificate.
    variables, Git or chat.
    Optionally add a separate `OPERATOR_HEALTH_KEY`, generated with
    `openssl rand -hex 32`, to enable customer deep and dependency checks.
-   Without it those checks are disabled. Keep a copy in a password manager;
+   Without it those checks are disabled. It is also stored as a secret in
+   Staff Web for the admin customer health check; rotate and deploy both web
+   apps together. Keep a copy in a password manager;
    see the [operator instructions](../docs/azure-advanced-deployment.md#submission-notifications).
    When enabling Resend, also add `RESEND_RECIPIENT` as a secret containing
    the single controlled demo inbox. The Resend API key belongs in Key Vault,

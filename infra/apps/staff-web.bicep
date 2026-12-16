@@ -13,6 +13,9 @@ param pullIdentityId string
 param environmentId string
 // Internal Mortgage API hostname used by callers.
 param mortgageApiFqdn string
+param customerWebFqdn string = ''
+@secure()
+param operatorHealthKey string = ''
 // Resource ID of the managed identity used by the staff web app.
 param staffIdentityId string
 // Client ID of the managed identity used by the staff web app.
@@ -113,9 +116,11 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
       ]
       // The Entra client secret is stored by Container Apps and referenced below.
       // Defines platform secrets for use by the workload.
-      secrets: [
+      secrets: concat([
         { /* Names the platform secret referenced by the container. */ name: 'staff-client-secret', /* Supplies the protected value stored in this platform secret. */ value: staffClientSecret }
-      ]
+      ], empty(operatorHealthKey) ? [] : [
+        { name: 'operator-health-key', value: operatorHealthKey }
+      ])
       // Public HTTPS serves staff browsers; Entra still protects staff operations.
       // Configures HTTP access to the application.
       ingress: {
@@ -141,7 +146,7 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
           // Selects the container image, preferring an immutable reference when supplied.
           image: empty(imageRef) ? '${registryServer}/mortgages-staff-web:${imageTag}' : imageRef
           // Passes configuration and secret references to the container.
-          env: [
+          env: concat([
             // Configure telemetry, the staff identity and Entra sign-in.
             { /* Identifies the setting for the telemetry export endpoint. */ name: 'OTEL_EXPORTER_OTLP_ENDPOINT', /* Configures the telemetry export endpoint. */ value: otlpEndpoint }
             { /* Identifies the setting for the telemetry export transport. */ name: 'OTEL_EXPORTER_OTLP_PROTOCOL', /* Configures the telemetry export transport. */ value: otlpProtocol }
@@ -155,7 +160,10 @@ resource staffWeb 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the Mortgage API base URL. */ name: 'MortgageApi__BaseUrl', /* Configures the Mortgage API base URL. */ value: 'https://${mortgageApiFqdn}/' }
             { /* Identifies the setting for the OAuth scope requested for Mortgage API. */ name: 'MortgageApi__Scope', /* Configures the OAuth scope requested for Mortgage API. */ value: 'api://${mortgageApiClientId}/Mortgage.Staff' }
             { /* Identifies the setting for the shared data-protection key blob location. */ name: 'DataProtection__BlobUri', /* Configures the shared data-protection key blob location. */ value: 'https://${storageName}.blob.${environment().suffixes.storage}/staff-data-protection/keys.xml' }
-          ]
+            { name: 'CustomerHealth__Host', value: customerWebFqdn }
+          ], empty(operatorHealthKey) ? [] : [
+            { name: 'CustomerHealth__OperatorKey', secretRef: 'operator-health-key' }
+          ])
           // Use a modest fixed allocation for the prototype portal.
           // Allocates compute resources to the container.
           resources: { /* Allocates CPU cores to the container. */ cpu: json('0.5'), /* Allocates memory to the container. */ memory: '1Gi' }

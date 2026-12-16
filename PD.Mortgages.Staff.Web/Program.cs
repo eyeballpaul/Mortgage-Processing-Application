@@ -74,7 +74,13 @@ builder.Services.AddAuthorization(options =>
         .Build();
     options.DefaultPolicy = staffPolicy;
     options.FallbackPolicy = staffPolicy;
+    options.AddPolicy(StaffAuthorization.AdminPolicy, policy => policy
+        .Combine(staffPolicy)
+        .RequireRole(StaffAuthorization.AdminRole));
 });
+builder.Services.AddHttpClient<CustomerHealthCheck>(client => client.Timeout = TimeSpan.FromSeconds(100))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddHealthChecks()
     .AddCheck<MortgageApiHealthCheck>("mortgage-api", tags: ["deep"]);
 builder.Services.AddOptions<ApplicationSecurityOptions>()

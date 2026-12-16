@@ -513,6 +513,8 @@ module staffWeb './apps/staff-web.bicep' = if (deployApps) {
     environmentId: foundation.outputs.environmentId
     // Passes internal Mortgage API hostname used by callers.
     mortgageApiFqdn: mortgageApi!.outputs.fqdn
+    customerWebFqdn: mortgagesWeb!.outputs.fqdn
+    operatorHealthKey: operatorHealthKey
     // Passes resource ID of the managed identity used by the staff web app.
     staffIdentityId: foundation.outputs.staffIdentityId
     // Passes client ID of the managed identity used by the staff web app.

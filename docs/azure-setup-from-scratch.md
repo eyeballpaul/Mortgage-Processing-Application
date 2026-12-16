@@ -258,9 +258,9 @@ those objects before running bootstrap.
    redirect URI blank for now, and select **Register**. On **Overview**, copy
    its **Application (client) ID**. The quickstart adds the Azure callback
    URLs after the app is deployed.
-2. Under **App roles**, create an enabled role with display name and **Value**
-   exactly `MortgageStaff`, allowed member types **Users/Groups**, and a
-   description.
+2. Under **App roles**, create enabled roles with values `MortgageStaff` and
+   `MortgageAdmin`, allowed member types **Users/Groups**, and descriptions.
+   The admin role controls the separate Staff Web administration page.
 3. Under **Certificates & secrets → Client secrets → New client secret**, add
    a description and choose an expiry that fits your policy. Select **Add**.
    Immediately save its **Value** in a password manager and record its expiry.
@@ -279,6 +279,9 @@ those objects before running bootstrap.
    users; do not assign the Applications-only `MortgageCustomer` role to a user.
    Choose **Assign** and verify the user and role appear in the list on each
    enterprise application. An administrator may need to make the assignments.
+   For an administrator, also assign `MortgageAdmin` on the Staff Web
+   enterprise application; it is not assigned automatically. Sign out and
+   back in after a role change.
 6. If reusing registrations, verify the scope, consent and both assignments
    rather than creating duplicates. The quickstart assigns the separate
    `MortgageCustomer` role to the new customer managed identity.

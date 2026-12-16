@@ -42,8 +42,13 @@ case "$*" in
     fi ;;
   "containerapp job list "*) echo '[{"name":"job-pd-mortgage-db-bootstrap"}]' ;;
   "containerapp job show "*) echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"}}' ;;
+  "containerapp env show "*)
+    echo '{"id":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype","defaultDomain":"env.azurecontainerapps.io"}' ;;
   "containerapp show "*)
     if [[ "$*" == *"--query properties.configuration.ingress.fqdn"* ]]; then echo app.internal.example
+    elif [[ "$*" == *"--query {id:id,environmentId:"* ]]; then
+      jq -cn --arg host "${TEST_CUSTOMER_HOST:-ca-pd-mortgage-customer-web.env.azurecontainerapps.io}" \
+        '{id:"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-customer-web",environmentId:"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype",external:true,fqdn:$host}'
     elif [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
       echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"},"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]}}}}'
     else echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"}}'; fi ;;
@@ -58,7 +63,7 @@ case "$*" in
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
     else
-      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"customDomains":{"type":"array","defaultValue":[]},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
+      echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"customDomains":{"type":"array","defaultValue":[]},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"customerWebFqdn":{"type":"string","defaultValue":""},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
     fi ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
 esac
@@ -148,6 +153,23 @@ jq -e '.parameters.registryServer.value == "test.azurecr.io"' "$STACK_PARAMETERS
 TEST_WEB_DOMAIN=true STACK_TARGET=staff-web STACK_IMAGE=test.azurecr.io/staff-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
 jq -e '.parameters.customDomains.value == [{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]' "$STACK_PARAMETERS" >/dev/null
+OPERATOR_HEALTH_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+  STACK_TARGET=staff-web STACK_IMAGE=test.azurecr.io/staff-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.customerWebFqdn.value == "ca-pd-mortgage-customer-web.env.azurecontainerapps.io" and
+  .parameters.operatorHealthKey.value == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"' "$STACK_PARAMETERS" >/dev/null
+if TEST_CUSTOMER_HOST=foreign.env.azurecontainerapps.io \
+  OPERATOR_HEALTH_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+  STACK_TARGET=staff-web STACK_IMAGE=test.azurecr.io/staff-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Accepted an unverified customer hostname." >&2
+  exit 1
+fi
+if OPERATOR_HEALTH_KEY=invalid STACK_TARGET=staff-web STACK_IMAGE=test.azurecr.io/staff-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Accepted an invalid staff operator key." >&2
+  exit 1
+fi
 
 # Reject bindings that cannot be safely preserved.
 source infra/deployment/custom-domain-bindings.sh
