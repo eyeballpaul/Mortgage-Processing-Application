@@ -22,7 +22,8 @@ Images use a mutable tag fallback or an immutable digest supplied by release.
 One active revision is retained.
 Public web app deployments preserve existing custom-domain bindings. Optional
 prototype DNS and managed-certificate lifecycle details are in the
-[public DNS runbook](public-dns.md); that path is not yet live-validated.
+[public DNS runbook](public-dns.md). Cloudflare setup was checked live, but
+record creation and the managed-certificate lifecycle are not yet live-validated.
 
 Registry pulls use a dedicated pull identity.
 The app identity is separate from the registry pull and Service Bus scaler identities.

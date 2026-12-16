@@ -1,6 +1,6 @@
 # ADR-0020: Delegate a Prototype DNS Subdomain
 
-- **Status:** Superseded for DNS hosting by Cloudflare; see the [current runbook](../components/infrastructure/public-dns.md).
+- **Status:** Superseded for DNS hosting by [ADR-0021](0021-cloudflare-prototype-dns.md).
 - **Recorded:** 2026-12-15
 - **Relevant areas:** Azure platform, deployment, security and operations
 

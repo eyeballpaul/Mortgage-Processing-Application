@@ -65,12 +65,12 @@ names.
 
 1. In GitHub, open the repository → **Settings → Secrets and variables →
    Actions → Variables**.
-2. Select **New repository variable**, add each name and value below, then
-   select **Add variable**. Update existing entries rather than duplicating
-   them. They are identifiers, not credentials.
+2. Select **New repository variable**, add the required values and any
+   optional values you use, then select **Add variable**. Update existing
+   entries rather than duplicating them. They are identifiers, not credentials.
 3. The first five are also used by image builds and the manual release and
    infrastructure workflows.
-   The on-demand workflows require the remaining values as well.
+   The on-demand workflows also require the remaining non-optional values.
 
 | Variable | Where to find its value |
 | --- | --- |
@@ -83,6 +83,8 @@ names.
 | `AZURE_STORAGE_ACCOUNT` | Prototype storage account name |
 | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
 | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
+| `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
+| `CLOUDFLARE_ZONE_ID` | Parent Cloudflare zone ID; required when custom hostnames are configured |
 | `AZURE_ALERT_EMAIL` | Optional alert recipient; enables a paid Azure Monitor alert |
 | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
 | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
@@ -104,6 +106,10 @@ names.
    When enabling Resend, also add `RESEND_RECIPIENT` as a secret containing
    the single controlled demo inbox. The Resend API key belongs in Key Vault,
    not GitHub. Follow the [Resend setup](../docs/azure-advanced-deployment.md#optional-resend-demo-email).
+   For custom hostnames, add the parent-zone DNS Edit token as the
+   `CLOUDFLARE_API_TOKEN` repository secret. See the
+   [public DNS runbook](../docs/components/infrastructure/public-dns.md) for
+   token scoping, setup and recovery.
 
 The workflow uses an Entra federated credential for this repository's immutable
 GitHub OIDC subject instead of a deployment client secret. The regular

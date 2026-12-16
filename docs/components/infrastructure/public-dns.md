@@ -5,8 +5,11 @@
 The optional custom domains use records in the parent Cloudflare zone, not a
 delegated Azure public DNS zone. The Container Apps use `apply.<prototype
 subdomain>` and `staff.<prototype subdomain>`; their generated Azure hostnames
-remain available and the APIs stay internal. The Cloudflare migration and
-certificate lifecycle have mock tests but have **not yet been verified live**.
+remain available and the APIs stay internal. On 2026-12-16, the Cloudflare
+zone, credentials and public delegation passed the live setup check, and the
+empty legacy Azure public zone was deleted. Cloudflare record creation and
+cleanup, managed certificates and staff sign-in have mock tests where applicable
+but have **not yet been verified live**.
 
 ## One-time setup
 
@@ -21,12 +24,14 @@ certificate lifecycle have mock tests but have **not yet been verified live**.
    Scope it to the parent zone with DNS Edit permission. The token can edit
    DNS throughout that zone, even though these scripts restrict their own
    changes to the four prototype names. Protect the secret and restrict who can
-   modify or run deployment workflows.
+   modify or run deployment workflows. Create, Deploy and Delete require the
+   token and zone ID whenever `PROTOTYPE_DNS_ZONE` is configured.
 4. Commit and push the workflows to `main`, let CI pass, then run **Prepare
    prototype DNS zone**. It checks the Azure subscription and group, the
    Cloudflare zone and credentials, public nameservers, child delegation and
    conflicts. It does not create an Azure DNS zone.
-5. Run Create or Deploy. The workflow creates DNS-only CNAMEs and Azure
+5. Run Create if the prototype is absent, or Deploy for an existing prototype.
+   The workflow creates DNS-only CNAMEs and Azure
    verification TXT records, waits for public DNS propagation, requests
    managed certificates, checks HTTPS readiness and configures staff sign-in.
    Negative DNS caching can delay propagation; inspect the logs and retry if

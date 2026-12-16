@@ -47,7 +47,8 @@ existing records, so established references remain stable.
 | [ADR-0017](0017-production-target-and-prototype-limitations.md) | Keep the Azure deployment explicitly prototype-scoped while documenting a production target | Documented prototype choice |
 | [ADR-0018](0018-prototype-cost-bundle-and-production-replacements.md) | Bundle prototype cost savings and define their production replacements | Documented prototype choice |
 | [ADR-0019](0019-staff-mediated-document-analysis.md) | Use staff-mediated document analysis suggestions | Documented prototype choice |
-| [ADR-0020](0020-prototype-custom-domains.md) | Delegate a prototype DNS subdomain and use managed certificates | Documented prototype choice |
+| [ADR-0020](0020-prototype-custom-domains.md) | Delegate a prototype DNS subdomain and use managed certificates | Superseded for DNS hosting by ADR-0021 |
+| [ADR-0021](0021-cloudflare-prototype-dns.md) | Manage prototype public DNS in Cloudflare | Documented prototype choice |
 
 ## Primary source documents
 

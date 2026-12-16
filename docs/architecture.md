@@ -351,8 +351,8 @@ flowchart LR
     CustomerBrowser[Customer browser] -->|Public HTTPS| Customer
     StaffBrowser[Staff browser] -->|Public HTTPS| Staff
     Registrar[Domain registrar] -.->|Parent nameservers| PublicDns[Cloudflare public DNS]
-    PublicDns -.->|Optional CNAMEs| Customer
-    PublicDns -.->|Optional CNAMEs| Staff
+    PublicDns -.->|Optional DNS-only CNAME| Customer
+    PublicDns -.->|Optional DNS-only CNAME| Staff
     Staff <-->|Staff sign-in| Entra[Microsoft Entra ID]
 
     subgraph Group["Dedicated prototype resource group"]
@@ -421,8 +421,9 @@ access is controlled by Azure RBAC, not a private endpoint. The worker's Resend
 HTTPS traffic leaves Azure through normal outbound internet access; there is no
 dedicated egress firewall. See [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
 The optional public names are managed in Cloudflare, separate from private DNS.
-The Cloudflare migration and certificate binding have not been verified live; see
-the [public DNS runbook](components/infrastructure/public-dns.md).
+The Cloudflare setup check passed live on 2026-12-16; record creation and
+certificate binding have not been verified live. See the
+[public DNS runbook](components/infrastructure/public-dns.md).
 The arrows show logical connections, not every DNS query or network hop. The
 customer and staff web apps have public HTTPS ingress in the shared environment.
 The APIs use internal app-level ingress, so they can be reached by apps in that

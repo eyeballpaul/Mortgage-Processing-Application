@@ -11,8 +11,10 @@ pushes run checks but do not build images or deploy.
 
 For optional public custom domains, follow the
 [DNS and certificates runbook](components/infrastructure/public-dns.md).
-The public zone is retained and incurs charges even when the prototype is
-deleted. This path has mock tests but has not yet been validated live.
+Prototype deletion removes owned records but retains the parent Cloudflare
+zone and unrelated records. Cloudflare plan and domain costs depend on the
+provider. The zone setup check has passed live; record creation and the
+certificate lifecycle have not yet been validated live.
 
 ## One-time setup
 
@@ -254,8 +256,9 @@ Do not share the full response or authentication details.
 
 1. In GitHub, open the repository → **Settings → Secrets and variables →
    Actions → Variables**. Under **Repository variables**, select **New
-   repository variable**. Add each name exactly as written. If it already
-   exists, edit and verify it instead of creating another.
+   repository variable**. Add the required values and any optional values you
+   use, with names exactly as written. If one already exists, edit and verify
+   it instead of creating another.
 
    | Variable | Where to find its value |
    | --- | --- |
@@ -268,6 +271,8 @@ Do not share the full response or authentication details.
    | `AZURE_STORAGE_ACCOUNT` | Resource group → storage account → name |
    | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
    | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
+   | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
+   | `CLOUDFLARE_ZONE_ID` | Parent Cloudflare zone ID; required when custom hostnames are configured |
    | `AZURE_ALERT_EMAIL` | Optional alert recipient; enabling the alert can add cost |
    | `OTLP_ENDPOINT` | Optional trusted OTLP collector endpoint |
    | `OTLP_PROTOCOL` | Optional `grpc` (default) or `http/protobuf` |
@@ -301,6 +306,9 @@ Do not share the full response or authentication details.
    [Resend setup script](azure-advanced-deployment.md#optional-resend-demo-email)
    configures these settings and the `RESEND_RECIPIENT` secret. Do not put
    the Resend API key in GitHub; it remains in the retained vault.
+   For custom hostnames, add the parent-zone DNS Edit token as the
+   `CLOUDFLARE_API_TOKEN` repository secret. Follow the
+   [DNS runbook](components/infrastructure/public-dns.md) for scoping and setup.
 4. Verify that the deployment app's federated credential matches the repository
    and `main` branch; see [create the GitHub deployment identity](azure-setup-from-scratch.md#6-create-the-github-deployment-identity).
    Restrict who can change trusted workflows and run them. Rotate the staff
