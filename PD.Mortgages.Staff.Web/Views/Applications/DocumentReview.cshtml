@@ -11,6 +11,10 @@
     var reviews = Model.DocumentReviews.Reviews.ToDictionary(item => item.DocumentId);
     var unclassified = Model.Application.Documents.Count(document =>
         !reviews.TryGetValue(document.Id, out var review) || review.Type == MortgageDocumentType.Unclassified);
+    var analysisDocumentId = TempData["AnalysisDocumentId"]?.ToString();
+    var analysisNotice = TempData["AnalysisNotice"] as string;
+    var analysisError = TempData["AnalysisError"] as string;
+    var analysisDocumentPresent = Model.Application.Documents.Any(document => document.Id.ToString() == analysisDocumentId);
 }
 <div class="section-topline">
     <div><p class="eyebrow">Application documents</p><h1>Document review</h1></div>
@@ -25,6 +29,8 @@
 </div>
 @if (TempData["Notice"] is string notice) { <div class="alert alert-success" role="status">@notice</div> }
 @if (TempData["UploadError"] is string uploadError) { <div class="alert alert-danger" role="alert">@uploadError</div> }
+@if (!analysisDocumentPresent && analysisNotice is not null) { <div class="alert alert-success" role="status">@analysisNotice</div> }
+@if (!analysisDocumentPresent && analysisError is not null) { <div class="alert alert-danger" role="alert">@analysisError</div> }
 <div class="wide-card staff-editor-card">
     <p class="alert alert-info" role="status">Automatic analysis is experimental and for fictional documents only. Check all results; verification does not establish authenticity.</p>
     <section class="staff-form-section">
@@ -62,14 +68,37 @@
                 MortgageDocumentType.ProofOfIdentity => ("DocumentKind", "Document type", "ExpiryDate", "Expiry date"),
                 _ => ("", "", "", "")
             };
-            <article class="staff-document-card">
+            var typeLabel = requiredTypes.FirstOrDefault(item => item.Item1 == type).Item2 ?? "Unclassified";
+            <article class="staff-document-card" id="document-@document.Id">
                 <h3>@document.FileName</h3>
                 <p><a asp-action="DownloadDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id">View document</a></p>
-                <p>@(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {review.VerifiedBy} at {review.VerifiedAtUtc:u}")</p>
-                @if (review?.Analysis is { } analysis)
-                {
-                    <p>Analysed @analysis.AnalyzedAtUtc.ToString("u") using @analysis.ClassifierId; classifier score @analysis.Confidence.ToString("P0"). Scores are not validated for real documents.</p>
-                }
+                @if (analysisDocumentId == document.Id.ToString() && analysisNotice is not null) { <div class="alert alert-success" role="status">@analysisNotice</div> }
+                @if (analysisDocumentId == document.Id.ToString() && analysisError is not null) { <div class="alert alert-danger" role="alert">@analysisError</div> }
+                <div class="staff-document-summary">
+                    <h4>Current review</h4>
+                    <p><strong>Assigned type:</strong> @typeLabel</p>
+                    <p><strong>Verification:</strong> @(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {review.VerifiedBy} at {review.VerifiedAtUtc:u}")</p>
+                    @if (review?.Analysis is { } analysis)
+                    {
+                        <p><strong>Analysis:</strong> @analysis.AnalyzedAtUtc.ToString("u") using @analysis.ClassifierId; classifier score @analysis.Confidence.ToString("P1"). Scores are not validated for real documents.</p>
+                        @if (type == MortgageDocumentType.Unclassified)
+                        {
+                            <p><strong>Needs review:</strong> No type was assigned. The score may have been below the threshold in effect at the time, or the classifier returned an unsupported type. Values were not extracted; assign a type and enter them manually.</p>
+                        }
+                        else
+                        {
+                            <p><strong>Extracted values:</strong></p>
+                            <ul>
+                                <li>@label1: @(review.Values.GetValueOrDefault(key1) ?? "Not found")</li>
+                                <li>@label2: @(review.Values.GetValueOrDefault(key2) ?? "Not found")</li>
+                            </ul>
+                        }
+                    }
+                    else
+                    {
+                        <p><strong>Analysis:</strong> No analysis result is saved with this review. Saving a manual review clears analysis details.</p>
+                    }
+                </div>
                 <form class="staff-document-action" asp-action="AnalyzeDocument" asp-route-id="@Model.Application.Id" asp-route-documentId="@document.Id" method="post">
                     <input type="hidden" name="expectedVersion" value="@Model.DocumentReviews.ApplicationVersion" />
                     <button class="btn btn-outline-primary" type="submit">Analyse document</button>

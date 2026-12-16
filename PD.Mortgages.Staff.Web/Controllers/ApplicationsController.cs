@@ -175,17 +175,18 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
         try
         {
             await analysis.AnalyzeAsync(id, documentId, expectedVersion, cancellationToken);
-            TempData["Notice"] = "Analysis complete. Check the type and values before verification.";
+            TempData["AnalysisNotice"] = "Analysis complete. Check the type and values before verification.";
         }
         catch (ArgumentException exception)
         {
-            TempData["UploadError"] = exception.Message;
+            TempData["AnalysisError"] = $"Analysis could not be completed: {exception.Message}";
         }
         catch (HttpRequestException)
         {
-            TempData["UploadError"] = "Analysis is unavailable or its outcome is uncertain. Check the service before trying again.";
+            TempData["AnalysisError"] = "Analysis is unavailable or its outcome is uncertain. Check the service before trying again.";
         }
-        return RedirectToAction(nameof(DocumentReview), new { id });
+        TempData["AnalysisDocumentId"] = documentId.ToString();
+        return RedirectToAction(nameof(DocumentReview), null, new { id }, $"document-{documentId}");
     }
 
     [HttpPost("applications/{id:guid}/document-review/upload")]

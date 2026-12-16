@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -120,6 +121,58 @@ public sealed class StaffConcurrencyWebTests
     }
 
     [Fact]
+    public async Task DocumentReviewShowsSavedAnalysisForEachDocument()
+    {
+        var transport = new ConflictHandler { Submitted = true, IncludeDocuments = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient();
+
+        var page = await client.GetStringAsync($"/applications/{transport.Id}/document-review", TestContext.Current.CancellationToken);
+
+        var classified = page[page.IndexOf($"id=\"document-{transport.DocumentId}\"", StringComparison.Ordinal)..
+            page.IndexOf($"id=\"document-{transport.UnclassifiedDocumentId}\"", StringComparison.Ordinal)];
+        Assert.Contains("Assigned type:</strong> Proof of address", classified);
+        Assert.Contains("classifier score 68.0%", classified);
+        Assert.Contains("Address: 1 Example Street", classified);
+        Assert.Contains("Document date: Not found", classified);
+        Assert.Contains("Not verified", classified);
+        var unclassified = page[page.IndexOf($"id=\"document-{transport.UnclassifiedDocumentId}\"", StringComparison.Ordinal)..
+            page.IndexOf($"id=\"document-{transport.UnreviewedDocumentId}\"", StringComparison.Ordinal)];
+        Assert.Contains("No type was assigned", unclassified);
+        Assert.Contains("threshold in effect at the time", unclassified);
+        Assert.Contains("Values were not extracted", unclassified);
+        var unreviewed = page[page.IndexOf($"id=\"document-{transport.UnreviewedDocumentId}\"", StringComparison.Ordinal)..];
+        Assert.Contains("No analysis result is saved with this review", unreviewed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnalysisOutcomeAppearsOnTheAffectedDocument(bool rejected)
+    {
+        var transport = new ConflictHandler { Submitted = true, IncludeDocuments = true, RejectAnalysis = rejected };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var reviewPath = $"/applications/{transport.Id}/document-review";
+        var page = await client.GetStringAsync(reviewPath, TestContext.Current.CancellationToken);
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+
+        using var response = await client.PostAsync($"{reviewPath}/{transport.UnclassifiedDocumentId}/analysis",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]),
+            TestContext.Current.CancellationToken);
+
+        Assert.EndsWith($"#document-{transport.UnclassifiedDocumentId}", response.Headers.Location!.OriginalString);
+        page = await client.GetStringAsync(response.Headers.Location, TestContext.Current.CancellationToken);
+        var first = page[..page.IndexOf($"id=\"document-{transport.UnclassifiedDocumentId}\"", StringComparison.Ordinal)];
+        var affected = page[page.IndexOf($"id=\"document-{transport.UnclassifiedDocumentId}\"", StringComparison.Ordinal)..];
+        var message = rejected ? "Analysis could not be completed" : "Analysis complete.";
+        Assert.DoesNotContain(message, first);
+        Assert.Contains(message, affected);
+        if (rejected) Assert.Contains("PDFs with one or two pages only", affected);
+        Assert.Contains("No type was assigned", affected);
+    }
+
+    [Fact]
     public async Task DraftDocumentsLinkToReviewAndBack()
     {
         var transport = new ConflictHandler();
@@ -229,9 +282,14 @@ public sealed class StaffConcurrencyWebTests
     private sealed class ConflictHandler : HttpMessageHandler
     {
         public Guid Id { get; } = Guid.NewGuid();
+        public Guid DocumentId { get; } = Guid.NewGuid();
+        public Guid UnclassifiedDocumentId { get; } = Guid.NewGuid();
+        public Guid UnreviewedDocumentId { get; } = Guid.NewGuid();
         public string? Version { get; private set; }
         public bool Submitted { get; init; }
         public bool Unavailable { get; init; }
+        public bool IncludeDocuments { get; init; }
+        public bool RejectAnalysis { get; init; }
         public int CreationCount { get; private set; }
         public int ProductLookupCount { get; private set; }
 
@@ -249,11 +307,26 @@ public sealed class StaffConcurrencyWebTests
             if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.EndsWith("/document-reviews", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("{\"applicationVersion\":7,\"reviews\":[]}", Encoding.UTF8, "application/json")
+                    Content = new StringContent(IncludeDocuments
+                        ? JsonSerializer.Serialize(new
+                        {
+                            applicationVersion = 7,
+                            reviews = new object[]
+                            {
+                                new { documentId = DocumentId, type = 1, values = new Dictionary<string, string> { ["Address"] = "1 Example Street" }, analysis = new { classifierId = "test-classifier", confidence = 0.68, analyzedAtUtc = "2026-01-01T00:00:00Z" } },
+                                new { documentId = UnclassifiedDocumentId, type = 0, values = new Dictionary<string, string>(), analysis = new { classifierId = "test-classifier", confidence = 0.45, analyzedAtUtc = "2026-01-01T00:00:00Z" } }
+                            }
+                        })
+                        : "{\"applicationVersion\":7,\"reviews\":[]}", Encoding.UTF8, "application/json")
                 });
             if (request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath.EndsWith("/analysis", StringComparison.Ordinal))
             {
                 Version = request.Headers.GetValues("X-Expected-Version").Single();
+                if (RejectAnalysis)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    {
+                        Content = new StringContent("{\"type\":\"about:blank\",\"detail\":\"Document analysis accepts PDFs with one or two pages only.\"}", Encoding.UTF8, "application/problem+json")
+                    });
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
             }
             if (request.Method == HttpMethod.Put || request.RequestUri!.AbsolutePath.EndsWith("/decision", StringComparison.Ordinal))
@@ -264,9 +337,17 @@ public sealed class StaffConcurrencyWebTests
                     Content = new StringContent("{\"type\":\"urn:pd-mortgages:concurrency-conflict\",\"status\":409}", Encoding.UTF8, "application/problem+json")
                 });
             }
+            var documents = IncludeDocuments
+                ? JsonSerializer.Serialize(new[]
+                {
+                    new { id = DocumentId, fileName = "address.pdf", sizeInBytes = 100, uploadedAtUtc = "2026-01-01T00:00:00Z" },
+                    new { id = UnclassifiedDocumentId, fileName = "identity.pdf", sizeInBytes = 100, uploadedAtUtc = "2026-01-01T00:00:00Z" },
+                    new { id = UnreviewedDocumentId, fileName = "income.pdf", sizeInBytes = 100, uploadedAtUtc = "2026-01-01T00:00:00Z" }
+                })
+                : "[]";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent($"{{\"id\":\"{Id}\",\"version\":7,\"status\":{(Submitted ? 1 : 0)},\"documents\":[],\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"selectedProduct\":{{\"id\":\"fixed-2\",\"name\":\"Historic fixed\",\"interestRate\":4.25,\"fee\":999,\"aprc\":5,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"original\"}}}}", Encoding.UTF8, "application/json")
+                Content = new StringContent($"{{\"id\":\"{Id}\",\"version\":7,\"status\":{(Submitted ? 1 : 0)},\"documents\":{documents},\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"selectedProduct\":{{\"id\":\"fixed-2\",\"name\":\"Historic fixed\",\"interestRate\":4.25,\"fee\":999,\"aprc\":5,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"original\"}}}}", Encoding.UTF8, "application/json")
             });
         }
     }

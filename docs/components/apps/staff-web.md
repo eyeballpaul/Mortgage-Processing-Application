@@ -97,6 +97,12 @@ current review and clears its verification; save or verify corrections after
 checking the source document. The classifier was trained only on fictional
 examples and can confidently misclassify unrelated documents or omit values.
 It is a prototype and has not been validated against live Azure.
+Each document shows its current assigned type, verification and saved analysis,
+including the score and any supported values found. An unclassified result may
+reflect a low score or an unsupported classifier type; its exact cause is not
+stored. The latest analysis request's success or error appears on that document
+after the request, but failed attempts are not saved as history. Saving a
+manual review clears the saved analysis details.
 
 ## Observability
 
