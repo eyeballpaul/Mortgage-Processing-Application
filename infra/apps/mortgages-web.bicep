@@ -187,7 +187,7 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 			  // Identifies the setting for the customer sessions SQL connection.
 			  name: 'ConnectionStrings__customersessions'
 			  // Configures the customer sessions SQL connection.
-			  value: 'Server=tcp:${sqlServerFqdn},1433;Database=customer-sessions;Authentication=Active Directory Managed Identity;User Id=${customerSessionsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;'
+			  value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-customer-sessions;Authentication=Active Directory Managed Identity;User Id=${customerSessionsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;'
 			}
 			{
 			  // Identifies the setting for the shared data-protection key blob location.

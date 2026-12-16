@@ -46,6 +46,10 @@ param sqlServerName string
 // Globally unique storage account name for private blobs.
 param documentStorageAccountName string
 
+param documentAnalysisName string = '${documentStorageAccountName}-ai'
+param documentTrainingStorageName string = '${take(documentStorageAccountName, 23)}${endsWith(documentStorageAccountName, 'z') ? 'y' : 'z'}'
+param serviceBusNamespaceName string = 'mortgage-sb-${uniqueString(resourceGroup().id)}'
+
 // The directory object ID, not application client ID, allowed to push images.
 @description('Object ID of the user or service principal granted AcrPush.')
 // Directory object ID granted permission to push images.
@@ -88,8 +92,6 @@ var appTags = {
 }
 
 // Training storage contains generated fictional examples only, never customer documents.
-var documentAnalysisName = '${documentStorageAccountName}-ai'
-var documentTrainingStorageName = '${take(documentStorageAccountName, 23)}${endsWith(documentStorageAccountName, 'z') ? 'y' : 'z'}'
 var cognitiveUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a97b65f3-24c7-4388-baec-2e87135dc908')
 
 module documentIntelligence './document-analysis/account.bicep' = {
@@ -175,7 +177,7 @@ resource documentAnalysisMortgageRole 'Microsoft.Authorization/roleAssignments@2
 // Apps subnet and a separate subnet for SQL and Blob private endpoints.
 resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-vnet'
+  name: 'vnet-pd-mortgage-prototype'
   // Sets the Azure region for this deployment.
   location: location
   // Configures the settings for this resource or entry.
@@ -197,7 +199,7 @@ resource appSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   // Places this child resource under its parent.
   parent: virtualNetwork
   // Identifies this Azure resource within its deployment scope.
-  name: 'container-apps'
+  name: 'snet-pd-mortgage-apps'
   // Configures the settings for this resource or entry.
   properties: {
     // Reserves this subnet address range.
@@ -223,7 +225,7 @@ resource privateEndpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-0
   // Places this child resource under its parent.
   parent: virtualNetwork
   // Identifies this Azure resource within its deployment scope.
-  name: 'private-endpoints'
+  name: 'snet-pd-mortgage-private'
   // Configures the settings for this resource or entry.
   properties: {
     // Reserves this subnet address range.
@@ -264,7 +266,7 @@ resource sqlPrivateDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLink
   // Places this child resource under its parent.
   parent: sqlPrivateDns
   // Identifies this Azure resource within its deployment scope.
-  name: 'demo-vnet'
+  name: 'link-pd-mortgage-vnet'
   // Sets the Azure region for this deployment.
   location: 'global'
   // Configures the settings for this resource or entry.
@@ -281,7 +283,7 @@ resource blobPrivateDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLin
   // Places this child resource under its parent.
   parent: blobPrivateDns
   // Identifies this Azure resource within its deployment scope.
-  name: 'demo-vnet'
+  name: 'link-pd-mortgage-vnet'
   // Sets the Azure region for this deployment.
   location: 'global'
   // Configures the settings for this resource or entry.
@@ -339,7 +341,7 @@ resource pipelinePushRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 // without a registry password; the role assignment is defined below.
 resource imagePullIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-pull'
+  name: 'mortgage-demo-env-pull'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -349,7 +351,7 @@ resource imagePullIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
 // The Mortgage API uses this identity for SQL and documents.
 resource mortgagesIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-mortgages'
+  name: 'mortgage-demo-env-mortgages'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -359,7 +361,7 @@ resource mortgagesIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
 // The continuous publisher uses this identity for SQL outbox access and queue sending.
 resource outboxPublisherIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-outbox-publisher'
+  name: 'mortgage-demo-env-outbox-publisher'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -369,7 +371,7 @@ resource outboxPublisherIdentity 'Microsoft.ManagedIdentity/userAssignedIdentiti
 // The notification worker uses this identity to receive events and access its SQL database.
 resource notificationsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-notifications'
+  name: 'mortgage-demo-env-notifications'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -380,7 +382,7 @@ resource notificationsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities
 // namespace-scoped role and is configured below as unavailable to containers.
 resource notificationsScalerIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-notifications-scaler'
+  name: 'mortgage-demo-env-notifications-scaler'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -394,6 +396,7 @@ module notifications './notifications.bicep' = {
   name: 'mortgage-notifications'
   // Passes inputs to the nested deployment.
   params: {
+    namespaceName: serviceBusNamespaceName
     // Sets the Azure region for this deployment.
     location: location
     // Passes name of the managed identity used by the outbox publisher.
@@ -410,7 +413,7 @@ module notifications './notifications.bicep' = {
 // Products API uses this identity for its own SQL database.
 resource productsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-products'
+  name: 'mortgage-demo-env-products'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -420,7 +423,7 @@ resource productsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024
 // Customer web uses this identity for session SQL, protection keys and API tokens.
 resource customerSessionsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-customer-sessions'
+  name: 'mortgage-demo-env-customer-sessions'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -431,7 +434,7 @@ resource customerSessionsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentit
 // databases and runtime users; normal app identities do not run migrations.
 resource bootstrapIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-bootstrap'
+  name: 'mortgage-demo-env-bootstrap'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -441,7 +444,7 @@ resource bootstrapIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
 // Staff web uses this identity for its own Data Protection key container.
 resource staffIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-staff'
+  name: 'mortgage-demo-env-staff'
   // Sets the Azure region for this deployment.
   location: location
   // Passes metadata applied to deployed resources.
@@ -662,11 +665,12 @@ resource sqlEntraOnly 'Microsoft.Sql/servers/azureADOnlyAuthentications@2022-05-
 // connect through this endpoint rather than through the public internet.
 resource sqlPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${sqlServerName}-private'
+  name: 'pe-pd-mortgage-sql'
   // Sets the Azure region for this deployment.
   location: location
   // Configures the settings for this resource or entry.
   properties: {
+    customNetworkInterfaceName: 'nic-pd-mortgage-sql'
     // Places the private endpoint in the endpoint subnet.
     subnet: { /* References the Azure resource used by this configuration. */ id: privateEndpointSubnet.id }
     // Connects the endpoint to its target Azure service.
@@ -713,11 +717,12 @@ resource sqlPrivateDnsGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGr
 // explicit dependency serializes endpoint creation to avoid network conflicts.
 resource blobPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${documentStorageAccountName}-private'
+  name: 'pe-pd-mortgage-blob'
   // Sets the Azure region for this deployment.
   location: location
   // Configures the settings for this resource or entry.
   properties: {
+    customNetworkInterfaceName: 'nic-pd-mortgage-blob'
     // Places the private endpoint in the endpoint subnet.
     subnet: { /* References the Azure resource used by this configuration. */ id: privateEndpointSubnet.id }
     // Connects the endpoint to its target Azure service.
@@ -772,7 +777,7 @@ resource mortgagesDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   // Places this child resource under its parent.
   parent: sqlServer
   // Identifies this Azure resource within its deployment scope.
-  name: 'mortgages'
+  name: 'sqldb-mortgages'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the resource service tier and capacity.
@@ -809,7 +814,7 @@ resource productsDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   // Places this child resource under its parent.
   parent: sqlServer
   // Identifies this Azure resource within its deployment scope.
-  name: 'products'
+  name: 'sqldb-products'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the resource service tier and capacity.
@@ -846,7 +851,7 @@ resource customerSessionsDatabase 'Microsoft.Sql/servers/databases@2023-08-01' =
   // Places this child resource under its parent.
   parent: sqlServer
   // Identifies this Azure resource within its deployment scope.
-  name: 'customer-sessions'
+  name: 'sqldb-customer-sessions'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the resource service tier and capacity.
@@ -883,7 +888,7 @@ resource notificationsDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   // Places this child resource under its parent.
   parent: sqlServer
   // Identifies this Azure resource within its deployment scope.
-  name: 'notifications'
+  name: 'sqldb-notifications'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the resource service tier and capacity.
@@ -918,7 +923,7 @@ resource notificationsDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
 // and the per-GB plan can incur ingestion charges.
 resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2026-03-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-logs'
+  name: 'log-pd-mortgage-prototype'
   // Sets the Azure region for this deployment.
   location: location
   // Configures the settings for this resource or entry.
@@ -939,7 +944,7 @@ resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2026-03-01' = {
 // Monitor sends alerts. The condition does not delete a previously created group.
 resource alertActionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (deployAlerts && !empty(alertEmail)) {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-alerts'
+  name: 'ag-pd-mortgage-alerts'
   // Sets the Azure region for this deployment.
   location: 'Global'
   // Configures the settings for this resource or entry.
@@ -969,7 +974,7 @@ resource alertActionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (dep
 // window. This paid alert depends on log ingestion and is not an uptime monitor.
 resource serverErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = if (deployAlerts && !empty(alertEmail)) {
   // Identifies this Azure resource within its deployment scope.
-  name: '${containerAppEnvironmentName}-server-errors'
+  name: 'alert-pd-mortgage-server-errors'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the Azure resource variant.

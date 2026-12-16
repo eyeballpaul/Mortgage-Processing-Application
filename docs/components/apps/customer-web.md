@@ -6,7 +6,7 @@ The customer MVC application provides the fictional customer mortgage journey:
 draft creation, wizard review, document upload and submission. It owns the
 browser session actor and submission receipt for recovery.
 
-- Azure app: `mortgages-web`
+- Azure app: `ca-pd-mortgage-customer-web`
 - Local Aspire name: `mortgages-web`
 - Project: `PD.Mortgages.Customer.Web`
 - Source namespace: `PD.Mortgages.Web`

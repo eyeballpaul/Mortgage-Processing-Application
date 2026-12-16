@@ -59,7 +59,7 @@ Bus remain Basic and public as a prototype cost choice.
 ## Submission notifications
 
 The quickstart provisions a **public** Service Bus Basic namespace with
-`submission-notifications` and `outbox-wakeups` queues. Basic does not offer a private endpoint.
+`queue-submission-notifications` and `queue-outbox-wakeups` queues. Basic does not offer a private endpoint.
 SAS authentication is disabled. Mortgage API submission writes a durable
 outbox row in the same SQL transaction as the application and audit changes.
 A separately deployed `outbox-publisher` Container App scales from zero when
@@ -95,10 +95,10 @@ the flow.
 1. With the prototype running, submit a fictional application. The Mortgage
    API saves the submission first, then signals the publisher.
    Azure SQL resume or publisher startup can add delay.
-2. In Azure Portal, open the `mortgage-demo-env` Container Apps environment and select the
-   `outbox-publisher` app. Inspect its replica and container
+2. In Azure Portal, open the `cae-pd-mortgage-prototype` Container Apps environment and select the
+   `ca-pd-mortgage-outbox-publisher` app. Inspect its replica and container
    logs for a publish count or error. Then inspect
-   `notifications-worker` logs for `Simulated notification recorded`. In
+   `ca-pd-mortgage-notifications` logs for `Simulated notification recorded`. In
    optional Resend mode, look for `Resend accepted email` instead and check
    the controlled inbox; acceptance does not prove delivery.
 3. If there is no record, inspect publisher and worker logs, unpublished
@@ -177,12 +177,12 @@ messages are not automatically deleted.
 
 To recover manually after the underlying issue is fixed:
 
-1. Inspect publisher logs and the `outbox-wakeups` active and dead-letter
+1. Inspect publisher logs and the `queue-outbox-wakeups` active and dead-letter
    counts. Wait at least five minutes after a failed publisher execution so
    its SQL lease can expire. Confirm the publisher's previous execution has
    stopped or completed.
 2. In Azure Portal, open the Service Bus namespace, select the
-   `outbox-wakeups` queue and open **Service Bus Explorer**. An administrator
+   `queue-outbox-wakeups` queue and open **Service Bus Explorer**. An administrator
    must grant your user Azure Service Bus Data Sender on this queue (or another
    suitable data-plane role); management Contributor alone is insufficient.
 3. Send a message containing `publish-outbox`. Verify the publisher scales up,
@@ -550,7 +550,7 @@ release procedure, see the
    full build. The operator must review schema compatibility.
 
 The customer project directory is `PD.Mortgages.Customer.Web`, while its Azure
-app and image are `mortgages-web`. Registry builds, stored images, running apps
+app is `ca-pd-mortgage-customer-web` and image is `mortgages-web`. Registry builds, stored images, running apps
 and databases may incur charges. GitHub Actions usage may also be billed by
 GitHub depending on repository visibility, plan and usage; that billing is
 separate from an Azure budget.

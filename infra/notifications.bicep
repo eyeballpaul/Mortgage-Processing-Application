@@ -29,7 +29,7 @@ param notificationsScalerIdentityName string
 
 // Derive a stable namespace name from the group ID so retries use the same
 // name; Azure still requires namespace names to be globally unique.
-var namespaceName = 'mortgage-sb-${uniqueString(resourceGroup().id)}'
+param namespaceName string = 'mortgage-sb-${uniqueString(resourceGroup().id)}'
 // Resolve Azure's built-in Service Bus Data Sender role for the publisher.
 var senderRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39')
 // Resolve the built-in Data Receiver role for the worker.
@@ -102,7 +102,7 @@ resource queue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
   // Places this child resource under its parent.
   parent: serviceBus
   // Identifies this Azure resource within its deployment scope.
-  name: 'submission-notifications'
+  name: 'queue-submission-notifications'
   // Configures the settings for this resource or entry.
   properties: {
     // Limits delivery attempts before dead-lettering.
@@ -119,7 +119,7 @@ resource wakeQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' =
   // Places this child resource under its parent.
   parent: serviceBus
   // Identifies this Azure resource within its deployment scope.
-  name: 'outbox-wakeups'
+  name: 'queue-outbox-wakeups'
   // Configures message delivery and retention.
   properties: {
     // Dead-letter repeated failures for operator inspection.

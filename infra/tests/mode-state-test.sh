@@ -47,6 +47,14 @@ if grep -q '^tag update ' "$dir/log"; then
 fi
 DEPLOYMENT_MODE=warm mode_initialize
 
+jq -n '[["ca-pd-mortgage-products-api",3],["ca-pd-mortgage-eligibility-api",3],
+  ["ca-pd-mortgage-api",3],["ca-pd-mortgage-customer-web",2],["ca-pd-mortgage-staff-web",2]] |
+  map({name:.[0],properties:{template:{scale:{minReplicas:1,maxReplicas:.[1]}}}})' > "$dir/apps"
+[[ "$(mode_read)" == warm ]]
+if DEPLOYMENT_MODE=cold mode_initialize > "$dir/output" 2>&1; then
+  echo "Creation changed the mode of renamed apps." >&2; exit 1
+fi
+
 jq '.[0].properties.template.scale.minReplicas = 0' "$dir/apps" > "$dir/next"
 mv "$dir/next" "$dir/apps"
 if mode_read > "$dir/output" 2>&1; then

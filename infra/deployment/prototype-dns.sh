@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/services.sh"
 
 : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
@@ -36,8 +37,9 @@ esac
 python3 "$dns_helper" check
 
 # Read and verify both apps before writing either record.
-environment_id="$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"
-environment="$(az containerapp env show --resource-group "$AZURE_RESOURCE_GROUP" --name mortgage-demo-env --output json)"
+environment_name="$(service_environment_name staff-web)"
+environment_id="$group/providers/Microsoft.App/managedEnvironments/$environment_name"
+environment="$(az containerapp env show --resource-group "$AZURE_RESOURCE_GROUP" --name "$environment_name" --output json)"
 if ! jq -e --arg id "$environment_id" '
   (.id | type == "string" and ascii_downcase == ($id | ascii_downcase)) and
   (.properties.defaultDomain | type == "string" and
@@ -49,9 +51,10 @@ fi
 default_domain="$(jq -er '.properties.defaultDomain | ascii_downcase' <<< "$environment")"
 apps='{}'
 for app in staff-web mortgages-web; do
-  state="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --output json)"
-  if ! jq -e --arg id "$group/providers/Microsoft.App/containerApps/$app" --arg environment "$environment_id" \
-    --arg app "$app" --arg domain "$default_domain" '
+  app_name="$(service_app_name "$app")"
+  state="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app_name" --output json)"
+  if ! jq -e --arg id "$group/providers/Microsoft.App/containerApps/$app_name" --arg environment "$environment_id" \
+    --arg app "$app_name" --arg domain "$default_domain" '
     (.id | type == "string" and ascii_downcase == ($id | ascii_downcase)) and
     .tags.application == "pd-mortgages-demo" and .tags.managedBy == "bicep" and
     ((.properties.environmentId // .properties.managedEnvironmentId) |
@@ -71,7 +74,7 @@ done
 for entry in 'staff staff-web' 'apply mortgages-web'; do
   read -r label app <<< "$entry"
   if ! jq -e --arg app "$app" --arg host "$label.$zone" \
-    --arg prefix "$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env/managedCertificates/" '
+    --arg prefix "$environment_id/managedCertificates/" '
     (.[$app].properties.configuration.ingress.customDomains // []) |
     type == "array" and ([.[] | select(.name == $host)] |
       length <= 1 and all(.[];
@@ -86,6 +89,7 @@ done
 
 for entry in 'staff staff-web' 'apply mortgages-web'; do
   read -r label app <<< "$entry"
+  app_name="$(service_app_name "$app")"
   for kind in CNAME TXT; do
     if [[ "$kind" == CNAME ]]; then
       name="$label"
@@ -126,25 +130,25 @@ for entry in 'staff staff-web' 'apply mortgages-web'; do
     [.[$app].properties.configuration.ingress.customDomains[]? | select(.name == $host)] | .[0] // null
   ' <<< "$apps")"
   if [[ "$binding" == null ]]; then
-    az containerapp hostname add --name "$app" --resource-group "$AZURE_RESOURCE_GROUP" \
+    az containerapp hostname add --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" \
       --hostname "$hostname" --output none
   fi
   if ! jq -e '.bindingType == "SniEnabled" and (.certificateId | type == "string" and length > 0)' <<< "$binding" >/dev/null; then
-    certificates="$(az containerapp env certificate list --name mortgage-demo-env \
+    certificates="$(az containerapp env certificate list --name "$environment_name" \
       --resource-group "$AZURE_RESOURCE_GROUP" --managed-certificates-only --output json)"
     matching="$(jq -c --arg host "$hostname" --arg label "$label" --arg prefix "$environment_id/managedCertificates/" '
       if type != "array" then error("Invalid managed certificate list") else
         [.[] | select((.properties.subjectName // "" | ascii_downcase | ltrimstr("cn=")) == ($host | ascii_downcase))] |
         if length > 1 or any(.[];
-          (.name | type != "string" or (test("^pd-" + $label + "-[0-9a-f]{20}$") | not)) or
+          (.name | type != "string" or (test("^(pd-" + $label + "|cert-pd-mortgage-" + $label + ")-[0-9a-f]{20}$") | not)) or
           (.id | type != "string" or (ascii_downcase | startswith($prefix | ascii_downcase) | not)))
         then error("Conflicting managed certificate")
         else .[0] // null end
       end
     ' <<< "$certificates")"
     if [[ "$matching" == null ]]; then
-      cert_name="pd-$label-$(openssl rand -hex 10)"
-      az containerapp env certificate create --name mortgage-demo-env --resource-group "$AZURE_RESOURCE_GROUP" \
+      cert_name="cert-pd-mortgage-$label-$(openssl rand -hex 10)"
+      az containerapp env certificate create --name "$environment_name" --resource-group "$AZURE_RESOURCE_GROUP" \
         --certificate-name "$cert_name" --hostname "$hostname" --validation-method CNAME --output none
     else
       cert_name="$(jq -er '.name' <<< "$matching")"
@@ -152,7 +156,7 @@ for entry in 'staff staff-web' 'apply mortgages-web'; do
     cert_id="$environment_id/managedCertificates/$cert_name"
     ready=false
     for ((attempt=1; attempt<=40; attempt++)); do
-      certificates="$(az containerapp env certificate list --name mortgage-demo-env \
+      certificates="$(az containerapp env certificate list --name "$environment_name" \
         --resource-group "$AZURE_RESOURCE_GROUP" --managed-certificates-only --output json)"
       status="$(jq -er --arg name "$cert_name" --arg host "$hostname" --arg id "$cert_id" '
         if type != "array" then error("Invalid managed certificate list") else . end |
@@ -175,12 +179,12 @@ for entry in 'staff staff-web' 'apply mortgages-web'; do
       echo "Managed certificate $cert_name is not ready; inspect it before retrying." >&2
       exit 1
     fi
-    az containerapp hostname bind --name "$app" --resource-group "$AZURE_RESOURCE_GROUP" \
-      --hostname "$hostname" --environment mortgage-demo-env --certificate "$cert_id" --output none
+    az containerapp hostname bind --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" \
+      --hostname "$hostname" --environment "$environment_name" --certificate "$cert_id" --output none
   fi
-  bound="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app" --output json)"
+  bound="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app_name" --output json)"
   if ! jq -e --arg host "$hostname" \
-    --arg prefix "$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env/managedCertificates/" '
+    --arg prefix "$environment_id/managedCertificates/" '
     [.properties.configuration.ingress.customDomains[]? |
       select(.name == $host and .bindingType == "SniEnabled" and
         (.certificateId | type == "string" and (ascii_downcase | startswith($prefix | ascii_downcase))))] | length == 1

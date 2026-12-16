@@ -280,19 +280,19 @@ elif [[ -n "$setup_config" ]]; then
 # Handle the fallback path when the preceding prerequisite did not pass.
 else
   # Capture the validated suffix for subsequent prototype deployment and prerequisite checks steps.
-  suffix="$(openssl rand -hex 4)"
+  suffix="$(python3 -c 'import secrets; print(f"{secrets.randbelow(10000):04d}")')"
   # Collect the operator input required to continue prototype deployment and prerequisite checks.
-  read -r -p "Container registry name [mortgagedemo$suffix]: " registry
+  read -r -p "Container registry name [crpdmortgageprototype$suffix]: " registry
   # Capture the Azure Container Registry login server for image validation for subsequent prototype deployment and prerequisite checks steps.
-  registry="${registry:-mortgagedemo$suffix}"
+  registry="${registry:-crpdmortgageprototype$suffix}"
   # Collect the operator input required to continue prototype deployment and prerequisite checks.
-  read -r -p "SQL server name [mortgage-demo-sql-$suffix]: " sql_server
+  read -r -p "SQL server name [sql-pd-mortgage-prototype-$suffix]: " sql_server
   # Capture the validated sql server for subsequent prototype deployment and prerequisite checks steps.
-  sql_server="${sql_server:-mortgage-demo-sql-$suffix}"
+  sql_server="${sql_server:-sql-pd-mortgage-prototype-$suffix}"
   # Collect the operator input required to continue prototype deployment and prerequisite checks.
-  read -r -p "Storage account name [mortgagest$suffix]: " storage
+  read -r -p "Storage account name [stpdmortgagedocs$suffix]: " storage
   # Capture the validated storage for subsequent prototype deployment and prerequisite checks steps.
-  storage="${storage:-mortgagest$suffix}"
+  storage="${storage:-stpdmortgagedocs$suffix}"
   # Collect the operator input required to continue prototype deployment and prerequisite checks.
   read -r -p "Mortgage API application (client) ID: " api_client_id
   # Collect the operator input required to continue prototype deployment and prerequisite checks.
@@ -614,17 +614,17 @@ export location registry sql_server storage api_client_id staff_client_id staff_
 jq -n '{
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   contentVersion: "1.0.0.0",
-  parameters: {
+  parameters: ({
     location: {value: env.location},
     containerRegistryName: {value: env.registry},
-    containerAppEnvironmentName: {value: "mortgage-demo-env"},
+    containerAppEnvironmentName: {value: "cae-pd-mortgage-prototype"},
     sqlServerName: {value: env.sql_server},
     documentStorageAccountName: {value: env.storage},
-    mortgagesWebAppName: {value: "mortgages-web"},
-    staffWebAppName: {value: "staff-web"},
-    mortgageApiAppName: {value: "mortgage-api"},
-    productsApiAppName: {value: "products-api"},
-    eligibilityApiAppName: {value: "eligibility-api"},
+    mortgagesWebAppName: {value: "ca-pd-mortgage-customer-web"},
+    staffWebAppName: {value: "ca-pd-mortgage-staff-web"},
+    mortgageApiAppName: {value: "ca-pd-mortgage-api"},
+    productsApiAppName: {value: "ca-pd-mortgage-products-api"},
+    eligibilityApiAppName: {value: "ca-pd-mortgage-eligibility-api"},
     mortgageApiClientId: {value: env.api_client_id},
     staffClientId: {value: env.staff_client_id},
     staffClientSecret: {value: env.staff_secret},
@@ -640,7 +640,12 @@ jq -n '{
     resendDailyLimit: {value: (env.RESEND_DAILY_LIMIT | tonumber)},
     imageTag: {value: "latest"},
     deploymentMode: {value: env.DEPLOYMENT_MODE}
-  }
+  } + (if (env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT // "") != "" then
+    {documentAnalysisName:{value:env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT}} else {} end)
+    + (if (env.AZURE_TRAINING_STORAGE_ACCOUNT // "") != "" then
+    {documentTrainingStorageName:{value:env.AZURE_TRAINING_STORAGE_ACCOUNT}} else {} end)
+    + (if (env.AZURE_SERVICE_BUS_NAMESPACE // "") != "" then
+    {serviceBusNamespaceName:{value:env.AZURE_SERVICE_BUS_NAMESPACE}} else {} end))
 }' > "$parameter_file"
 # Perform the next required step in prototype deployment and prerequisite checks.
 unset staff_secret products_key eligibility_key operator_health_key RESEND_RECIPIENT
@@ -764,7 +769,7 @@ if [[ "$configure_github" == true ]]; then
     [[ ! "$worker_principal" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] ||
     # Perform the next required step in prototype deployment and prerequisite checks.
     ! jq -en --arg queue "$queue_id" --arg prefix "/subscriptions/$subscription_id/resourceGroups/$resource_group/providers/Microsoft.ServiceBus/namespaces/" \
-      '($queue | ascii_downcase) as $q | ($q | startswith($prefix | ascii_downcase)) and ($q | endswith("/queues/submission-notifications"))' >/dev/null; then
+      '($queue | ascii_downcase) as $q | ($q | startswith($prefix | ascii_downcase)) and ($q | endswith("/queues/queue-submission-notifications"))' >/dev/null; then
     # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
     echo "Foundation deployment did not return the expected notification identities and queue." >&2
     # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
@@ -889,7 +894,7 @@ if ! jq -e 'type == "array"' <<< "$existing_web_apps" >/dev/null; then
   echo "Could not verify existing web apps; refusing deployment." >&2
   exit 1
 fi
-for web_app in staff-web mortgages-web; do
+for web_app in ca-pd-mortgage-staff-web ca-pd-mortgage-customer-web; do
   count="$(jq -er --arg name "$web_app" '[.[] | select(.name == $name)] | length' <<< "$existing_web_apps")"
   domains='[]'
   if [[ "$count" == 1 ]]; then
@@ -899,7 +904,7 @@ for web_app in staff-web mortgages-web; do
     echo "Duplicate web apps named $web_app; refusing deployment." >&2
     exit 1
   fi
-  if [[ "$web_app" == staff-web ]]; then param=staffCustomDomains; else param=customerCustomDomains; fi
+  if [[ "$web_app" == ca-pd-mortgage-staff-web ]]; then param=staffCustomDomains; else param=customerCustomDomains; fi
   updated_parameters="$(jq -ce --arg param "$param" --argjson domains "$domains" \
     '.parameters[$param] = {value: $domains}' "$parameter_file")"
   printf '%s\n' "$updated_parameters" > "$parameter_file"

@@ -20,7 +20,8 @@ fi
 
 # Tie callback changes to the expected deployed app and client registration.
 # Capture the live application or job definition being checked before deployment for subsequent staff application callback synchronization steps.
-app="$(az containerapp show --name staff-web --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+source "$(dirname "$0")/services.sh"
+app="$(az containerapp show --name "$(service_app_name staff-web)" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 # Gate staff application callback synchronization on the prerequisite expressed in this condition.
 if ! jq -e --arg client "$STAFF_CLIENT_ID" '
   any(.properties.template.containers[0].env[]?; .name == "AzureAd__ClientId" and .value == $client)

@@ -52,7 +52,7 @@ param resendDailyLimit int = 10
 // purposes; identitySettings below keeps privileged identities out of the app.
 resource notificationsWorker 'Microsoft.App/containerApps@2026-07-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: 'notifications-worker'
+  name: 'ca-pd-mortgage-notifications'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the managed identity for this operation.
@@ -118,7 +118,7 @@ resource notificationsWorker 'Microsoft.App/containerApps@2026-07-01' = {
           { name: 'Notifications__Mode', value: notificationsMode }
           { /* Identifies the setting for the notification messaging namespace. */ name: 'Notifications__ServiceBusNamespace', /* Configures the notification messaging namespace. */ value: serviceBusFqdn }
           { /* Identifies the setting for the notification queue. */ name: 'Notifications__QueueName', /* Configures the notification queue. */ value: serviceBusQueueName }
-          { /* Identifies the setting for the notifications SQL connection. */ name: 'ConnectionStrings__notifications', /* Configures the notifications SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=notifications;Authentication=Active Directory Managed Identity;User Id=${notificationsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
+          { /* Identifies the setting for the notifications SQL connection. */ name: 'ConnectionStrings__notifications', /* Configures the notifications SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-notifications;Authentication=Active Directory Managed Identity;User Id=${notificationsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
         ], notificationsMode == 'resend' ? [
           { name: 'Notifications__Resend__ApiKey', secretRef: 'resend-api-key' }
           { name: 'Notifications__Resend__From', value: resendFrom }

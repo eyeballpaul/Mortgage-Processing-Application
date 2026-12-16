@@ -5,7 +5,7 @@
 The Notifications Worker receives submission events, deduplicates notifications
 and records simulated or optional email delivery state.
 
-- Azure app: `notifications-worker`
+- Azure app: `ca-pd-mortgage-notifications`
 - Local Aspire name: `notifications-worker`
 - Project: `PD.Notifications.Worker`
 

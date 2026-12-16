@@ -10,18 +10,18 @@ set -euo pipefail
 echo "az $*" >> "$TEST_LOG"
 case "$*" in
   "account show --query id --output tsv") echo "${TEST_SUBSCRIPTION:-sub}" ;;
-  "containerapp show --resource-group rg --name mortgages-web --query "*" --output json")
-    jq -n --arg host "${TEST_HOST:-mortgages-web.demo.uksouth.azurecontainerapps.io}" \
-      --arg id "${TEST_APP_ID:-/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/mortgages-web}" \
+  "containerapp show --resource-group rg --name ca-pd-mortgage-customer-web --query "*" --output json")
+    jq -n --arg host "${TEST_HOST:-ca-pd-mortgage-customer-web.demo.uksouth.azurecontainerapps.io}" \
+      --arg id "${TEST_APP_ID:-/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-customer-web}" \
       --argjson external "${TEST_EXTERNAL:-true}" \
-      --arg environment "${TEST_APP_ENV:-/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env}" '{
+      --arg environment "${TEST_APP_ENV:-/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype}" '{
         id:$id,
         environmentId:$environment,external:$external,fqdn:$host
       }' ;;
-  "containerapp env show --resource-group rg --name mortgage-demo-env --query "*" --output json")
+  "containerapp env show --resource-group rg --name cae-pd-mortgage-prototype --query "*" --output json")
     if [[ "${TEST_FAIL_AZ:-false}" == true ]]; then exit 1; fi
     jq -n --arg domain "${TEST_DOMAIN:-demo.uksouth.azurecontainerapps.io}" '{
-      id:"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env",
+      id:"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype",
       defaultDomain:$domain
     }' ;;
   *) echo "Unexpected Azure command: $*" >&2; exit 1 ;;
@@ -35,7 +35,7 @@ echo "curl $*" >> "$TEST_LOG"
 [[ "$*" != *"$OPERATOR_HEALTH_KEY"* ]]
 config="$(cat)"
 [[ "$config" == *"X-Operator-Key: $OPERATOR_HEALTH_KEY"* ]]
-[[ "$config" == *"https://mortgages-web.demo.uksouth.azurecontainerapps.io/health/deep"* ]]
+[[ "$config" == *"https://ca-pd-mortgage-customer-web.demo.uksouth.azurecontainerapps.io/health/deep"* ]]
 count=0
 if [[ -f "$TEST_DIR/count" ]]; then count="$(cat "$TEST_DIR/count")"; fi
 count=$((count + 1))
@@ -100,7 +100,7 @@ if TEST_HOST=attacker.example TEST_CODES=200 run; then echo "Untrusted host was 
 if grep -q '^curl ' "$dir/log"; then echo "Sent the key to an untrusted host." >&2; exit 1; fi
 
 reset_state
-if TEST_DOMAIN=attacker.example TEST_HOST=mortgages-web.attacker.example TEST_CODES=200 run; then
+if TEST_DOMAIN=attacker.example TEST_HOST=ca-pd-mortgage-customer-web.attacker.example TEST_CODES=200 run; then
   echo "Non-Azure environment domain was accepted." >&2
   exit 1
 fi

@@ -7,6 +7,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -111,8 +112,15 @@ def main():
     storage_name = os.environ["AZURE_STORAGE_ACCOUNT"]
     if not storage_name.isascii() or not storage_name.isalnum() or storage_name != storage_name.lower():
         raise RuntimeError("AZURE_STORAGE_ACCOUNT must be a lowercase Azure storage account name.")
-    training_storage = storage_name[:23] + ("y" if storage_name.endswith("z") else "z")
-    endpoint = f"https://{storage_name}-ai.cognitiveservices.azure.com/"
+    training_storage = os.environ.get("AZURE_TRAINING_STORAGE_ACCOUNT") or (
+        storage_name[:23] + ("y" if storage_name.endswith("z") else "z")
+    )
+    analysis_name = os.environ.get("AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT") or f"{storage_name}-ai"
+    if not re.fullmatch(r"[a-z0-9]{3,24}", training_storage):
+        raise RuntimeError("AZURE_TRAINING_STORAGE_ACCOUNT must be a lowercase Azure storage account name.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]", analysis_name):
+        raise RuntimeError("AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT must be a valid lowercase account name.")
+    endpoint = f"https://{analysis_name}.cognitiveservices.azure.com/"
     token = json.loads(az("account", "get-access-token", "--resource", "https://cognitiveservices.azure.com/",
                           "--output", "json"))["accessToken"]
     fingerprint = hashlib.sha256(GENERATOR.read_bytes()).hexdigest()

@@ -48,7 +48,7 @@ if ! jq -en --arg actual "$group_id" --arg expected "$expected_group" \
 fi
 
 # The service identity must exist before the administrator can constrain its Blob reader grant.
-ai_name="${AZURE_STORAGE_ACCOUNT}-ai"
+ai_name="${AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT:-${AZURE_STORAGE_ACCOUNT}-ai}"
 accounts="$(az cognitiveservices account list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 ai_count="$(jq -er --arg name "$ai_name" 'if type == "array" then [.[] | select(.name == $name)] | length else error("Invalid AI account list") end' <<< "$accounts")"
 if [[ "$ai_count" == 0 ]]; then

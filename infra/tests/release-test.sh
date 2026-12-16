@@ -14,6 +14,7 @@ cat > "$test_dir/az" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "$TEST_LOG"
+source infra/deployment/services.sh
 case "$*" in
   "account show "*) echo sub ;;
   "group exists "*) echo "${TEST_GROUP_EXISTS:-true}" ;;
@@ -22,22 +23,31 @@ case "$*" in
   "acr repository show "*)
     if [[ "$*" == *"--query digest"* ]]; then echo "$TEST_DIGEST"; fi ;;
   "acr show "*) echo test.azurecr.io ;;
-  "containerapp list "*) jq -n --arg missing "${TEST_MISSING_SERVICE:-}" \
-    '["products-api","eligibility-api","mortgage-api","notifications-worker","outbox-publisher","mortgages-web","staff-web"] |
-      map(select(. != $missing) | {name:.})' ;;
+  "containerapp list "*)
+    for service in "${app_services[@]}"; do
+      if [[ "$service" != "${TEST_MISSING_SERVICE:-}" ]]; then service_app_name "$service"; fi
+    done | jq -Rsc 'split("\n") | map(select(length > 0) | {name:.})' ;;
   "containerapp show "*)
     if [[ "$*" == *"--query properties.configuration.ingress.fqdn"* ]]; then
       echo app.example
     else
       name="$4"
-      case "$name" in mortgage-api) repository=mortgages-api ;; staff-web) repository=mortgages-staff-web ;;
-        outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
+      case "$name" in
+        ca-pd-mortgage-products-api) logical=products-api; repository=products-api ;;
+        ca-pd-mortgage-eligibility-api) logical=eligibility-api; repository=eligibility-api ;;
+        ca-pd-mortgage-api) logical=mortgage-api; repository=mortgages-api ;;
+        ca-pd-mortgage-staff-web) logical=staff-web; repository=mortgages-staff-web ;;
+        ca-pd-mortgage-customer-web) logical=mortgages-web; repository=mortgages-web ;;
+        ca-pd-mortgage-notifications) logical=notifications-worker; repository=notifications-worker ;;
+        ca-pd-mortgage-outbox-publisher) logical=outbox-publisher; repository=outbox-publisher ;;
+        *) echo "Unexpected app $name" >&2; exit 1 ;;
+      esac
       baseline="${TEST_BASELINE_ALL:-}"
-      if [[ "${TEST_BEHIND_SERVICE:-}" == "$name" ]]; then baseline="$TEST_BEHIND_COMMIT"; fi
-      if [[ "${TEST_UNVERIFIED_SERVICE:-}" == "$name" ]]; then baseline=""; fi
+      if [[ "${TEST_BEHIND_SERVICE:-}" == "$logical" ]]; then baseline="$TEST_BEHIND_COMMIT"; fi
+      if [[ "${TEST_UNVERIFIED_SERVICE:-}" == "$logical" ]]; then baseline=""; fi
       digest="${TEST_BASELINE_DIGEST:-}"
       image="test.azurecr.io/$repository@$TEST_DIGEST"
-      if [[ "${TEST_DRIFT_SERVICE:-}" == "$name" ]]; then image="test.azurecr.io/$repository:drift"; fi
+      if [[ "${TEST_DRIFT_SERVICE:-}" == "$logical" ]]; then image="test.azurecr.io/$repository:drift"; fi
       jq -n --arg name "$name" --arg image "$image" --arg baseline "$baseline" --arg digest "$digest" \
         --arg worker "${TEST_WORKER_MODEL:-separate}" \
         '{id:("/app/" + $name),tags:{"pd-deployed-commit":$baseline,"pd-deployed-digest":$digest},
@@ -45,15 +55,23 @@ case "$*" in
     fi ;;
   "containerapp revision list "*)
     name="$5"
-    case "$name" in mortgage-api) repository=mortgages-api ;; staff-web) repository=mortgages-staff-web ;;
-      outbox-publisher) repository=outbox-publisher ;; *) repository="$name" ;; esac
+    case "$name" in
+      ca-pd-mortgage-products-api) logical=products-api; repository=products-api ;;
+      ca-pd-mortgage-eligibility-api) logical=eligibility-api; repository=eligibility-api ;;
+      ca-pd-mortgage-api) logical=mortgage-api; repository=mortgages-api ;;
+      ca-pd-mortgage-staff-web) logical=staff-web; repository=mortgages-staff-web ;;
+      ca-pd-mortgage-customer-web) logical=mortgages-web; repository=mortgages-web ;;
+      ca-pd-mortgage-notifications) logical=notifications-worker; repository=notifications-worker ;;
+      ca-pd-mortgage-outbox-publisher) logical=outbox-publisher; repository=outbox-publisher ;;
+      *) echo "Unexpected app $name" >&2; exit 1 ;;
+    esac
     image="test.azurecr.io/$repository@$TEST_DIGEST"
-    if [[ "${TEST_REVISION_DRIFT_SERVICE:-}" == "$name" ]]; then image="test.azurecr.io/$repository:drift"; fi
+    if [[ "${TEST_REVISION_DRIFT_SERVICE:-}" == "$logical" ]]; then image="test.azurecr.io/$repository:drift"; fi
     jq -n --arg name "$name" --arg image "$image" '[{name:($name + "--revision"),properties:{active:true,template:{containers:[{image:$image}]}}}]' ;;
   "identity show "*) echo '{"id":"/identity","clientId":"client"}' ;;
   "containerapp job list "*)
     if [[ "${TEST_JOB_MISSING:-false}" == true ]]; then echo '[]'
-    else echo '[{"name":"mortgage-demo-env-bootstrap"}]'; fi ;;
+    else echo '[{"name":"job-pd-mortgage-db-bootstrap"}]'; fi ;;
   "containerapp job show "*)
     if [[ "$*" == *"--query id"* ]]; then
       echo /job
@@ -67,7 +85,7 @@ case "$*" in
   "containerapp job start "*) echo execution ;;
   "containerapp job execution show "*) echo "${TEST_JOB_STATUS:-Succeeded}" ;;
   "containerapp update "*)
-    if [[ "${TEST_FAIL_SERVICE:-}" == "$4" ]]; then echo "Update failed" >&2; exit 1; fi ;;
+    if [[ -n "${TEST_FAIL_SERVICE:-}" && "$(service_app_name "$TEST_FAIL_SERVICE")" == "$4" ]]; then echo "Update failed" >&2; exit 1; fi ;;
   "containerapp job update "*|"tag update "*) : ;;
   "bicep build "*) echo '{"resources":[]}' ;;
   "deployment group what-if "*) jq -n --arg change "${TEST_CHANGE:-Create}" \
@@ -193,7 +211,7 @@ RELEASE_SERVICE=products-api bash infra/deployment/release-service.sh > "$test_d
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c '^containerapp update ' "$TEST_LOG")" == 1 ]]
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q "^containerapp update --name products-api .*products-api@$TEST_DIGEST" "$TEST_LOG"
+grep -q "^containerapp update --name ca-pd-mortgage-products-api .*products-api@$TEST_DIGEST" "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
 if grep -q '^containerapp job \|^deployment group ' "$TEST_LOG"; then
   # Report the specific failure or outcome so the test cannot pass silently.
@@ -351,7 +369,7 @@ REVIEW_CONFIRMED=true bash infra/deployment/apply-app-plan.sh > "$test_dir/outpu
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c '^containerapp update ' "$TEST_LOG")" == 1 ]]
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q '^containerapp update --name products-api ' "$TEST_LOG"
+grep -q '^containerapp update --name ca-pd-mortgage-products-api ' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q "^tag update .*pd-deployed-digest=$TEST_DIGEST" "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
@@ -480,7 +498,7 @@ fi
 RELEASE_SERVICE=outbox-publisher RELEASE_COMMIT="$GITHUB_SHA" RELEASE_DIGEST="$TEST_DIGEST" \
   bash infra/deployment/deploy-image.sh > "$test_dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q '^containerapp update --name outbox-publisher ' "$TEST_LOG"
+grep -q '^containerapp update --name ca-pd-mortgage-outbox-publisher ' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q '^tag update .*pd-deployed-commit=' "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
@@ -563,9 +581,9 @@ fi
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c '^containerapp update ' "$TEST_LOG")" == 2 ]]
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q '^tag update --resource-id /app/products-api ' "$TEST_LOG"
+grep -q '^tag update --resource-id /app/ca-pd-mortgage-products-api ' "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
-if grep -q '^tag update --resource-id /app/eligibility-api ' "$TEST_LOG"; then
+if grep -q '^tag update --resource-id /app/ca-pd-mortgage-eligibility-api ' "$TEST_LOG"; then
   # Report the test result or a focused failure reason to the test runner.
   echo "The failed app received a success tag." >&2;
     # Fail this scenario immediately when its expected safety property is violated.

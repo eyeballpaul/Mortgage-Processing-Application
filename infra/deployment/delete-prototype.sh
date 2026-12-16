@@ -68,6 +68,8 @@ classify() {
   # Extract or validate structured deployment state for guarded prototype cleanup workflow.
   jq -ce --arg group "$group_id" --arg registry "$AZURE_CONTAINER_REGISTRY" \
     --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" --arg vault "${RESEND_VAULT_NAME:-}" \
+    --arg ai "${AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT:-$AZURE_STORAGE_ACCOUNT-ai}" \
+    --arg training "${AZURE_TRAINING_STORAGE_ACCOUNT:-}" --arg sb "${AZURE_SERVICE_BUS_NAMESPACE:-}" \
     --arg public_zone "${PROTOTYPE_DNS_ZONE:-}" '
     [ .[] | select((.type | ascii_downcase) == "microsoft.resources/deploymentstacks" and
       .tags["pd-owner"] == "mortgage-prototype" and
@@ -87,48 +89,58 @@ classify() {
         .tags["pd-owner"] == "mortgage-prototype" and
         (($name == "pd-foundation" and .tags["pd-target"] == "foundation") or
          ($name | startswith("pd-app-")) and .tags["pd-target"] == ($name | ltrimstr("pd-app-"))) then "stacks"
-      elif $type == "microsoft.insights/scheduledqueryrules" and $name == "mortgage-demo-env-server-errors" and tagged then "alert-rules"
-      elif $type == "microsoft.insights/actiongroups" and $name == "mortgage-demo-env-alerts" and tagged then "alert-groups"
+      elif $type == "microsoft.insights/scheduledqueryrules" and ($name | oneof(["mortgage-demo-env-server-errors", "alert-pd-mortgage-server-errors"])) and tagged then "alert-rules"
+      elif $type == "microsoft.insights/actiongroups" and ($name | oneof(["mortgage-demo-env-alerts", "ag-pd-mortgage-alerts"])) and tagged then "alert-groups"
       elif $type == "microsoft.app/containerapps" and
         (($name | oneof(["products-api", "eligibility-api", "mortgage-api", "staff-web", "mortgages-web",
-          "notifications-worker", "outbox-publisher", "mortgage-demo-env-outbox-publisher"])) or
+          "notifications-worker", "outbox-publisher", "mortgage-demo-env-outbox-publisher",
+          "ca-pd-mortgage-products-api", "ca-pd-mortgage-eligibility-api", "ca-pd-mortgage-api",
+          "ca-pd-mortgage-staff-web", "ca-pd-mortgage-customer-web",
+          "ca-pd-mortgage-notifications", "ca-pd-mortgage-outbox-publisher"])) or
          ($owned_apps | index($name) != null)) and tagged then "apps"
       elif $type == "microsoft.app/jobs" and
-        ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher"])) and tagged then "apps"
+        ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher", "job-pd-mortgage-db-bootstrap"])) and tagged then "apps"
       elif $type == "microsoft.app/managedenvironments" and
-        ($name | oneof(["mortgage-demo-env", "mortgage-demo-env-internal"])) and tagged then "environment"
+        ($name | oneof(["mortgage-demo-env", "mortgage-demo-env-internal", "cae-pd-mortgage-prototype"])) and tagged then "environment"
       elif $type == "microsoft.network/privateendpoints" and
-        ($name | oneof([($sql + "-private"), ($storage + "-private")])) and tagged then "endpoints"
+        ($name | oneof([($sql + "-private"), ($storage + "-private"), "pe-pd-mortgage-sql", "pe-pd-mortgage-blob"])) and tagged then "endpoints"
       elif $type == "microsoft.sql/servers" and ($name == ($sql | ascii_downcase)) and tagged then "data"
-      elif $type == "microsoft.cognitiveservices/accounts" and ($name == (($storage + "-ai") | ascii_downcase)) and tagged then "retain"
+      elif $type == "microsoft.cognitiveservices/accounts" and ($name == ($ai | ascii_downcase)) and tagged then "retain"
       elif $type == "microsoft.storage/storageaccounts" and
-        $name == (($storage[0:23] + (if $storage | endswith("z") then "y" else "z" end)) | ascii_downcase) and tagged then "data"
+        ($name == (($storage[0:23] + (if $storage | endswith("z") then "y" else "z" end)) | ascii_downcase) or
+         ($training != "" and $name == ($training | ascii_downcase))) and tagged then "data"
       elif $type == "microsoft.storage/storageaccounts" and ($name == ($storage | ascii_downcase)) and tagged then "data"
-      elif $type == "microsoft.servicebus/namespaces" and ($name | test("^mortgage-sb-[a-z0-9]{13}$")) and tagged then "data"
+      elif $type == "microsoft.servicebus/namespaces" and
+        (($name | test("^mortgage-sb-[a-z0-9]{13}$")) or ($sb != "" and $name == ($sb | ascii_downcase))) and tagged then "data"
       elif $type == "microsoft.keyvault/vaults" and $vault != "" and $name == ($vault | ascii_downcase) and tagged then "retain"
       elif $type == "microsoft.network/dnszones" and $public_zone != "" and
         $name == ($public_zone | ascii_downcase) and .tags.application == "pd-mortgages-demo" and
         .tags.managedBy == "prototype-dns" and .tags["pd-owner"] == "mortgage-prototype" then "retain"
       elif $type == "microsoft.containerregistry/registries" and ($name == ($registry | ascii_downcase)) and tagged then "data"
-      elif $type == "microsoft.network/virtualnetworks" and $name == "mortgage-demo-env-vnet" and tagged then "network"
+      elif $type == "microsoft.network/virtualnetworks" and ($name | oneof(["mortgage-demo-env-vnet", "vnet-pd-mortgage-prototype"])) and tagged then "network"
       elif $type == "microsoft.network/privatednszones" and
         ($name | oneof(["privatelink.database.windows.net", "privatelink.blob.core.windows.net"])) and tagged then "dns"
-      elif $type == "microsoft.operationalinsights/workspaces" and $name == "mortgage-demo-env-logs" and tagged then "logs"
+      elif $type == "microsoft.operationalinsights/workspaces" and ($name | oneof(["mortgage-demo-env-logs", "log-pd-mortgage-prototype"])) and tagged then "logs"
       elif $type == "microsoft.network/networkinterfaces" then "nic"
       elif $type == "microsoft.sql/servers/databases" and
-        ($name | oneof([($sql + "/master"), ($sql + "/mortgages"), ($sql + "/products"), ($sql + "/customer-sessions"), ($sql + "/notifications")])) then "child"
+        ($name | oneof([($sql + "/master"), ($sql + "/mortgages"), ($sql + "/products"), ($sql + "/customer-sessions"), ($sql + "/notifications"),
+          ($sql + "/sqldb-mortgages"), ($sql + "/sqldb-products"), ($sql + "/sqldb-customer-sessions"), ($sql + "/sqldb-notifications")])) then "child"
       elif $type == "microsoft.network/virtualnetworks/subnets" and
         ($name | oneof(["mortgage-demo-env-vnet/container-apps", "mortgage-demo-env-vnet/internal-services",
-          "mortgage-demo-env-vnet/private-endpoints"])) then "child"
+          "mortgage-demo-env-vnet/private-endpoints", "vnet-pd-mortgage-prototype/snet-pd-mortgage-apps",
+          "vnet-pd-mortgage-prototype/snet-pd-mortgage-private"])) then "child"
       elif $type == "microsoft.network/privatednszones/virtualnetworklinks" and
-        ($name | oneof(["privatelink.database.windows.net/demo-vnet", "privatelink.blob.core.windows.net/demo-vnet"])) then "child"
+        ($name | oneof(["privatelink.database.windows.net/demo-vnet", "privatelink.blob.core.windows.net/demo-vnet",
+          "privatelink.database.windows.net/link-pd-mortgage-vnet", "privatelink.blob.core.windows.net/link-pd-mortgage-vnet"])) then "child"
       elif $type == "microsoft.network/privateendpoints/privatednszonegroups" and
-        ($name | oneof([($sql + "-private/default"), ($storage + "-private/default")])) then "child"
+        ($name | oneof([($sql + "-private/default"), ($storage + "-private/default"),
+          "pe-pd-mortgage-sql/default", "pe-pd-mortgage-blob/default"])) then "child"
       elif $type == "microsoft.storage/storageaccounts/blobservices" and $name == (($storage + "/default") | ascii_downcase) then "child"
       elif $type == "microsoft.storage/storageaccounts/blobservices/containers" and
         ($name | oneof([($storage + "/default/mortgage-documents"), ($storage + "/default/data-protection"), ($storage + "/default/staff-data-protection")])) then "child"
       elif $type == "microsoft.servicebus/namespaces/queues" and
-        ($name | test("^mortgage-sb-[a-z0-9]{13}/(submission-notifications|outbox-wakeups)$")) then "child"
+        (($name | test("^mortgage-sb-[a-z0-9]{13}/(submission-notifications|outbox-wakeups)$")) or
+         ($sb != "" and ($name | oneof([($sb + "/queue-submission-notifications"), ($sb + "/queue-outbox-wakeups")])))) then "child"
       else "unknown" end;
     if type != "array" then error("Resource listing is not an array") else
       map(if (.id | type != "string") or (.name | type != "string") or (.type | type != "string") or
@@ -198,13 +210,21 @@ while IFS= read -r stack_name; do
       .tags["pd-target"] == $target and
       (.resources | length == 1 and
         (if $target == "database-bootstrap" then
-          (.[0].id | ascii_downcase) == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" | ascii_downcase)
+          (.[0].id | ascii_downcase) as $id |
+            $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" | ascii_downcase) or
+            $id == ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-db-bootstrap" | ascii_downcase)
          elif $target == "outbox-publisher" then
           (.[0].id | ascii_downcase) as $id |
             $id == ($group + "/providers/Microsoft.App/containerApps/outbox-publisher" | ascii_downcase) or
+            $id == ($group + "/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" | ascii_downcase) or
             $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" | ascii_downcase)
          else
-          (.[0].id | ascii_downcase) == ($group + "/providers/Microsoft.App/containerApps/" + $target | ascii_downcase)
+          ({"products-api":"ca-pd-mortgage-products-api", "eligibility-api":"ca-pd-mortgage-eligibility-api",
+            "mortgage-api":"ca-pd-mortgage-api", "notifications-worker":"ca-pd-mortgage-notifications",
+            "mortgages-web":"ca-pd-mortgage-customer-web", "staff-web":"ca-pd-mortgage-staff-web"}[$target]) as $mapped |
+          (.[0].id | ascii_downcase) as $id |
+          $id == ($group + "/providers/Microsoft.App/containerApps/" + $target | ascii_downcase) or
+          ($mapped != null and $id == ($group + "/providers/Microsoft.App/containerApps/" + $mapped | ascii_downcase))
          end))
      end)
   ' <<< "$stack" >/dev/null; then
@@ -222,11 +242,14 @@ while IFS= read -r nic_id; do
   # Capture the validated endpoint for subsequent guarded prototype cleanup workflow steps.
   endpoint="$(az network nic show --ids "$nic_id" --query privateEndpoint.id --output tsv)"
   # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
-  if ! jq -en --arg endpoint "$endpoint" --arg group "$group_id" --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" '
+  if ! jq -en --arg endpoint "$endpoint" --arg group "$group_id" --arg sql "$AZURE_SQL_SERVER" --arg storage "$AZURE_STORAGE_ACCOUNT" --argjson resources "$resources" '
     ($endpoint | ascii_downcase) as $actual |
     [($group + "/providers/Microsoft.Network/privateEndpoints/" + $sql + "-private"),
-     ($group + "/providers/Microsoft.Network/privateEndpoints/" + $storage + "-private")] |
-    any(.[]; (ascii_downcase) == $actual)
+     ($group + "/providers/Microsoft.Network/privateEndpoints/" + $storage + "-private"),
+     ($group + "/providers/Microsoft.Network/privateEndpoints/pe-pd-mortgage-sql"),
+     ($group + "/providers/Microsoft.Network/privateEndpoints/pe-pd-mortgage-blob")] |
+    any(.[]; (ascii_downcase) == $actual) and
+    any($resources[]; .category == "endpoints" and (.id | ascii_downcase) == $actual)
   ' >/dev/null; then
     # Provide the operator with status or guidance for guarded prototype cleanup workflow.
     echo "Unrecognized network interface $nic_id; nothing has been deleted." >&2
@@ -281,9 +304,15 @@ fi
 
 # Remove only this deployment's staff callback URLs, preserving other app registrations settings.
 # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
-if jq -e 'any(.[]; .category == "apps" and (.type | ascii_downcase) == "microsoft.app/containerapps" and (.name | ascii_downcase) == "staff-web")' <<< "$resources" >/dev/null; then
+staff_names="$(jq -ce '[.[] | select(.category == "apps" and (.type | ascii_downcase) == "microsoft.app/containerapps" and
+  ((.name | ascii_downcase) == "staff-web" or (.name | ascii_downcase) == "ca-pd-mortgage-staff-web")) | .name]' <<< "$resources")"
+if [[ "$(jq 'length' <<< "$staff_names")" -gt 1 ]]; then
+  echo "Multiple staff apps found; nothing has been deleted." >&2
+  exit 1
+fi
+if [[ "$(jq 'length' <<< "$staff_names")" == 1 ]]; then
   # Capture the validated staff container for subsequent guarded prototype cleanup workflow steps.
-  staff_container="$(az containerapp show --name staff-web --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  staff_container="$(az containerapp show --name "$(jq -r '.[0]' <<< "$staff_names")" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
   # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
   if ! jq -e --arg client "$STAFF_CLIENT_ID" '
     any(.properties.template.containers[0].env[]?; .name == "AzureAd__ClientId" and .value == $client)

@@ -13,7 +13,7 @@ receiver=4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0
 # Capture the validated owner for subsequent guarded legacy receiver cleanup steps.
 owner=090c5cfd-751d-490a-894a-3ce6f1109419
 # Gate guarded legacy receiver cleanup on the prerequisite expressed in this condition.
-if [[ ! "$principal" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ || ! "$queue" =~ ^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.ServiceBus/namespaces/[^/]+/queues/submission-notifications$ ]]; then
+if [[ ! "$principal" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ || ! "$queue" =~ ^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.ServiceBus/namespaces/[^/]+/queues/(queue-)?submission-notifications$ ]]; then
   # Provide the operator with status or guidance for guarded legacy receiver cleanup.
   echo "Invalid mortgage identity or notification queue; refusing role cleanup." >&2
   # Stop guarded legacy receiver cleanup when the current validation or operation cannot safely continue.

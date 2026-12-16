@@ -46,6 +46,10 @@ param sqlServerName string
 // Globally unique storage account name for private blobs.
 param documentStorageAccountName string
 
+param documentAnalysisName string = '${documentStorageAccountName}-ai'
+param documentTrainingStorageName string = '${take(documentStorageAccountName, 23)}${endsWith(documentStorageAccountName, 'z') ? 'y' : 'z'}'
+param serviceBusNamespaceName string = 'mortgage-sb-${uniqueString(resourceGroup().id)}'
+
 // Name used for the publicly reachable customer web app in Container Apps.
 @description('Name of the customer mortgage web Container App.')
 // Container App name for the customer web app.
@@ -205,6 +209,9 @@ module foundation './foundation.bicep' = {
     sqlServerName: sqlServerName
     // Passes globally unique storage account name for private blobs.
     documentStorageAccountName: documentStorageAccountName
+    documentAnalysisName: documentAnalysisName
+    documentTrainingStorageName: documentTrainingStorageName
+    serviceBusNamespaceName: serviceBusNamespaceName
     // Passes directory object ID granted permission to push images.
     pipelinePrincipalId: pipelinePrincipalId
     // Passes directory principal type of the image push identity.
@@ -460,6 +467,7 @@ module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
     mortgagesIdentityId: foundation.outputs.mortgagesIdentityId
     // Passes storage account name used to construct blob endpoints.
     storageName: foundation.outputs.storageName
+    documentAnalysisEndpoint: 'https://${documentAnalysisName}.cognitiveservices.azure.com/'
     // Passes name assigned to this Container App.
     appName: mortgageApiAppName
     // Passes entra application client ID identifying Mortgage API.

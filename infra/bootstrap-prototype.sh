@@ -101,23 +101,26 @@ for display_name in "Mortgage API" "Staff Web" "GitHub deployment"; do
 done
 
 # Capture the validated suffix for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
-suffix="$(openssl rand -hex 4)"
+suffix="$(python3 -c 'import secrets; print(f"{secrets.randbelow(10000):04d}")')"
 # Collect the operator input required to continue one-time Azure, Entra, and GitHub bootstrap.
 read -r -p "Azure region [uksouth]: " location
 # Capture the Azure region selected for the deployment for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 location="${location:-uksouth}"
 # Collect the operator input required to continue one-time Azure, Entra, and GitHub bootstrap.
-read -r -p "Globally unique registry name [mortgagedemo$suffix]: " registry
+read -r -p "Globally unique registry name [crpdmortgageprototype$suffix]: " registry
 # Capture the Azure Container Registry login server for image validation for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
-registry="${registry:-mortgagedemo$suffix}"
+registry="${registry:-crpdmortgageprototype$suffix}"
 # Collect the operator input required to continue one-time Azure, Entra, and GitHub bootstrap.
-read -r -p "SQL server name [mortgage-demo-sql-$suffix]: " sql_server
+read -r -p "SQL server name [sql-pd-mortgage-prototype-$suffix]: " sql_server
 # Capture the validated sql server for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
-sql_server="${sql_server:-mortgage-demo-sql-$suffix}"
+sql_server="${sql_server:-sql-pd-mortgage-prototype-$suffix}"
 # Collect the operator input required to continue one-time Azure, Entra, and GitHub bootstrap.
-read -r -p "Storage account name [mortgagest$suffix]: " storage
+read -r -p "Storage account name [stpdmortgagedocs$suffix]: " storage
 # Capture the validated storage for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
-storage="${storage:-mortgagest$suffix}"
+storage="${storage:-stpdmortgagedocs$suffix}"
+analysis_account="${storage}-ai"
+training_storage="stpdmortgagetraining$suffix"
+service_bus="sb-pd-mortgage-prototype-$suffix"
 # Gate one-time Azure, Entra, and GitHub bootstrap on the prerequisite expressed in this condition.
 if [[ ! "$registry" =~ ^[a-z0-9]{5,50}$ || ! "$sql_server" =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ||
   # Perform the next required step in one-time Azure, Entra, and GitHub bootstrap.
@@ -490,10 +493,14 @@ gh variable set AZURE_CONTAINER_REGISTRY --repo "$github_repo" --body "$registry
 gh variable set AZURE_SQL_SERVER --repo "$github_repo" --body "$sql_server"
 # Apply or configure the GitHub state needed for one-time Azure, Entra, and GitHub bootstrap.
 gh variable set AZURE_STORAGE_ACCOUNT --repo "$github_repo" --body "$storage"
+gh variable set AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT --repo "$github_repo" --body "$analysis_account"
+gh variable set AZURE_TRAINING_STORAGE_ACCOUNT --repo "$github_repo" --body "$training_storage"
+gh variable set AZURE_SERVICE_BUS_NAMESPACE --repo "$github_repo" --body "$service_bus"
 # Apply or configure the GitHub state needed for one-time Azure, Entra, and GitHub bootstrap.
 gh variable set MORTGAGE_API_CLIENT_ID --repo "$github_repo" --body "$api_client_id"
 # Apply or configure the GitHub state needed for one-time Azure, Entra, and GitHub bootstrap.
 gh variable set STAFF_CLIENT_ID --repo "$github_repo" --body "$staff_client_id"
+gh variable set AZURE_RESOURCE_NAMING_VERSION --repo "$github_repo" --body "2"
 
 # Show identifiers (not secrets) after GitHub's repository configuration is complete.
 # Provide the operator with status or guidance for one-time Azure, Entra, and GitHub bootstrap.
@@ -533,6 +540,9 @@ export AZURE_RESOURCE_GROUP="$resource_group"
 # Capture the validated AZURE CLIENT ID for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 export AZURE_CLIENT_ID="$deployment_client_id"
 export AZURE_STORAGE_ACCOUNT="$storage"
+export AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT="$analysis_account"
+export AZURE_TRAINING_STORAGE_ACCOUNT="$training_storage"
+export AZURE_SERVICE_BUS_NAMESPACE="$service_bus"
 # Capture the validated PROTOTYPE SETUP CONFIG for subsequent one-time Azure, Entra, and GitHub bootstrap steps.
 PROTOTYPE_SETUP_CONFIG="$setup_config" bash infra/quickstart-deploy.sh
 # Manage local files required by one-time Azure, Entra, and GitHub bootstrap.

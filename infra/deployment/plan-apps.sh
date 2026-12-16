@@ -182,7 +182,7 @@ done
 jobs="$(az containerapp job list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 # Record state needed by subsequent steps in application change detection.
 job_count="$(jq -er 'if type == "array" then
-  [.[] | select(.name == "mortgage-demo-env-bootstrap")] | length
+  [.[] | select(.name == "job-pd-mortgage-db-bootstrap")] | length
   else error("Invalid job listing") end' <<< "$jobs")"
 # Gate application change detection on the prerequisite being checked here.
 if [[ "$job_count" -gt 1 ]]; then
@@ -204,7 +204,7 @@ bootstrap_digest=''
 # Gate application change detection on the prerequisite being checked here.
 if [[ "$job_count" == 1 ]]; then
   # Record state needed by subsequent steps in application change detection.
-  job="$(az containerapp job show --name mortgage-demo-env-bootstrap --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  job="$(az containerapp job show --name "$(service_job_name database-bootstrap)" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
   # Record state needed by subsequent steps in application change detection.
   bootstrap_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$job")"
   # Record state needed by subsequent steps in application change detection.

@@ -76,9 +76,9 @@ else
   echo ""
   
   # Capture the validated CUSTOMER URL for subsequent deployed prototype URL lookup steps.
-  CUSTOMER_URL=$(az containerapp show -g "$RESOURCE_GROUP" -n "mortgages-web" --query 'properties.configuration.ingress.fqdn' -o tsv 2>/dev/null || echo "")
+  CUSTOMER_URL=$(az containerapp show -g "$RESOURCE_GROUP" -n "ca-pd-mortgage-customer-web" --query 'properties.configuration.ingress.fqdn' -o tsv 2>/dev/null || echo "")
   # Capture the validated STAFF URL for subsequent deployed prototype URL lookup steps.
-  STAFF_URL=$(az containerapp show -g "$RESOURCE_GROUP" -n "staff-web" --query 'properties.configuration.ingress.fqdn' -o tsv 2>/dev/null || echo "")
+  STAFF_URL=$(az containerapp show -g "$RESOURCE_GROUP" -n "ca-pd-mortgage-staff-web" --query 'properties.configuration.ingress.fqdn' -o tsv 2>/dev/null || echo "")
   
   # Gate deployed prototype URL lookup on the prerequisite expressed in this condition.
   if [ -n "$CUSTOMER_URL" ]; then

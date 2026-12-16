@@ -6,7 +6,7 @@ The Database Bootstrap Container Apps job applies four SQL migration histories,
 creates managed-database principals and grants runtime identities the minimum
 required SQL roles.
 
-- Azure job: `${environmentName}-bootstrap`
+- Azure job: `job-pd-mortgage-db-bootstrap`
 - Project: `PD.Mortgages.DatabaseBootstrap`
 
 ## Startup

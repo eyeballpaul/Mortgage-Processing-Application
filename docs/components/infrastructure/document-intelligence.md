@@ -12,15 +12,15 @@ document is authentic.
 
 | Resource | Prototype configuration |
 | --- | --- |
-| Document Intelligence | F0 `FormRecognizer` account named `<document-storage-account>-ai`; system-assigned identity; local/key authentication disabled |
+| Document Intelligence | F0 `FormRecognizer` account named by `AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT`; system-assigned identity; local/key authentication disabled |
 | Classifier | `mortgage-prototype-v1`; classes `proof-of-address`, `proof-of-income` and `proof-of-identity` |
-| Training storage | Separate LRS storage account derived from the document-storage name; `classifier-training` private container; anonymous and shared-key access disabled |
+| Training storage | Separate LRS storage account named by `AZURE_TRAINING_STORAGE_ACCOUNT`; `classifier-training` private container; anonymous and shared-key access disabled |
 
 Foundation Bicep provisions both accounts. The training account has public
 HTTPS networking because the F0 Document Intelligence service must read the
 training data; Azure RBAC, not anonymous access or storage keys, authorizes the
 deployment identity and the AI system identity. Never put customer documents
-in the training account. The derived training-account name is globally unique;
+in the training account. The training-account name is globally unique;
 if it is unavailable, deployment must fail for operator resolution rather than
 adopting an unrelated account. Neither account changes with cold/warm mode.
 

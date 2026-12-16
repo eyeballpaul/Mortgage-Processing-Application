@@ -176,7 +176,7 @@ resource productsApi 'Microsoft.App/containerApps@2026-07-01' = {
 			  // Identifies the setting for the products SQL connection.
 			  name: 'ConnectionStrings__products'
 			  // Configures the products SQL connection.
-			  value: 'Server=tcp:${sqlServerFqdn},1433;Database=products;Authentication=Active Directory Managed Identity;User Id=${productsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;'
+			  value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-products;Authentication=Active Directory Managed Identity;User Id=${productsIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;'
 			}
 		  ]
 		  // Allocates compute resources to the container.

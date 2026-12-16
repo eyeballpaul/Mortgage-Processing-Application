@@ -58,7 +58,7 @@ param location string
 // from accidentally running migrations until the release workflow requests it.
 resource databaseBootstrap 'Microsoft.App/jobs@2025-01-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: '${environmentName}-bootstrap'
+  name: 'job-pd-mortgage-db-bootstrap'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the managed identity for this operation.

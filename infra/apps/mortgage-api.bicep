@@ -178,7 +178,7 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: mortgagesIdentityClientId }
             { /* Identifies the setting for the notification worker hosting mode. */ name: 'Notifications__WorkerModel', /* Configures the notification worker hosting mode. */ value: 'separate' }
             { /* Identifies the messaging namespace setting. */ name: 'Notifications__ServiceBusNamespace', /* Supplies the Service Bus namespace. */ value: serviceBusFqdn }
-            { /* Identifies the publisher wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Supplies the dedicated wake-up queue. */ value: 'outbox-wakeups' }
+            { /* Identifies the publisher wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Supplies the dedicated wake-up queue. */ value: 'queue-outbox-wakeups' }
             // These IDs identify the trusted tenant, API and calling apps.
             { /* Identifies the setting for the Entra directory tenant ID. */ name: 'AzureAd__TenantId', /* Configures the Entra directory tenant ID. */ value: tenant().tenantId }
             { /* Identifies the setting for the Entra application client ID. */ name: 'AzureAd__ClientId', /* Configures the Entra application client ID. */ value: mortgageApiClientId }
@@ -194,7 +194,7 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the persistence provider. */ name: 'Persistence__Provider', /* Configures the persistence provider. */ value: 'SqlServer' }
             { name: 'PrototypeDemo__SeedMortgages', value: 'true' }
             { /* Identifies the setting for the automatic startup migrations. */ name: 'Persistence__RunMigrationsOnStartup', /* Configures the automatic startup migrations. */ value: 'false' }
-            { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=mortgages;Authentication=Active Directory Managed Identity;User Id=${mortgagesIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
+            { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-mortgages;Authentication=Active Directory Managed Identity;User Id=${mortgagesIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
             // Store uploaded documents in the private Blob container.
             { /* Identifies the setting for the document storage provider. */ name: 'DocumentStorage__Provider', /* Configures the document storage provider. */ value: 'AzureBlob' }
             { /* Identifies the setting for the document storage blob service endpoint. */ name: 'DocumentStorage__BlobServiceUri', /* Configures the document storage blob service endpoint. */ value: 'https://${storageName}.blob.${environment().suffixes.storage}/' }

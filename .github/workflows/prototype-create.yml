@@ -43,6 +43,10 @@ jobs:
           AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
           AZURE_SQL_SERVER: ${{ vars.AZURE_SQL_SERVER }}
           AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+          AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT: ${{ vars.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT }}
+          AZURE_TRAINING_STORAGE_ACCOUNT: ${{ vars.AZURE_TRAINING_STORAGE_ACCOUNT }}
+          AZURE_SERVICE_BUS_NAMESPACE: ${{ vars.AZURE_SERVICE_BUS_NAMESPACE }}
+          AZURE_RESOURCE_NAMING_VERSION: ${{ vars.AZURE_RESOURCE_NAMING_VERSION }}
           DEPLOYMENT_MODE: ${{ inputs.deployment_mode }}
           AZURE_ALERT_EMAIL: ${{ vars.AZURE_ALERT_EMAIL }}
           OTLP_ENDPOINT: ${{ vars.OTLP_ENDPOINT }}
@@ -63,6 +67,14 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
+          if [[ "$AZURE_RESOURCE_NAMING_VERSION" != "2" ]]; then
+            echo "Resource naming migration is incomplete; configure the new names before enabling deployment." >&2
+            exit 1
+          fi
+          if [[ -z "$AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT" || -z "$AZURE_TRAINING_STORAGE_ACCOUNT" || -z "$AZURE_SERVICE_BUS_NAMESPACE" ]]; then
+            echo "Configure the retained Document Intelligence account and the training storage and Service Bus names before creating." >&2
+            exit 1
+          fi
           if [[ ! "$DEPLOYMENT_FINGERPRINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
             echo "Set DEPLOYMENT_FINGERPRINT_KEY to 32 random bytes encoded as hexadecimal before creating." >&2
             exit 1

@@ -18,10 +18,10 @@ var token = await credential.GetTokenAsync(
 
 foreach (var (databaseName, identity) in new[]
 {
-    ("mortgages", options.MortgagesIdentity),
-    ("products", options.ProductsIdentity),
-    ("customer-sessions", options.CustomerSessionsIdentity),
-    ("notifications", options.NotificationsIdentity)
+    ("sqldb-mortgages", options.MortgagesIdentity),
+    ("sqldb-products", options.ProductsIdentity),
+    ("sqldb-customer-sessions", options.CustomerSessionsIdentity),
+    ("sqldb-notifications", options.NotificationsIdentity)
 })
 {
     Console.WriteLine($"Ensuring application access in SQL database '{databaseName}'.");
@@ -33,8 +33,8 @@ await MigrateProductsDatabaseAsync(options.Server, token.Token);
 await MigrateCustomerSessionsDatabaseAsync(options.Server, token.Token);
 await MigrateNotificationsDatabaseAsync(options.Server, token.Token);
 await EnsureOutboxPublisherAccessAsync(options.Server, options.OutboxPublisherIdentity, token.Token);
-await using (var source = CreateConnection(options.Server, "mortgages", token.Token))
-await using (var target = CreateConnection(options.Server, "notifications", token.Token))
+await using (var source = CreateConnection(options.Server, "sqldb-mortgages", token.Token))
+await using (var target = CreateConnection(options.Server, "sqldb-notifications", token.Token))
     await HistoricalNotificationCopy.CopyAsync(source, target);
 
 static async Task EnsureApplicationAccessAsync(
@@ -94,7 +94,7 @@ static async Task EnsureOutboxPublisherAccessAsync(
     ApplicationIdentity identity,
     string accessToken)
 {
-    await using var connection = CreateConnection(server, "mortgages", accessToken);
+    await using var connection = CreateConnection(server, "sqldb-mortgages", accessToken);
     await connection.OpenAsync();
     var safeName = identity.Name.Replace("]", "]]", StringComparison.Ordinal);
     var escapedName = identity.Name.Replace("'", "''", StringComparison.Ordinal);
@@ -114,7 +114,7 @@ static async Task EnsureOutboxPublisherAccessAsync(
 
 static async Task MigrateMortgageDatabaseAsync(string server, string accessToken)
 {
-    await using var connection = CreateConnection(server, "mortgages", accessToken);
+    await using var connection = CreateConnection(server, "sqldb-mortgages", accessToken);
     var options = new DbContextOptionsBuilder<MortgageDbContext>()
         .UseSqlServer(connection)
         .Options;
@@ -124,7 +124,7 @@ static async Task MigrateMortgageDatabaseAsync(string server, string accessToken
 
 static async Task MigrateProductsDatabaseAsync(string server, string accessToken)
 {
-    await using var connection = CreateConnection(server, "products", accessToken);
+    await using var connection = CreateConnection(server, "sqldb-products", accessToken);
     var options = new DbContextOptionsBuilder<ProductsDbContext>()
         .UseSqlServer(connection)
         .Options;
@@ -134,7 +134,7 @@ static async Task MigrateProductsDatabaseAsync(string server, string accessToken
 
 static async Task MigrateCustomerSessionsDatabaseAsync(string server, string accessToken)
 {
-    await using var connection = CreateConnection(server, "customer-sessions", accessToken);
+    await using var connection = CreateConnection(server, "sqldb-customer-sessions", accessToken);
     var options = new DbContextOptionsBuilder<CustomerSessionDbContext>()
         .UseSqlServer(connection)
         .Options;
@@ -144,7 +144,7 @@ static async Task MigrateCustomerSessionsDatabaseAsync(string server, string acc
 
 static async Task MigrateNotificationsDatabaseAsync(string server, string accessToken)
 {
-    await using var connection = CreateConnection(server, "notifications", accessToken);
+    await using var connection = CreateConnection(server, "sqldb-notifications", accessToken);
     var options = new DbContextOptionsBuilder<NotificationsDbContext>()
         .UseSqlServer(connection)
         .Options;

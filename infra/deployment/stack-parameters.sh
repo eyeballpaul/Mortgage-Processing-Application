@@ -146,11 +146,16 @@ if [[ "$STACK_TARGET" == foundation ]]; then
     --arg registry "$AZURE_CONTAINER_REGISTRY" --arg sql "$AZURE_SQL_SERVER" \
     --arg storage "$AZURE_STORAGE_ACCOUNT" --argjson create_sql "$create_sql" '{
       location:$location, containerRegistryName:$registry,
-      containerAppEnvironmentName:"mortgage-demo-env", sqlServerName:$sql,
+      containerAppEnvironmentName:"cae-pd-mortgage-prototype", sqlServerName:$sql,
       documentStorageAccountName:$storage, pipelinePrincipalId:$principal,
       pipelinePrincipalType:"ServicePrincipal", createSqlServer:$create_sql,
       deployAlerts:true, alertEmail:(env.AZURE_ALERT_EMAIL // "")
-    }' > "$work/config.json"
+    } + (if (env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT // "") != "" then
+      {documentAnalysisName:env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT} else {} end)
+      + (if (env.AZURE_TRAINING_STORAGE_ACCOUNT // "") != "" then
+      {documentTrainingStorageName:env.AZURE_TRAINING_STORAGE_ACCOUNT} else {} end)
+      + (if (env.AZURE_SERVICE_BUS_NAMESPACE // "") != "" then
+      {serviceBusNamespaceName:env.AZURE_SERVICE_BUS_NAMESPACE} else {} end)' > "$work/config.json"
   # Record state needed by subsequent steps in deployment parameter generation.
   template=infra/foundation.bicep
 # Handle the alternate path when the preceding condition does not match.
@@ -215,8 +220,9 @@ else
     # Record state needed by subsequent steps in deployment parameter generation.
     namespaces="$(az servicebus namespace list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
     # Record state needed by subsequent steps in deployment parameter generation.
-    namespace="$(jq -cer '
-      [ .[] | select(.name | type == "string" and test("^mortgage-sb-[a-z0-9]{13}$")) ] |
+    namespace="$(jq -cer --arg configured "${AZURE_SERVICE_BUS_NAMESPACE:-}" '
+      [ .[] | select(.name | type == "string" and
+        (if $configured != "" then . == $configured else test("^mortgage-sb-[a-z0-9]{13}$") end)) ] |
       if length == 1 then
         .[0] else error("Expected one prototype Service Bus namespace") end
     ' <<< "$namespaces")"
@@ -235,15 +241,15 @@ else
   # Gate deployment parameter generation on the prerequisite being checked here.
   if [[ "$STACK_TARGET" == mortgage-api ]]; then
     # Record state needed by subsequent steps in deployment parameter generation.
-    products_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name products-api \
+    products_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$(service_app_name products-api)" \
       --query properties.configuration.ingress.fqdn --output tsv)"
     # Record state needed by subsequent steps in deployment parameter generation.
-    eligibility_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name eligibility-api \
+    eligibility_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$(service_app_name eligibility-api)" \
       --query properties.configuration.ingress.fqdn --output tsv)"
   # Gate deployment parameter generation on the prerequisite being checked here.
   elif [[ "$STACK_TARGET" == staff-web || "$STACK_TARGET" == mortgages-web ]]; then
     # Record state needed by subsequent steps in deployment parameter generation.
-    mortgage_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name mortgage-api \
+    mortgage_fqdn="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$(service_app_name mortgage-api)" \
       --query properties.configuration.ingress.fqdn --output tsv)"
   fi
   # Apply the deployment parameter generation step to each item in this declared set.
@@ -308,7 +314,7 @@ else
     --arg sb_fqdn "$servicebus_fqdn" --arg target "$STACK_TARGET" --arg image "$STACK_IMAGE" \
     --arg location "$location" --arg products_fqdn "$products_fqdn" \
     --arg eligibility_fqdn "$eligibility_fqdn" --arg mortgage_fqdn "$mortgage_fqdn" \
-    --arg environment "$environment_name" --argjson domains "$custom_domains" '
+    --arg environment "$environment_name" --arg app_name "$app_name" --argjson domains "$custom_domains" '
     def identity($suffix):
       [ $identities[] | select(.name == ("mortgage-demo-env-" + $suffix)) ] |
       if length == 1 then
@@ -324,7 +330,7 @@ else
       bootstrapIdentityClientId:identity("bootstrap").clientId,
       staffIdentityClientId:identity("staff").clientId,
       sqlServerFqdn:$sql, serviceBusFqdn:$sb_fqdn, serviceBusName:$sb_name,
-      serviceBusQueueName:"submission-notifications",
+      serviceBusQueueName:"queue-submission-notifications",
       productsApiFqdn:$products_fqdn, eligibilityApiFqdn:$eligibility_fqdn,
       mortgageApiFqdn:$mortgage_fqdn,
       mortgagesIdentityName:identity("mortgages").name,
@@ -340,7 +346,9 @@ else
       productsIdentityId:identity("products").id,
       bootstrapIdentityId:identity("bootstrap").id,
       staffIdentityId:identity("staff").id,
-      storageName:env.AZURE_STORAGE_ACCOUNT, appName:$target, name:$target,
+      storageName:env.AZURE_STORAGE_ACCOUNT, appName:$app_name, name:$app_name,
+      documentAnalysisEndpoint:("https://" + (if (env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT // "") == ""
+        then env.AZURE_STORAGE_ACCOUNT + "-ai" else env.AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT end) + ".cognitiveservices.azure.com/"),
       mortgageApiClientId:env.MORTGAGE_API_CLIENT_ID, staffClientId:env.STAFF_CLIENT_ID,
       staffClientSecret:env.STAFF_CLIENT_SECRET, productServiceApiKey:env.PRODUCTS_API_KEY,
       eligibilityServiceApiKey:env.ELIGIBILITY_API_KEY,
@@ -349,7 +357,7 @@ else
       resendKeyVaultSecretUri:env.RESEND_VAULT_SECRET_URI,
       resendFrom:env.RESEND_FROM, resendRecipient:env.RESEND_RECIPIENT,
       resendDailyLimit:(env.RESEND_DAILY_LIMIT | tonumber),
-      environmentName:"mortgage-demo-env", otlpEndpoint:(env.OTLP_ENDPOINT // ""),
+      environmentName:$environment, otlpEndpoint:(env.OTLP_ENDPOINT // ""),
       otlpProtocol:(env.OTLP_PROTOCOL | if . == null or . == "" then "grpc" else . end),
       deploymentMode:env.DEPLOYMENT_MODE,
       imageTag:"latest", imageRef:$image, customDomains:$domains,

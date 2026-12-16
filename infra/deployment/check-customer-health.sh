@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 set +x
+source "$(dirname "$0")/services.sh"
 
 reported=false
 report() {
@@ -38,17 +39,19 @@ if [[ "$subscription" != "$AZURE_SUBSCRIPTION_ID" ]]; then
   report "Failed: the selected Azure subscription does not match the deployment."
   exit 1
 fi
-app="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name mortgages-web \
+app_name="$(service_app_name mortgages-web)"
+environment_name="$(service_environment_name mortgages-web)"
+app="$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" --name "$app_name" \
   --query '{id:id,environmentId:properties.environmentId,external:properties.configuration.ingress.external,fqdn:properties.configuration.ingress.fqdn}' --output json)"
-environment="$(az containerapp env show --resource-group "$AZURE_RESOURCE_GROUP" --name mortgage-demo-env \
+environment="$(az containerapp env show --resource-group "$AZURE_RESOURCE_GROUP" --name "$environment_name" \
   --query '{id:id,defaultDomain:properties.defaultDomain}' --output json)"
 group_id="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AZURE_RESOURCE_GROUP"
-app_id="$group_id/providers/Microsoft.App/containerApps/mortgages-web"
-environment_id="$group_id/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"
+app_id="$group_id/providers/Microsoft.App/containerApps/$app_name"
+environment_id="$group_id/providers/Microsoft.App/managedEnvironments/$environment_name"
 
 # Only send the key to the Azure-generated hostname of the expected public app.
 if ! jq -en --argjson app "$app" --argjson env "$environment" \
-  --arg app_id "$app_id" --arg environment_id "$environment_id" '
+  --arg app_id "$app_id" --arg environment_id "$environment_id" --arg app_name "$app_name" '
   ($env.defaultDomain // "" | ascii_downcase) as $domain |
   ($app.fqdn // "" | ascii_downcase) as $host |
   ($app.id | ascii_downcase) == ($app_id | ascii_downcase) and
@@ -56,7 +59,7 @@ if ! jq -en --argjson app "$app" --argjson env "$environment" \
   ($app.environmentId | ascii_downcase) == ($environment_id | ascii_downcase) and
   $app.external == true and
   ($domain | test("^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)*\\.azurecontainerapps\\.io$")) and
-  $host == ("mortgages-web." + $domain)
+  $host == ($app_name + "." + $domain)
 ' >/dev/null; then
   report "Failed: the customer app or its Azure-generated hostname could not be verified."
   exit 1

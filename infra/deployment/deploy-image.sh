@@ -54,7 +54,7 @@ fi
 # Gate single-service image release workflow on the prerequisite expressed in this condition.
 if [[ "$RELEASE_SERVICE" == database-bootstrap ]]; then
   # Capture the validated job for subsequent single-service image release workflow steps.
-  job=mortgage-demo-env-bootstrap
+  job="$(service_job_name database-bootstrap)"
   # Capture the validated job id for subsequent single-service image release workflow steps.
   job_id="$(az containerapp job show --name "$job" --resource-group "$AZURE_RESOURCE_GROUP" --query id --output tsv)"
   # Gate single-service image release workflow on the prerequisite expressed in this condition.
@@ -136,7 +136,7 @@ fi
 # Gate single-service image release workflow on the prerequisite expressed in this condition.
 if [[ "$RELEASE_SERVICE" == mortgages-web || "$RELEASE_SERVICE" == staff-web ]]; then
   # Capture the validated hostname for subsequent single-service image release workflow steps.
-  hostname="$(az containerapp show --name "$RELEASE_SERVICE" --resource-group "$AZURE_RESOURCE_GROUP" \
+  hostname="$(az containerapp show --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" \
     --query properties.configuration.ingress.fqdn --output tsv)"
   # Gate single-service image release workflow on the prerequisite expressed in this condition.
   if [[ ! "$hostname" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then

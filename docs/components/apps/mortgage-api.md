@@ -6,7 +6,7 @@ The Mortgage API is the runtime owner of mortgage applications, audit history,
 outbox records and document metadata. It implements application workflows and
 coordinates Product and Eligibility services.
 
-- Azure app: `mortgage-api` (container image: `mortgages-api`)
+- Azure app: `ca-pd-mortgage-api` (container image: `mortgages-api`)
 - Local Aspire name: `mortgages-api`
 - Project: `PD.Mortgages.Api`
 

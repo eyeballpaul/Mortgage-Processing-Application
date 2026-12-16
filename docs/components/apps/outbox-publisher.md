@@ -5,7 +5,7 @@
 The Outbox Publisher drains committed mortgage submission outbox records and
 publishes notification events to Service Bus.
 
-- Azure app: `outbox-publisher`
+- Azure app: `ca-pd-mortgage-outbox-publisher`
 - Local Aspire name: `outbox-publisher`
 - Project: `PD.Mortgages.OutboxPublisher`
 
@@ -26,8 +26,8 @@ every 30 seconds.
 - No ingress
 - 0-to-1 replica
 - 0.25 CPU and 0.5 GiB prototype allocation
-- Wake queue: `outbox-wakeups`
-- Notification queue: `submission-notifications`
+- Wake queue: `queue-outbox-wakeups`
+- Notification queue: `queue-submission-notifications`
 - SQL identity receives table-scoped `SELECT` and `UPDATE`
 - Publisher identity receives queue sender/receiver roles
 

@@ -35,7 +35,7 @@ echo ""
 # Provide the operator with status or guidance for deployed prototype health check.
 echo "🐳 Container Apps Status:"
 # Capture the validated APPS for subsequent deployed prototype health check steps.
-APPS=("mortgages-web" "staff-web" "mortgage-api" "products-api" "eligibility-api")
+APPS=("ca-pd-mortgage-customer-web" "ca-pd-mortgage-staff-web" "ca-pd-mortgage-api" "ca-pd-mortgage-products-api" "ca-pd-mortgage-eligibility-api" "ca-pd-mortgage-notifications" "ca-pd-mortgage-outbox-publisher")
 # Capture the validated TOTAL REPLICAS for subsequent deployed prototype health check steps.
 TOTAL_REPLICAS=0
 
@@ -79,7 +79,7 @@ if az sql server list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv 2>/dev/null
   echo "  SQL Server: $SQL_SERVER"
   
   # Apply the deployed prototype health check step to every item in the declared set.
-  for db in mortgages products customer-sessions; do
+  for db in sqldb-mortgages sqldb-products sqldb-customer-sessions sqldb-notifications; do
     # Gate deployed prototype health check on the prerequisite expressed in this condition.
     if az sql db exists --resource-group "$RESOURCE_GROUP" --server "$SQL_SERVER" --name "$db" -o tsv 2>/dev/null | grep -q "true"; then
       # Capture the validated DB STATE for subsequent deployed prototype health check steps.

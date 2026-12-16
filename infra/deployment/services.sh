@@ -14,7 +14,7 @@ service_job_name() {
     # Handle this input or result as a distinct branch of the workflow.
     database-bootstrap)
       # Give the operator the status needed to understand this branch.
-      echo mortgage-demo-env-bootstrap ;;
+      echo job-pd-mortgage-db-bootstrap ;;
     # Handle this input or result as a distinct branch of the workflow.
     *)
       # Give the operator the status needed to understand this branch.
@@ -29,17 +29,14 @@ service_job_name() {
 service_app_name() {
   case "$1" in
     # Handle this input or result as a distinct branch of the workflow.
-    outbox-publisher)
-      # Give the operator the status needed to understand this branch.
-      echo outbox-publisher ;;
-    # Handle this input or result as a distinct branch of the workflow.
-    products-api|eligibility-api|mortgage-api|notifications-worker|mortgages-web|staff-web)
-      # Give the operator the status needed to understand this branch.
-      echo "$1" ;;
-    # Handle this input or result as a distinct branch of the workflow.
-    *)
-      # Give the operator the status needed to understand this branch.
-      echo "$1" ;;
+    products-api) echo ca-pd-mortgage-products-api ;;
+    eligibility-api) echo ca-pd-mortgage-eligibility-api ;;
+    mortgage-api) echo ca-pd-mortgage-api ;;
+    notifications-worker) echo ca-pd-mortgage-notifications ;;
+    outbox-publisher) echo ca-pd-mortgage-outbox-publisher ;;
+    mortgages-web) echo ca-pd-mortgage-customer-web ;;
+    staff-web) echo ca-pd-mortgage-staff-web ;;
+    *) echo "$1" ;;
   esac
 }
 
@@ -50,7 +47,7 @@ service_environment_name() {
     # Handle this input or result as a distinct branch of the workflow.
     products-api|eligibility-api|mortgage-api|notifications-worker|outbox-publisher|mortgages-web|staff-web|database-bootstrap)
       # Provide the operator with status or guidance for shared service deployment mappings and checks.
-      echo mortgage-demo-env ;;
+      echo cae-pd-mortgage-prototype ;;
     # Handle this input or result as a distinct branch of the workflow.
     *)
       # Give the operator the status needed to understand this branch.

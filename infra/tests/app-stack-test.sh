@@ -18,11 +18,11 @@ case "$*" in
   "account show "*) echo sub ;;
   "group show "*) echo /subscriptions/sub/resourceGroups/rg ;;
   "acr show "*) echo test.azurecr.io ;;
-  "containerapp list "*) if [[ -n "${TEST_APPS:-}" ]]; then echo "$TEST_APPS"; else echo '[{"name":"eligibility-api"}]'; fi ;;
+  "containerapp list "*) if [[ -n "${TEST_APPS:-}" ]]; then echo "$TEST_APPS"; else echo '[{"name":"ca-pd-mortgage-eligibility-api"}]'; fi ;;
   "containerapp job list "*) echo "${TEST_JOBS:-[]}" ;;
   "containerapp show "*)
     name="$6"
-    case "$name" in outbox-publisher) image="$name" ;; staff-web) image=mortgages-staff-web ;; *) image=eligibility-api ;; esac
+    case "$name" in ca-pd-mortgage-outbox-publisher) image=outbox-publisher ;; ca-pd-mortgage-staff-web) image=mortgages-staff-web ;; *) image=eligibility-api ;; esac
     jq -n --arg id "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/$name" \
       --arg image "test.azurecr.io/$image:latest" --argjson domains "${TEST_DOMAINS:-[]}" \
       '{id:$id,tags:{application:"pd-mortgages-demo",managedBy:"bicep"},properties:{configuration:{ingress:{customDomains:$domains}},template:{containers:[{image:$image}]}}}' ;;
@@ -31,7 +31,7 @@ case "$*" in
     if [[ -f "$TEST_DIR/updated-stack" ]]; then cat "$TEST_DIR/updated-stack"; else echo "$TEST_STACK"; fi ;;
   "stack group create "*)
     if [[ "$*" == *"pd-app-outbox-publisher"* ]]; then
-      jq --arg resource "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/outbox-publisher" \
+      jq --arg resource "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" \
         '.resources[0].id = $resource' <<< "$TEST_STACK" > "$TEST_DIR/updated-stack"
     fi ;;
   "stack group delete "*) : ;;
@@ -55,12 +55,12 @@ cat > "$dir/template.json" <<'JSON'
 JSON
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"name":{"value":"eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"name":{"value":"ca-pd-mortgage-eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 # Configure the test inputs or expected state for the scenario under test.
 group=/subscriptions/sub/resourceGroups/rg
 # Configure the test inputs or expected state for the scenario under test.
-resource="$group/providers/Microsoft.App/containerApps/eligibility-api"
+resource="$group/providers/Microsoft.App/containerApps/ca-pd-mortgage-eligibility-api"
 # Create a mock deployment-stack response with the requested owner and resource.
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
@@ -145,17 +145,17 @@ grep -q '^stack group create ' "$TEST_LOG"
 
 # The same recovery applies to a missing bootstrap job with an existing stack.
 cat > "$dir/template.json" <<'JSON'
-{"resources":[{"type":"Microsoft.App/jobs","name":"[format('{0}-bootstrap', parameters('environmentName'))]"}]}
+{"resources":[{"type":"Microsoft.App/jobs","name":"job-pd-mortgage-db-bootstrap"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"environmentName":{"value":"mortgage-demo-env"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/database-bootstrap:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"environmentName":{"value":"cae-pd-mortgage-prototype"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"},"imageRef":{"value":"test.azurecr.io/database-bootstrap:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
   "$STACK_PARAMETERS" > "$dir/config.json"
 job_fingerprint="$(cat "$dir/template.json" "$dir/config.json" | openssl dgst -sha256 | awk '{print $NF}')"
 : > "$TEST_LOG"
 TEST_STACKS='[{"name":"pd-app-database-bootstrap"}]' \
-  TEST_STACK="$(stack_json database-bootstrap "$group/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" "$job_fingerprint")" \
+  TEST_STACK="$(stack_json database-bootstrap "$group/providers/Microsoft.App/jobs/job-pd-mortgage-db-bootstrap" "$job_fingerprint")" \
   STACK_SERVICE=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
   STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output"
 grep -q '^stack group create ' "$TEST_LOG"
@@ -165,7 +165,7 @@ cat > "$dir/template.json" <<'JSON'
 {"resources":[{"type":"Microsoft.App/containerApps","name":"[parameters('name')]"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"name":{"value":"eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"name":{"value":"ca-pd-mortgage-eligibility-api"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"},"imageRef":{"value":"test.azurecr.io/eligibility-api:latest"},"tags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 jq -cS '.parameters | to_entries | map(select(.key != "imageRef" and .key != "tags")) | from_entries' \
   "$STACK_PARAMETERS" > "$dir/config.json"
@@ -324,14 +324,14 @@ if grep -q '^stack group delete ' "$TEST_LOG"; then
 : > "$TEST_LOG"
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/template.json" <<'JSON'
-{"resources":[{"type":"Microsoft.App/containerApps","name":"outbox-publisher"}]}
+{"resources":[{"type":"Microsoft.App/containerApps","name":"ca-pd-mortgage-outbox-publisher"}]}
 JSON
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
+{"parameters":{"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"},"imageRef":{"value":"test.azurecr.io/outbox-publisher:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}}}}
 JSON
 # Configure the test inputs or expected state for the scenario under test.
-TEST_APPS='[{"name":"outbox-publisher"}]' \
+TEST_APPS='[{"name":"ca-pd-mortgage-outbox-publisher"}]' \
   TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' \
   TEST_STACK="$(stack_json outbox-publisher "$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" "$fingerprint")" \
   STACK_SERVICE=outbox-publisher STACK_IMAGE=test.azurecr.io/outbox-publisher:latest \
@@ -376,11 +376,11 @@ cat > "$dir/template.json" <<'JSON'
 {"resources":[{"type":"Microsoft.App/containerApps","name":"[parameters('appName')]"}]}
 JSON
 cat > "$dir/parameters.json" <<'JSON'
-{"parameters":{"appName":{"value":"staff-web"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"},"imageRef":{"value":"test.azurecr.io/mortgages-staff-web:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}},"customDomains":{"value":[]}}}
+{"parameters":{"appName":{"value":"ca-pd-mortgage-staff-web"},"environmentId":{"value":"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"},"imageRef":{"value":"test.azurecr.io/mortgages-staff-web:latest"},"appTags":{"value":{"application":"pd-mortgages-demo","managedBy":"bicep"}},"customDomains":{"value":[]}}}
 JSON
 web_domains='[{"name":"staff.example","bindingType":"SniEnabled","certificateId":"/certificate"}]'
 : > "$TEST_LOG"
-if TEST_APPS='[{"name":"staff-web"}]' TEST_DOMAINS="$web_domains" \
+if TEST_APPS='[{"name":"ca-pd-mortgage-staff-web"}]' TEST_DOMAINS="$web_domains" \
   STACK_SERVICE=staff-web STACK_IMAGE=test.azurecr.io/mortgages-staff-web:latest \
   STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
   echo "Accepted stale custom-domain parameters." >&2; exit 1
@@ -390,8 +390,8 @@ if grep -q '^stack group create ' "$TEST_LOG"; then
 fi
 jq --argjson domains "$web_domains" '.parameters.customDomains.value = $domains' "$dir/parameters.json" > "$dir/output"
 mv "$dir/output" "$dir/parameters.json"
-TEST_APPS='[{"name":"staff-web"}]' TEST_DOMAINS="$web_domains" \
-  TEST_STACK="$(stack_json staff-web "$group/providers/Microsoft.App/containerApps/staff-web" "$fingerprint")" \
+TEST_APPS='[{"name":"ca-pd-mortgage-staff-web"}]' TEST_DOMAINS="$web_domains" \
+  TEST_STACK="$(stack_json staff-web "$group/providers/Microsoft.App/containerApps/ca-pd-mortgage-staff-web" "$fingerprint")" \
   STACK_SERVICE=staff-web STACK_IMAGE=test.azurecr.io/mortgages-staff-web:latest \
   STACK_ACTION=apply ALLOW_CREATE=true bash infra/deployment/app-stack.sh > "$dir/output"
 grep -q '^stack group create ' "$TEST_LOG"

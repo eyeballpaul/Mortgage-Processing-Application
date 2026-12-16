@@ -26,13 +26,15 @@ mode_check_apps() {
   local mode="$1" apps
   apps="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --output json)" || return 1
   if ! jq -e --arg mode "$mode" '
-    ["products-api", "eligibility-api", "mortgage-api", "mortgages-web", "staff-web"] as $names |
+    ["products-api", "eligibility-api", "mortgage-api", "mortgages-web", "staff-web",
+     "ca-pd-mortgage-products-api", "ca-pd-mortgage-eligibility-api", "ca-pd-mortgage-api",
+     "ca-pd-mortgage-customer-web", "ca-pd-mortgage-staff-web"] as $names |
     . as $apps | type == "array" and all($names[]; . as $name |
       [$apps[] | select(.name == $name)] as $matches |
       ($matches | length <= 1) and all($matches[];
         .properties.template.scale.minReplicas == (if $mode == "warm" then 1 else 0 end) and
         .properties.template.scale.maxReplicas ==
-          (if $name == "mortgages-web" or $name == "staff-web" then
+          (if (["mortgages-web", "staff-web", "ca-pd-mortgage-customer-web", "ca-pd-mortgage-staff-web"] | index($name)) != null then
             (if $mode == "warm" then 2 else 1 end)
            else (if $mode == "warm" then 3 else 2 end) end)))
   ' <<< "$apps" >/dev/null; then
@@ -68,7 +70,9 @@ mode_initialize() {
     if type != "array" then error("Invalid Container Apps listing")
     else [.[] | select(.name as $name |
       ["products-api", "eligibility-api", "mortgage-api", "mortgages-web", "staff-web",
-       "notifications-worker", "outbox-publisher"] | index($name))] | length end
+       "notifications-worker", "outbox-publisher", "ca-pd-mortgage-products-api",
+       "ca-pd-mortgage-eligibility-api", "ca-pd-mortgage-api", "ca-pd-mortgage-customer-web",
+       "ca-pd-mortgage-staff-web", "ca-pd-mortgage-notifications", "ca-pd-mortgage-outbox-publisher"] | index($name))] | length end
   ' <<< "$apps")" || return 1
   if [[ "$count" != 0 && "$current" != "$DEPLOYMENT_MODE" ]]; then
     echo "Existing prototype apps do not have the selected saved mode; creation cannot switch an existing deployment." >&2

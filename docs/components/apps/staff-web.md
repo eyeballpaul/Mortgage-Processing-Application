@@ -5,7 +5,7 @@
 The staff MVC application provides Entra-sign-in staff application lookup,
 review and audit operations. It has no independent SQL database.
 
-- Azure app: `staff-web` (container image: `mortgages-staff-web`)
+- Azure app: `ca-pd-mortgage-staff-web` (container image: `mortgages-staff-web`)
 - Local Aspire name: `mortgages-staff-web`
 - Project: `PD.Mortgages.Staff.Web`
 

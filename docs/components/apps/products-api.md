@@ -5,7 +5,7 @@
 The Products API owns the fictional product catalog and calculates eligibility
 terms used by mortgage flows.
 
-- Azure app: `products-api`
+- Azure app: `ca-pd-mortgage-products-api`
 - Local Aspire name: `products-api`
 - Project: `PD.Products.Api`
 

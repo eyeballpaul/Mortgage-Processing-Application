@@ -39,7 +39,7 @@ param location string
 // Create a non-ingress app with scoped SQL and queue permissions.
 resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
   // Identifies this Azure resource within its deployment scope.
-  name: 'outbox-publisher'
+  name: 'ca-pd-mortgage-outbox-publisher'
   // Sets the Azure region for this deployment.
   location: location
   // Selects the managed identity for this operation.
@@ -91,9 +91,9 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
           { /* Identifies the setting for the notification processing switch. */ name: 'Notifications__Enabled', /* Configures the notification processing switch. */ value: 'true' }
           { /* Identifies the setting for the notification messaging namespace. */ name: 'Notifications__ServiceBusNamespace', /* Configures the notification messaging namespace. */ value: serviceBusFqdn }
           { /* Identifies the setting for the notification queue. */ name: 'Notifications__QueueName', /* Configures the notification queue. */ value: serviceBusQueueName }
-          { /* Identifies the wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Selects the dedicated wake-up queue. */ value: 'outbox-wakeups' }
+          { /* Identifies the wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Selects the dedicated wake-up queue. */ value: 'queue-outbox-wakeups' }
           { /* Identifies the setting for the single-run mode for the outbox publisher. */ name: 'OutboxPublisher__RunOnce', /* Configures the single-run mode for the outbox publisher. */ value: 'false' }
-          { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=mortgages;Authentication=Active Directory Managed Identity;User Id=${outboxPublisherIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
+          { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-mortgages;Authentication=Active Directory Managed Identity;User Id=${outboxPublisherIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
         ]
         // Keep resource use small while leaving enough memory for the .NET worker.
         // Allocates compute resources to the container.
@@ -109,7 +109,7 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
         // Defines the event that wakes the publisher.
         rules: [{
           // Names the scaling rule.
-          name: 'outbox-wakeups'
+          name: 'queue-outbox-wakeups'
           // Configures Service Bus queue-based scaling.
           custom: {
             // Selects the Service Bus scaler.
@@ -121,7 +121,7 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
               // Identifies the namespace.
               namespace: serviceBusName
               // Identifies the wake-up queue.
-              queueName: 'outbox-wakeups'
+              queueName: 'queue-outbox-wakeups'
               // A single message triggers scaling.
               messageCount: '1'
             }

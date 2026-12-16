@@ -7,8 +7,8 @@ events.
 
 | Queue | Sender | Receiver | Purpose |
 | --- | --- | --- | --- |
-| `outbox-wakeups` | Mortgage API | Outbox Publisher | Wake publisher from zero |
-| `submission-notifications` | Outbox Publisher | Notifications Worker | Notification event |
+| `queue-outbox-wakeups` | Mortgage API | Outbox Publisher | Wake publisher from zero |
+| `queue-submission-notifications` | Outbox Publisher | Notifications Worker | Notification event |
 
 ## Prototype
 

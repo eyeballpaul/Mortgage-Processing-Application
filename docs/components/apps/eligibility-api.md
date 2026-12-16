@@ -5,7 +5,7 @@
 The Eligibility API owns the fictional stateless indicative eligibility rules.
 It does not contact a credit bureau and does not make a real lending decision.
 
-- Azure app: `eligibility-api`
+- Azure app: `ca-pd-mortgage-eligibility-api`
 - Local Aspire name: `eligibility-api`
 - Project: `PD.Eligibility.Api`
 

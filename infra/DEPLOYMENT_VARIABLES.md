@@ -53,13 +53,21 @@ assignments; complete the
 Choose manual GitHub setup on first-time deployment if those prerequisites do
 not yet exist.
 
-It uses the shared `mortgage-demo-env` Container Apps environment for web apps,
+It uses the shared `cae-pd-mortgage-prototype` Container Apps environment for web apps,
 APIs, workers and the bootstrap job. It deploys
-seven apps: `mortgages-web`, `staff-web`, `mortgage-api`, `products-api`,
-`eligibility-api`, `notifications-worker` and the event-driven
-`outbox-publisher`. It also deploys the manual
-`mortgage-demo-env-bootstrap` job. The GitHub deployment script expects these
-names.
+seven apps: `ca-pd-mortgage-customer-web`, `ca-pd-mortgage-staff-web`,
+`ca-pd-mortgage-api`, `ca-pd-mortgage-products-api`,
+`ca-pd-mortgage-eligibility-api`, `ca-pd-mortgage-notifications` and
+`ca-pd-mortgage-outbox-publisher`. It also deploys the manual
+`job-pd-mortgage-db-bootstrap` job. Logical service and image names remain unchanged.
+
+Global registry, SQL server, document storage, training storage and Service Bus
+names use a shared four-digit suffix. Save their complete names as repository
+variables and reuse them on retries; availability checks do not reserve names.
+Storage and registry names cannot contain hyphens. The resource group, managed
+identities, Document Intelligence account and configured vault retain their
+existing names. Managed certificates use a readable prefix plus a longer random
+suffix to avoid overwriting a competing certificate.
 
 ## GitHub Actions variables
 
@@ -81,6 +89,10 @@ names.
 | `AZURE_CONTAINER_REGISTRY` | Registry **name**, not its login server URL |
 | `AZURE_SQL_SERVER` | Prototype SQL server name |
 | `AZURE_STORAGE_ACCOUNT` | Prototype storage account name |
+| `AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT` | Explicit retained Document Intelligence account name |
+| `AZURE_TRAINING_STORAGE_ACCOUNT` | Separate classifier training storage account name |
+| `AZURE_SERVICE_BUS_NAMESPACE` | Prototype Service Bus namespace name |
+| `AZURE_RESOURCE_NAMING_VERSION` | Set to `2` only after all resource names are configured |
 | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
 | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
 | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
@@ -146,7 +158,7 @@ that identity. The quickstart supplies the signed-in user and sets the type to
 `User`. No SQL administrator password is needed.
 
 The quickstart also creates a public Basic Service Bus namespace and the
-`submission-notifications` and `outbox-wakeups` queues using [notifications.bicep](notifications.bicep).
+`queue-submission-notifications` and `queue-outbox-wakeups` queues using [notifications.bicep](notifications.bicep).
 The Mortgage API receives wake-up-queue sender access. The event-driven outbox
 publisher receives notification-queue sender and wake-up-queue receiver access,
 and the worker's separate identity receives queue-scoped receiver access. A

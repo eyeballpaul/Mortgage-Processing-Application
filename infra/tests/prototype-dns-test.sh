@@ -68,10 +68,10 @@ group=/subscriptions/sub/resourceGroups/rg
 case "$*" in
   "account show --query id --output tsv") echo sub ;;
   "group show --name rg --query id --output tsv") echo "$group" ;;
-  "containerapp env show --resource-group rg --name mortgage-demo-env --output json")
-    jq -cn --arg id "$group/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" \
+  "containerapp env show --resource-group rg --name cae-pd-mortgage-prototype --output json")
+    jq -cn --arg id "$group/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype" \
       --arg domain "${TEST_DEFAULT_DOMAIN:-env.azurecontainerapps.io}" '{id:$id,properties:{defaultDomain:$domain}}' ;;
-  "containerapp env certificate list --name mortgage-demo-env --resource-group rg --managed-certificates-only --output json")
+  "containerapp env certificate list --name cae-pd-mortgage-prototype --resource-group rg --managed-certificates-only --output json")
     cat "$TEST_DIR/certs" ;;
   "containerapp env certificate create "*)
     while [[ $# -gt 0 ]]; do
@@ -82,7 +82,7 @@ case "$*" in
       shift
     done
     jq --arg name "$cert_name" --arg host "$host" --arg group "$group" '
-      . + [{name:$name,id:($group + "/providers/Microsoft.App/managedEnvironments/mortgage-demo-env/managedCertificates/" + $name),
+      . + [{name:$name,id:($group + "/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype/managedCertificates/" + $name),
         properties:{subjectName:("CN=" + $host),provisioningState:"Succeeded"}}]
     ' "$TEST_DIR/certs" > "$TEST_DIR/new"
     mv "$TEST_DIR/new" "$TEST_DIR/certs"
@@ -113,10 +113,10 @@ export AZURE_SUBSCRIPTION_ID=sub AZURE_RESOURCE_GROUP=rg PROTOTYPE_DNS_ZONE=prot
 : > "$TEST_LOG"; : > "$dir/zone"
 echo '[]' > "$dir/certs"
 jq -n --arg group "/subscriptions/sub/resourceGroups/rg" '
-  ["staff-web","mortgages-web"] | map(. as $name | {key:$name,value:{
+  ["ca-pd-mortgage-staff-web","ca-pd-mortgage-customer-web"] | map(. as $name | {key:$name,value:{
     id:($group + "/providers/Microsoft.App/containerApps/" + $name),
     tags:{application:"pd-mortgages-demo",managedBy:"bicep"},
-    properties:{environmentId:($group + "/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"),
+    properties:{environmentId:($group + "/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"),
       customDomainVerificationId:"ABC123",configuration:{ingress:{external:true,
         fqdn:($name + ".env.azurecontainerapps.io"),customDomains:[]}}}}}) | from_entries
 ' > "$dir/apps"
@@ -129,20 +129,20 @@ grep -q 'Cloudflare zone and public delegation verified' "$dir/output"
 if TEST_BAD_DELEGATION=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted an incorrect DNS delegation." >&2; exit 1
 fi
-jq '."staff-web".properties.managedEnvironmentId = "/foreign/environment"' "$dir/apps" > "$dir/new"
+jq '."ca-pd-mortgage-staff-web".properties.managedEnvironmentId = "/foreign/environment"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 if DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted conflicting Container Apps environment IDs." >&2; exit 1
 fi
-jq 'del(."staff-web".properties.managedEnvironmentId) |
-    ."staff-web".properties.configuration.ingress.fqdn = "staff-web.foreign.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
+jq 'del(."ca-pd-mortgage-staff-web".properties.managedEnvironmentId) |
+    ."ca-pd-mortgage-staff-web".properties.configuration.ingress.fqdn = "ca-pd-mortgage-staff-web.foreign.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 if DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted a hostname outside the verified Container Apps environment." >&2; exit 1
 fi
-jq '."staff-web".properties.configuration.ingress.fqdn = "staff-web.env.azurecontainerapps.io" |
-    ."staff-web".properties.managedEnvironmentId = ."staff-web".properties.environmentId |
-    del(."staff-web".properties.environmentId)' "$dir/apps" > "$dir/new"
+jq '."ca-pd-mortgage-staff-web".properties.configuration.ingress.fqdn = "ca-pd-mortgage-staff-web.env.azurecontainerapps.io" |
+    ."ca-pd-mortgage-staff-web".properties.managedEnvironmentId = ."ca-pd-mortgage-staff-web".properties.environmentId |
+    del(."ca-pd-mortgage-staff-web".properties.environmentId)' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 if TEST_NO_PROPAGATION=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted DNS records that have not propagated." >&2; exit 1
@@ -160,14 +160,14 @@ fi
 DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1 || { cat "$dir/output" >&2; exit 1; }
 jq -e 'length == 6 and ([.[] | select(.metadata["pd-owner"] == "mortgage-prototype")] | length == 4)' "$dir/records" >/dev/null
 DNS_ACTION=check bash infra/deployment/prototype-dns.sh > "$dir/output"
-jq -e 'length == 2 and all(.[]; .name | test("^pd-(staff|apply)-[0-9a-f]{20}$"))' "$dir/certs" >/dev/null
+jq -e 'length == 2 and all(.[]; .name | test("^cert-pd-mortgage-(staff|apply)-[0-9a-f]{20}$"))' "$dir/certs" >/dev/null
 [[ "$(grep -c '^containerapp env certificate create ' "$TEST_LOG")" == 2 ]]
 if TEST_FAIL_HEALTH=true DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted a failed HTTPS readiness check." >&2; exit 1
 fi
 staff_cert="$(jq -er '.[] | select((.properties.subjectName | ltrimstr("CN=")) == "staff.prototype.example") | .id' "$dir/certs")"
-jq '."staff-web".properties.configuration.ingress.customDomains[0].bindingType = "Disabled" |
-    del(."staff-web".properties.configuration.ingress.customDomains[0].certificateId)' "$dir/apps" > "$dir/new"
+jq '."ca-pd-mortgage-staff-web".properties.configuration.ingress.customDomains[0].bindingType = "Disabled" |
+    del(."ca-pd-mortgage-staff-web".properties.configuration.ingress.customDomains[0].certificateId)' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 jq 'map(if (.properties.subjectName | ltrimstr("CN=")) == "staff.prototype.example" then .name = "foreign" else . end)' "$dir/certs" > "$dir/new"
 mv "$dir/new" "$dir/certs"
@@ -176,24 +176,24 @@ if DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; 
 fi
 jq 'map(if .name == "foreign" then .name = (.id | split("/") | last) else . end)' "$dir/certs" > "$dir/new"
 mv "$dir/new" "$dir/certs"
-jq --arg cert "$staff_cert" '."staff-web".properties.configuration.ingress.customDomains[0] |=
+jq --arg cert "$staff_cert" '."ca-pd-mortgage-staff-web".properties.configuration.ingress.customDomains[0] |=
     (.bindingType = "SniEnabled" | .certificateId = $cert)' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
-jq '."staff-web".properties.configuration.ingress.customDomains[0].certificateId = "/foreign/certificate"' "$dir/apps" > "$dir/new"
+jq '."ca-pd-mortgage-staff-web".properties.configuration.ingress.customDomains[0].certificateId = "/foreign/certificate"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 if DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output" 2>&1; then
   echo "Accepted a foreign certificate binding." >&2; exit 1
 fi
-jq --arg cert "$staff_cert" '."staff-web".properties.configuration.ingress.customDomains[0].certificateId = $cert' "$dir/apps" > "$dir/new"
+jq --arg cert "$staff_cert" '."ca-pd-mortgage-staff-web".properties.configuration.ingress.customDomains[0].certificateId = $cert' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 before="$(grep -c '^cloudflare put ' "$TEST_LOG")"
 DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output"
 [[ "$(grep -c '^cloudflare put ' "$TEST_LOG")" == "$before" ]]
-jq '."staff-web".properties.configuration.ingress.fqdn = "staff-web.new.azurecontainerapps.io" |
-    ."mortgages-web".properties.configuration.ingress.fqdn = "mortgages-web.new.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
+jq '."ca-pd-mortgage-staff-web".properties.configuration.ingress.fqdn = "ca-pd-mortgage-staff-web.new.azurecontainerapps.io" |
+    ."ca-pd-mortgage-customer-web".properties.configuration.ingress.fqdn = "ca-pd-mortgage-customer-web.new.azurecontainerapps.io"' "$dir/apps" > "$dir/new"
 mv "$dir/new" "$dir/apps"
 TEST_DEFAULT_DOMAIN=new.azurecontainerapps.io DNS_ACTION=bind bash infra/deployment/prototype-dns.sh > "$dir/output"
-jq -e 'any(.[]; .name == "staff" and .CNAMERecord.cname == "staff-web.new.azurecontainerapps.io")' "$dir/records" >/dev/null
+jq -e 'any(.[]; .name == "staff" and .CNAMERecord.cname == "ca-pd-mortgage-staff-web.new.azurecontainerapps.io")' "$dir/records" >/dev/null
 grep -q '^cloudflare put staff CNAME' "$TEST_LOG"
 
 jq 'map(if .name == "staff" then .CNAMERecord.cname = "foreign.example" else . end)' "$dir/records" > "$dir/new"

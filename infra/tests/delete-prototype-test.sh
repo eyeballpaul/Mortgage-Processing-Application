@@ -44,6 +44,8 @@ case "$*" in
       tags:{"pd-owner":"mortgage-prototype","pd-target":(if $name == "pd-foundation" then "foundation" else ($name | ltrimstr("pd-app-")) end)},
       resources:[{id:(if $name == "pd-foundation" then
         "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet"
+        elif $name == "pd-app-mortgage-api" and env.TEST_RENAMED_STACK == "true" then
+          "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-api"
         else "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/" + ($name | ltrimstr("pd-app-")) end)}]
     }' ;;
   "stack group delete --resource-group test-rg --name "*" --action-on-unmanage detachAll --yes --output none")
@@ -64,7 +66,7 @@ case "$*" in
     mv "$TEST_STATE/staff.new" "$TEST_STATE/staff" ;;
   "network nic show --ids "*)
     if [[ "${TEST_FOREIGN_NIC:-false}" == true ]]; then echo /subscriptions/elsewhere; else
-      echo /subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/privateEndpoints/sql-server-private
+      echo "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/privateEndpoints/${TEST_NIC_ENDPOINT:-sql-server-private}"
     fi ;;
   "network private-dns link vnet list --resource-group test-rg --zone-name "*" --output json")
     if [[ "${TEST_FAIL_LINK_LIST:-false}" == true ]]; then exit 1; fi
@@ -82,7 +84,8 @@ case "$*" in
       echo "DNS zone still has a virtual network link." >&2; exit 1
     fi
     jq --arg id "$id" 'map(select(.id != $id and (.id | startswith($id + "/") | not) and
-      (if ($id | endswith("/privateEndpoints/sql-server-private")) then .type != "Microsoft.Network/networkInterfaces" else true end)))' \
+      (if (($id | endswith("/privateEndpoints/sql-server-private")) or
+          ($id | endswith("/privateEndpoints/pe-pd-mortgage-sql"))) then .type != "Microsoft.Network/networkInterfaces" else true end)))' \
       "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
     mv "$TEST_STATE/resources.new" "$TEST_STATE/resources" ;;
   "monitor log-analytics workspace delete --ids "*" --force --yes")
@@ -352,6 +355,46 @@ if grep -q 'resource delete .*CognitiveServices/accounts' "$TEST_LOG"; then
   echo "Deleted the retained Document Intelligence account." >&2
   exit 1
 fi
+
+# The renamed data resources are deleted, while the explicitly named AI account remains.
+reset_state
+jq '
+  "/subscriptions/subscription-id/resourceGroups/test-rg/providers/" as $p |
+  {application:"pd-mortgages-demo",managedBy:"bicep"} as $t |
+  . + [
+    {id:($p + "Microsoft.CognitiveServices/accounts/retained-ai"),type:"Microsoft.CognitiveServices/accounts",name:"retained-ai",tags:$t},
+    {id:($p + "Microsoft.Storage/storageAccounts/training1234"),type:"Microsoft.Storage/storageAccounts",name:"training1234",tags:$t},
+    {id:($p + "Microsoft.ServiceBus/namespaces/sb-pd-mortgage-prototype-1234"),type:"Microsoft.ServiceBus/namespaces",name:"sb-pd-mortgage-prototype-1234",tags:$t},
+    {id:($p + "Microsoft.App/containerApps/ca-pd-mortgage-api"),type:"Microsoft.App/containerApps",name:"ca-pd-mortgage-api",tags:$t},
+    {id:($p + "Microsoft.App/jobs/job-pd-mortgage-db-bootstrap"),type:"Microsoft.App/jobs",name:"job-pd-mortgage-db-bootstrap",tags:$t},
+    {id:($p + "Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"),type:"Microsoft.App/managedEnvironments",name:"cae-pd-mortgage-prototype",tags:$t},
+    {id:($p + "Microsoft.Network/privateEndpoints/pe-pd-mortgage-blob"),type:"Microsoft.Network/privateEndpoints",name:"pe-pd-mortgage-blob",tags:$t},
+    {id:($p + "Microsoft.Network/virtualNetworks/vnet-pd-mortgage-prototype"),type:"Microsoft.Network/virtualNetworks",name:"vnet-pd-mortgage-prototype",tags:$t}
+  ]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT=retained-ai AZURE_TRAINING_STORAGE_ACCOUNT=training1234 \
+  AZURE_SERVICE_BUS_NAMESPACE=sb-pd-mortgage-prototype-1234 \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+jq -e 'any(.[]; .name == "retained-ai") and all(.[]; .name != "training1234" and
+  .name != "sb-pd-mortgage-prototype-1234" and .name != "ca-pd-mortgage-api" and
+  .name != "job-pd-mortgage-db-bootstrap" and .name != "cae-pd-mortgage-prototype" and
+  .name != "pe-pd-mortgage-blob" and .name != "vnet-pd-mortgage-prototype")' "$TEST_STATE/resources" >/dev/null
+
+# New app stacks and endpoint NICs remain subject to exact ownership checks.
+reset_state
+jq 'map(if .name == "mortgage-api" then .name = "ca-pd-mortgage-api" |
+  .id |= sub("/mortgage-api$"; "/ca-pd-mortgage-api")
+  elif .name == "sql-server-private" then .name = "pe-pd-mortgage-sql" |
+  .id |= sub("/sql-server-private$"; "/pe-pd-mortgage-sql") else . end) +
+  [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/pd-app-mortgage-api",
+    type:"Microsoft.Resources/deploymentStacks",name:"pd-app-mortgage-api",
+    tags:{"pd-owner":"mortgage-prototype","pd-target":"mortgage-api"}}]' \
+  "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+TEST_RENAMED_STACK=true TEST_NIC_ENDPOINT=pe-pd-mortgage-sql \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+grep -q 'resource delete .*privateEndpoints/pe-pd-mortgage-sql' "$TEST_LOG"
+grep -q '^stack group delete .*pd-app-mortgage-api' "$TEST_LOG"
 
 # Only the explicitly configured, tagged demo vault is retained.
 reset_state

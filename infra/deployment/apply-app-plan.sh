@@ -130,7 +130,7 @@ fi
 
 # Verify the bootstrap job and every app/revision still match the reviewed snapshot.
 # Capture the validated job for subsequent reviewed application deployment plan steps.
-job="$(az containerapp job show --name mortgage-demo-env-bootstrap --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+job="$(az containerapp job show --name "$(service_job_name database-bootstrap)" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 # Capture the validated job fingerprint for subsequent reviewed application deployment plan steps.
 job_fingerprint="$(bootstrap_fingerprint <<< "$job")"
 # Gate reviewed application deployment plan on the prerequisite expressed in this condition.

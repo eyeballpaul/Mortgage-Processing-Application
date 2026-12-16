@@ -52,11 +52,13 @@ stack="pd-app-$STACK_SERVICE"
 # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
 if [[ "$STACK_SERVICE" == database-bootstrap ]]; then
   # Capture the fully qualified Azure resource ID owned by this stack for subsequent application deployment stack reconciliation steps.
-  resource="$group/providers/Microsoft.App/jobs/$(service_job_name "$STACK_SERVICE")"
+  resource_name="$(service_job_name "$STACK_SERVICE")"
+  resource="$group/providers/Microsoft.App/jobs/$resource_name"
 # Handle the fallback path when the preceding prerequisite did not pass.
 else
   # Capture the fully qualified Azure resource ID owned by this stack for subsequent application deployment stack reconciliation steps.
-  resource="$group/providers/Microsoft.App/containerApps/$(service_app_name "$STACK_SERVICE")"
+  resource_name="$(service_app_name "$STACK_SERVICE")"
+  resource="$group/providers/Microsoft.App/containerApps/$resource_name"
 fi
 # Capture the validated legacy publisher job for subsequent application deployment stack reconciliation steps.
 legacy_publisher_job="$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher"
@@ -211,18 +213,18 @@ case "$STACK_ACTION" in
     # Apply or configure the Azure state needed for application deployment stack reconciliation.
     az bicep build --file "$template" --stdout > "$work/template.json"
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
-    if ! jq -e --arg service "$STACK_SERVICE" '
+    if ! jq -e --arg service "$STACK_SERVICE" --arg resource "$resource_name" '
       (.resources | type == "array" and length == 1) and
       .resources[0].condition == null and .resources[0].copy == null and
       .resources[0].scope == null and
       (if $service == "database-bootstrap" then
         .resources[0].type == "Microsoft.App/jobs" and
-        .resources[0].name == "[format('\''{0}-bootstrap'\'', parameters('\''environmentName'\''))]"
+        .resources[0].name == $resource
       elif $service == "outbox-publisher" then
         .resources[0].type == "Microsoft.App/containerApps" and
-        .resources[0].name == "outbox-publisher"
+        .resources[0].name == $resource
       elif $service == "notifications-worker" then
-        .resources[0].type == "Microsoft.App/containerApps" and .resources[0].name == $service
+        .resources[0].type == "Microsoft.App/containerApps" and .resources[0].name == $resource
       else
         .resources[0].type == "Microsoft.App/containerApps" and
         (.resources[0].name == "[parameters('\''appName'\'')]" or .resources[0].name == "[parameters('\''name'\'')]")
@@ -234,15 +236,15 @@ case "$STACK_ACTION" in
       exit 1
     fi
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
-    if ! jq -e --arg service "$STACK_SERVICE" --arg image "$STACK_IMAGE" \
+    if ! jq -e --arg service "$STACK_SERVICE" --arg resource "$resource_name" --arg image "$STACK_IMAGE" \
       --arg environment "$expected_environment_id" '
       .parameters.imageRef.value == $image and
       .parameters.environmentId.value == $environment and
       (if $service == "database-bootstrap" then
-        .parameters.environmentName.value == "mortgage-demo-env"
+        .parameters.environmentName.value == "cae-pd-mortgage-prototype"
        elif $service == "outbox-publisher" then true
        elif $service == "notifications-worker" then true
-       else (.parameters.appName.value // .parameters.name.value) == $service end) and
+       else (.parameters.appName.value // .parameters.name.value) == $resource end) and
       ((.parameters.appTags.value // .parameters.tags.value) |
         type == "object" and .application == "pd-mortgages-demo" and .managedBy == "bicep")
     ' "$STACK_PARAMETERS" >/dev/null; then

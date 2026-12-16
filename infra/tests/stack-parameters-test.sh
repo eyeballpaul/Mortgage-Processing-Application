@@ -34,13 +34,13 @@ case "$*" in
   "servicebus namespace list "*) echo '[{"name":"mortgage-sb-123456789abcd","serviceBusEndpoint":"https://sb.servicebus.windows.net:443/"}]' ;;
   "containerapp list "*)
     if [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
-      echo '[{"name":"staff-web"}]'
+      echo '[{"name":"ca-pd-mortgage-staff-web"}]'
     elif [[ "${STACK_TARGET:-}" == outbox-publisher ]]; then
-      echo '[{"name":"outbox-publisher"}]'
+      echo '[{"name":"ca-pd-mortgage-outbox-publisher"}]'
     else
-      echo '[{"name":"eligibility-api"}]'
+      echo '[{"name":"ca-pd-mortgage-eligibility-api"}]'
     fi ;;
-  "containerapp job list "*) echo '[{"name":"mortgage-demo-env-bootstrap"}]' ;;
+  "containerapp job list "*) echo '[{"name":"job-pd-mortgage-db-bootstrap"}]' ;;
   "containerapp job show "*) echo '{"tags":{"application":"pd-mortgages-demo","managedBy":"bicep"}}' ;;
   "containerapp show "*)
     if [[ "$*" == *"--query properties.configuration.ingress.fqdn"* ]]; then echo app.internal.example
@@ -98,11 +98,11 @@ OTLP_PROTOCOL='' STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligib
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.environ["STACK_PARAMETERS"]).st_mode) == 0o600'
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-jq -e '.parameters.name.value == "eligibility-api" and .parameters.otlpEndpoint.value == "" and
+jq -e '.parameters.name.value == "ca-pd-mortgage-eligibility-api" and .parameters.otlpEndpoint.value == "" and
   .parameters.deploymentMode.value == "cold" and
   .parameters.otlpProtocol.value == "grpc" and
   .parameters.eligibilityServiceApiKey.value == "eligibility-secret" and
-  .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" and
+  .parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype" and
   (.parameters.pullIdentityId.value | endswith("/mortgage-demo-env-pull"))' "$STACK_PARAMETERS" >/dev/null
 DEPLOYMENT_MODE=warm STACK_TARGET=eligibility-api STACK_IMAGE=test.azurecr.io/eligibility-api:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
@@ -160,7 +160,7 @@ fi
 STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
+jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"' "$STACK_PARAMETERS" >/dev/null
 OPERATOR_HEALTH_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
   STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
@@ -211,8 +211,8 @@ fi
 STACK_TARGET=database-bootstrap STACK_IMAGE=test.azurecr.io/database-bootstrap:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
-jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env" and
-  .parameters.environmentName.value == "mortgage-demo-env"' "$STACK_PARAMETERS" >/dev/null
+jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype" and
+  .parameters.environmentName.value == "cae-pd-mortgage-prototype"' "$STACK_PARAMETERS" >/dev/null
 # Optional integration pass confirms every checked-in template can be parameterized.
 # Check the expected outcome or safety condition for this regression scenario.
 if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
@@ -224,6 +224,15 @@ if [[ -n "${TEST_REAL_TEMPLATES:-}" ]]; then
     # Verify the resulting state and ensure this regression scenario behaves as expected.
     jq -e '.parameters | type == "object"' "$STACK_PARAMETERS" >/dev/null
   done
+  AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT=retained-ai AZURE_TRAINING_STORAGE_ACCOUNT=training1234 \
+    AZURE_SERVICE_BUS_NAMESPACE=sb-pd-mortgage-prototype-1234 STACK_TARGET=foundation \
+    bash infra/deployment/stack-parameters.sh > "$dir/output"
+  jq -e '.parameters.documentAnalysisName.value == "retained-ai" and
+    .parameters.documentTrainingStorageName.value == "training1234" and
+    .parameters.serviceBusNamespaceName.value == "sb-pd-mortgage-prototype-1234"' "$STACK_PARAMETERS" >/dev/null
+  AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT=retained-ai STACK_TARGET=mortgage-api \
+    STACK_IMAGE=test.azurecr.io/example:latest bash infra/deployment/stack-parameters.sh > "$dir/output"
+  jq -e '.parameters.documentAnalysisEndpoint.value == "https://retained-ai.cognitiveservices.azure.com/"' "$STACK_PARAMETERS" >/dev/null
   for mode in cold warm; do
     for target in products-api eligibility-api mortgage-api mortgages-web staff-web; do
       DEPLOYMENT_MODE="$mode" STACK_TARGET="$target" STACK_IMAGE=test.azurecr.io/example:latest \

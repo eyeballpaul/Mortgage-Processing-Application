@@ -29,14 +29,14 @@ Each component page documents:
 
 | Component | Runtime name | Main responsibility |
 | --- | --- | --- |
-| [Customer Web](apps/customer-web.md) | `mortgages-web` | Customer draft, review and submission journey |
-| [Staff Web](apps/staff-web.md) | `staff-web` | Staff sign-in and application operations |
-| [Mortgage API](apps/mortgage-api.md) | `mortgage-api` | Mortgage application, audit, documents and submissions |
-| [Products API](apps/products-api.md) | `products-api` | Product catalog and terms |
-| [Eligibility API](apps/eligibility-api.md) | `eligibility-api` | Stateless indicative eligibility demonstration |
-| [Outbox Publisher](apps/outbox-publisher.md) | `outbox-publisher` | Leases and publishes SQL outbox events |
-| [Notifications Worker](apps/notifications-worker.md) | `notifications-worker` | Processes notification events and optional email |
-| [Database Bootstrap Job](apps/database-bootstrap.md) | `<environment-name>-bootstrap` | Privileged SQL setup and migrations |
+| [Customer Web](apps/customer-web.md) | `ca-pd-mortgage-customer-web` | Customer draft, review and submission journey |
+| [Staff Web](apps/staff-web.md) | `ca-pd-mortgage-staff-web` | Staff sign-in and application operations |
+| [Mortgage API](apps/mortgage-api.md) | `ca-pd-mortgage-api` | Mortgage application, audit, documents and submissions |
+| [Products API](apps/products-api.md) | `ca-pd-mortgage-products-api` | Product catalog and terms |
+| [Eligibility API](apps/eligibility-api.md) | `ca-pd-mortgage-eligibility-api` | Stateless indicative eligibility demonstration |
+| [Outbox Publisher](apps/outbox-publisher.md) | `ca-pd-mortgage-outbox-publisher` | Leases and publishes SQL outbox events |
+| [Notifications Worker](apps/notifications-worker.md) | `ca-pd-mortgage-notifications` | Processes notification events and optional email |
+| [Database Bootstrap Job](apps/database-bootstrap.md) | `job-pd-mortgage-db-bootstrap` | Privileged SQL setup and migrations |
 
 ## Infrastructure component types
 

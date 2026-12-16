@@ -17,6 +17,28 @@ spec.loader.exec_module(trainer)
 
 
 class TrainingSafetyTests(unittest.TestCase):
+    def test_explicit_training_storage_and_retained_account_are_used(self):
+        names = {"AZURE_STORAGE_ACCOUNT": "newdocuments1234",
+                 "AZURE_TRAINING_STORAGE_ACCOUNT": "newtraining1234",
+                 "AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT": "retained-ai"}
+        with patch.dict(os.environ, names), \
+             patch.object(trainer, "az", return_value=json.dumps({"accessToken": "token"})), \
+             patch.object(trainer, "model", return_value=None) as model, \
+             patch.object(trainer, "exists", side_effect=[False, True]) as exists:
+            with self.assertRaisesRegex(RuntimeError, "uncertain outcome"):
+                trainer.main()
+            self.assertEqual(model.call_args.args[0], "https://retained-ai.cognitiveservices.azure.com/")
+            self.assertTrue(all(call.args[0] == "newtraining1234" for call in exists.call_args_list))
+
+    def test_invalid_explicit_account_names_are_rejected(self):
+        for key, value in (("AZURE_TRAINING_STORAGE_ACCOUNT", "INVALID"),
+                           ("AZURE_DOCUMENT_INTELLIGENCE_ACCOUNT", "evil.example")):
+            with self.subTest(key=key), patch.dict(os.environ, {"AZURE_STORAGE_ACCOUNT": "storage", key: value}), \
+                 patch.object(trainer, "az") as az:
+                with self.assertRaisesRegex(RuntimeError, key):
+                    trainer.main()
+                az.assert_not_called()
+
     def test_external_operation_url_is_rejected_before_authorization(self):
         with patch.object(trainer.OPENER, "open") as send:
             with self.assertRaisesRegex(RuntimeError, "unexpected operation URL"):

@@ -35,7 +35,7 @@ case "$*" in
   "group create --name test-rg --location uksouth --output none") exit 0 ;;
   "containerapp list --resource-group test-rg --output json")
     if [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
-      echo '[{"name":"staff-web","properties":{"template":{"scale":{"minReplicas":0,"maxReplicas":1}}}}]'
+      echo '[{"name":"ca-pd-mortgage-staff-web","properties":{"template":{"scale":{"minReplicas":0,"maxReplicas":1}}}}]'
     elif [[ "${TEST_LEGACY_APP:-false}" == true ]]; then
       echo '[{"name":"mortgage-api","properties":{"template":{"containers":[{"env":[]}]}}}]'
     else
@@ -43,7 +43,7 @@ case "$*" in
     fi ;;
   "containerapp show --resource-group test-rg --name mortgage-api --output json")
     echo '{"properties":{"managedEnvironmentId":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"}}' ;;
-  "containerapp show --resource-group test-rg --name staff-web --output json")
+  "containerapp show --resource-group test-rg --name ca-pd-mortgage-staff-web --output json")
     echo '{"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]}}}}' ;;
   "containerapp job list --resource-group test-rg --output json")
     if [[ "${TEST_LEGACY_PUBLISHER_JOB:-false}" == true ]]; then
@@ -77,7 +77,7 @@ case "$*" in
           '.parameters.pipelinePrincipalId.value == $principal and
           .parameters.pipelinePrincipalType.value == $type and
           .parameters.mortgageApiClientId.value == "api-client" and
-          .parameters.containerAppEnvironmentName.value == "mortgage-demo-env" and
+          .parameters.containerAppEnvironmentName.value == "cae-pd-mortgage-prototype" and
           .parameters.staffClientId.value == "staff-client" and
           .parameters.staffClientSecret.value == "staff-secret" and
           .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and
@@ -116,7 +116,7 @@ case "$*" in
   *"properties.outputs.mortgagesIdentityPrincipalId.value"*) echo 11111111-2222-3333-4444-555555555555 ;;
   *"properties.outputs.outboxPublisherIdentityPrincipalId.value"*) echo 22222222-3333-4444-5555-666666666666 ;;
   *"properties.outputs.notificationsIdentityPrincipalId.value"*) echo 33333333-4444-5555-6666-777777777777 ;;
-  *"properties.outputs.notificationQueueId.value"*) echo /subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-sb/queues/submission-notifications ;;
+  *"properties.outputs.notificationQueueId.value"*) echo /subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-sb/queues/queue-submission-notifications ;;
   *"properties.outputs.databaseBootstrapJobName.value"*) echo bootstrap-job ;;
   *"properties.outputs.mortgagesWebUrl.value"*) echo https://customer.example ;;
   *"properties.outputs.staffWebUrl.value"*) echo https://staff.example ;;
@@ -192,6 +192,7 @@ MOCK
 cat > "$test_dir/python3" <<'MOCK'
 #!/usr/bin/env bash
 echo "python3 $*" >> "$TEST_LOG"
+if [[ "$1" == -c ]]; then echo 1234; exit 0; fi
 [[ "$*" == "infra/document-analysis/train-classifier.py" ]] && [[ "${TEST_FAIL_TRAINING:-false}" != true ]]
 MOCK
 # Set up or clean the isolated resources required by this test scenario.
@@ -293,7 +294,7 @@ fi
 reset_state
 printf cold > "$TEST_STATE/mode"
 printf '%s' "$inputs" | TEST_WEB_DOMAIN=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
-grep -q 'containerapp show --resource-group test-rg --name staff-web' "$TEST_LOG"
+grep -q 'containerapp show --resource-group test-rg --name ca-pd-mortgage-staff-web' "$TEST_LOG"
 
 # A private setup file avoids prompts but must match the currently selected subscription and tenant.
 # Set up or exercise the behavior covered by this regression test.
@@ -397,7 +398,7 @@ grep -q 'role assignment create .*--role Contributor --scope /subscriptions/subs
 grep -q 'role assignment create .*--role f58310d9-a9f6-439a-9e8d-f62e7b41a168 .*--condition-version 2.0' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e 'any(.[]; .roleDefinitionName == "Role Based Access Control Administrator" and
-  (.scope | endswith("/queues/submission-notifications")) and
+  (.scope | endswith("/queues/queue-submission-notifications")) and
   (.condition | contains("@Request[Microsoft.Authorization/roleAssignments:PrincipalId]") and
     contains("@Resource[Microsoft.Authorization/roleAssignments:PrincipalId]") and
     contains("22222222-3333-4444-5555-666666666666") and
@@ -514,7 +515,7 @@ fi
 # Set up or exercise the behavior covered by this regression test.
 reset_state
 # Report the test result or a focused failure reason to the test runner.
-echo '[{"scope":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-sb/queues/submission-notifications","roleDefinitionName":"Role Based Access Control Administrator","roleDefinitionId":"/roles/f58310d9-a9f6-439a-9e8d-f62e7b41a168","condition":"different","conditionVersion":"2.0"}]' > "$TEST_STATE/roles"
+echo '[{"scope":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-sb/queues/queue-submission-notifications","roleDefinitionName":"Role Based Access Control Administrator","roleDefinitionId":"/roles/f58310d9-a9f6-439a-9e8d-f62e7b41a168","condition":"different","conditionVersion":"2.0"}]' > "$TEST_STATE/roles"
 # Check the expected outcome or safety condition for this regression scenario.
 if printf '%s' "$existing_auto_inputs" | bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
   # Report the test result or a focused failure reason to the test runner.
