@@ -181,9 +181,30 @@ classify() {
     end'
 }
 
+inventory() {
+  local listed stacks
+  listed="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  stacks="$(az stack group list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  jq -cn --argjson listed "$listed" --argjson stacks "$stacks" '
+    def is_stack: (.type | type == "string" and ascii_downcase == "microsoft.resources/deploymentstacks");
+    if ($listed | type) != "array" or ($stacks | type) != "array" then
+      error("Resource or stack listing is not an array")
+    elif any($stacks[]; (is_stack | not)) then
+      error("Stack listing contains an invalid resource type")
+    elif ([$stacks[].id | ascii_downcase] | unique | length) != ($stacks | length) then
+      error("Stack listing contains duplicate IDs")
+    elif any($listed[] | select(is_stack); . as $listed_stack |
+      any($stacks[]; (.id | ascii_downcase) == ($listed_stack.id | ascii_downcase) and
+        .name == $listed_stack.name and .tags == $listed_stack.tags) | not) then
+      error("Resource and stack listings disagree")
+    else
+      [$listed[] | select(is_stack | not)] + $stacks
+    end' | classify
+}
+
 # Complete discovery and validation before the first destructive action.
 # Capture the validated resources for subsequent guarded prototype cleanup workflow steps.
-resources="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
+resources="$(inventory)"
 # Gate guarded prototype cleanup workflow on the prerequisite expressed in this condition.
 if jq -e 'any(.[]; .category == "unknown")' <<< "$resources" >/dev/null; then
   # Provide the operator with status or guidance for guarded prototype cleanup workflow.
@@ -460,7 +481,7 @@ for category in alert-rules alert-groups apps environment endpoints data dns-lin
 done
 
 # Re-scan after cleanup; report success only when every remaining resource is intentionally retained.
-remaining="$(az resource list --resource-group "$AZURE_RESOURCE_GROUP" --output json | classify)"
+remaining="$(inventory)"
 # Gate guarded prototype cleanup on the prerequisite being checked here.
 if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   # Provide the operator with status or guidance for guarded prototype cleanup.

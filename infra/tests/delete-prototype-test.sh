@@ -19,7 +19,16 @@ case "$*" in
   "account show --query id --output tsv") echo "${TEST_SUBSCRIPTION:-subscription-id}" ;;
   "group exists --name test-rg --output tsv") echo true ;;
   "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
-  "resource list --resource-group test-rg --output json") cat "$TEST_STATE/resources" ;;
+  "resource list --resource-group test-rg --output json")
+    if [[ "${TEST_RESOURCE_INCLUDES_STACKS:-false}" == true ]]; then
+      jq 'map(if .type == "Microsoft.Resources/deploymentStacks" and env.TEST_DIFFERENT_STACK_TAGS == "true"
+        then .tags["pd-owner"] = "other" else . end)' "$TEST_STATE/resources"
+    else
+      jq '[.[] | select(.type != "Microsoft.Resources/deploymentStacks")]' "$TEST_STATE/resources"
+    fi ;;
+  "stack group list --resource-group test-rg --output json")
+    if [[ "${TEST_FAIL_STACK_LIST:-false}" == true ]]; then exit 1; fi
+    jq '[.[] | select(.type == "Microsoft.Resources/deploymentStacks")]' "$TEST_STATE/resources" ;;
   "network dns zone list --resource-group test-rg --output json")
     echo '[{"name":"prototype.example"}]' ;;
   "network dns zone show --resource-group test-rg --name prototype.example --output json")
@@ -49,6 +58,7 @@ case "$*" in
         else "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/" + ($name | ltrimstr("pd-app-")) end)}]
     }' ;;
   "stack group delete --resource-group test-rg --name "*" --action-on-unmanage detachAll --yes --output none")
+    if [[ "${TEST_LEAVE_STACK:-false}" == true ]]; then exit 0; fi
     name="$7"
     jq --arg name "$name" 'map(select(.name != $name))' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
     mv "$TEST_STATE/resources.new" "$TEST_STATE/resources" ;;
@@ -439,6 +449,45 @@ delete_line="$(grep -n '^resource delete ' "$TEST_LOG" | head -n 1 | cut -d: -f1
 [[ "$detach_line" -lt "$delete_line" ]]
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e 'length == 4 and all(.[]; .type == "Microsoft.ManagedIdentity/userAssignedIdentities")' "$TEST_STATE/resources" >/dev/null
+
+# Stack discovery must fail closed, and a stack left behind must prevent success.
+reset_state
+jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/pd-foundation",
+  type:"Microsoft.Resources/deploymentStacks",name:"pd-foundation",
+  tags:{"pd-owner":"mortgage-prototype","pd-target":"foundation"}}]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if TEST_FAIL_STACK_LIST=true bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted a failed stack listing." >&2; exit 1
+fi
+if grep -Eq '^stack group delete |^resource delete |^rest --method patch ' "$TEST_LOG"; then
+  echo "Changed resources after stack discovery failed." >&2; exit 1
+fi
+if TEST_RESOURCE_INCLUDES_STACKS=true TEST_DIFFERENT_STACK_TAGS=true \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted inconsistent stack listings." >&2; exit 1
+fi
+if grep -Eq '^stack group delete |^resource delete |^rest --method patch ' "$TEST_LOG"; then
+  echo "Changed resources despite inconsistent stack listings." >&2; exit 1
+fi
+if TEST_LEAVE_STACK=true bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Reported success with a deployment stack remaining." >&2; exit 1
+fi
+grep -q 'Resources remain after cleanup' "$test_dir/output"
+grep -q 'deploymentStacks/pd-foundation' "$test_dir/output"
+TEST_RESOURCE_INCLUDES_STACKS=true bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+[[ "$(grep -c '^stack group delete .*pd-foundation' "$TEST_LOG")" == 2 ]]
+
+# A stack in the dedicated listing is still subject to ownership validation.
+reset_state
+jq '. + [{id:"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/foreign",
+  type:"Microsoft.Resources/deploymentStacks",name:"foreign",tags:{}}]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "Accepted an unowned deployment stack." >&2; exit 1
+fi
+if grep -Eq '^stack group delete |^resource delete |^rest --method patch ' "$TEST_LOG"; then
+  echo "Changed resources despite an unowned deployment stack." >&2; exit 1
+fi
 
 # Set up or exercise the behavior covered by this regression test.
 reset_state

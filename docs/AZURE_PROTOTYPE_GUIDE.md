@@ -189,9 +189,11 @@ Resend vault and its key remain.
    resources behind. Read its log and follow
    [troubleshooting](#workflow-troubleshooting); do not assume cleanup succeeded.
 3. In Azure Portal, open **Resource groups → your group → Resources** and
-   confirm only the nine named managed identities and, if configured, the
-   Resend vault remain. Check for additional resources and costs elsewhere in
-   the subscription too.
+   check for unexpected resources. The nine named managed identities,
+   Document Intelligence account, configured Resend vault and any legacy
+   Azure public DNS zone are retained. The workflow also checks the separate
+   deployment-stack inventory; these stacks may not appear in the resource
+   list. Check for additional resources and costs elsewhere in the subscription.
 4. Open **Cost Management + Billing → Cost analysis** at the subscription
    scope. Review charges by resource, and check again later because charges can
    arrive late. The budget is an alert, not a spending cap.
@@ -209,6 +211,11 @@ Resend vault and its key remain.
 3. If deletion reports an unrecognized resource, missing tag or invalid DNS
    link, inspect it and its costs. The workflow deliberately stops; do not
    delete unrelated resources just to make it pass.
+   If creation reports an unexpected deployment-stack owner or managed
+   resource after an older cleanup, inspect the stack and its managed resource
+   before taking action. Older cleanup runs could leave deployment stacks
+   behind even when they reported success. Do not delete a stack with
+   `deleteResources` merely to bypass this check.
 4. If Azure reports a conflict or operation in progress, check **Resource
    group → Activity log** for the failed operation's error code and message.
    Wait for any related operation to finish, correct the cause, then use
