@@ -132,7 +132,7 @@ public sealed class StaffConcurrencyWebTests
         var classified = page[page.IndexOf($"id=\"document-{transport.DocumentId}\"", StringComparison.Ordinal)..
             page.IndexOf($"id=\"document-{transport.UnclassifiedDocumentId}\"", StringComparison.Ordinal)];
         Assert.Contains("Assigned type:</strong> Proof of address", classified);
-        Assert.Contains("classifier score 68.0%", classified);
+        Assert.Contains($"classifier score {0.68.ToString("P1")}", WebUtility.HtmlDecode(classified));
         Assert.Contains("Address: 1 Example Street", classified);
         Assert.Contains("Document date: Not found", classified);
         Assert.Contains("Not verified", classified);
