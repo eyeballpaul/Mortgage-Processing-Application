@@ -24,16 +24,16 @@
             </div>`;
 
         const slowMessageTimer = window.setTimeout(() => {
-            const loading = assessment.querySelector(".dip-loading");
-            if (!loading) {
+            const loadingText = assessment.querySelector(".dip-loading > div");
+            if (!loadingText) {
                 return;
             }
 
             const message = document.createElement("p");
             message.className = "dip-slow-note";
             message.textContent = "This is taking longer than usual. The service may be starting up; please keep this page open.";
-            loading.append(message);
-        }, 2500);
+            loadingText.append(message);
+        }, 5000);
 
         try {
             const response = await fetch(assessment.dataset.assessmentUrl, {
