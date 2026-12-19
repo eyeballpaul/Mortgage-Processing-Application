@@ -84,16 +84,14 @@ p { color: var(--pd-muted); }
 
 .progress-shell { background: white; border-bottom: 1px solid #e8edf2; }
 .wizard-progress { padding: 1rem 0 1.1rem; }
-.progress-summary { display: flex; justify-content: space-between; margin-bottom: .5rem; color: #43536a; font-size: .81rem; font-weight: 650; }
-.progress { height: 6px; overflow: visible; border-radius: 20px; background: #e5ebf1; }
-.progress-bar { border-radius: 20px; background: var(--pd-blue); }
-.step-labels { display: flex; justify-content: space-between; margin: .9rem 0 0; padding: 0; list-style: none; }
-.step-labels li { display: flex; align-items: center; gap: .38rem; color: #768397; font-size: .76rem; }
-.step-dot { display: grid; width: 23px; height: 23px; flex: 0 0 23px; place-items: center; border: 1px solid #b9c5d2; border-radius: 50%; background: white; font-size: .68rem; font-weight: 700; }
-.step-labels li.active { color: var(--pd-blue-dark); font-weight: 700; }
-.step-labels li.active .step-dot { border-color: var(--pd-blue); background: var(--pd-blue); color: white; }
-.step-labels li.complete { color: var(--pd-success); }
-.step-labels li.complete .step-dot { border-color: var(--pd-success); background: var(--pd-success); color: white; }
+.progress-summary { display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; margin-top: .75rem; color: #43536a; font-size: .81rem; }
+.stage-labels { display: flex; flex-wrap: wrap; gap: .6rem 2rem; margin: 0; padding: 0; list-style: none; }
+.stage-labels li { display: flex; align-items: center; gap: .45rem; color: #57677b; font-size: .85rem; }
+.stage-dot { display: grid; width: 23px; height: 23px; flex: 0 0 23px; place-items: center; border: 1px solid #9aa8b8; border-radius: 50%; background: white; font-size: .68rem; font-weight: 700; }
+.stage-labels li.active { color: var(--pd-blue-dark); font-weight: 700; }
+.stage-labels li.active .stage-dot { border-color: var(--pd-blue); background: var(--pd-blue); color: white; }
+.stage-labels li.complete { color: var(--pd-success); }
+.stage-labels li.complete .stage-dot { border-color: var(--pd-success); background: var(--pd-success); color: white; }
 .main-content { min-height: calc(100vh - 230px); padding-top: 2rem; padding-bottom: 3.5rem; }
 .notice-alert { border-color: #b9dfc0; border-radius: 8px; }
 
@@ -305,9 +303,6 @@ p { color: var(--pd-muted); }
 .footer-brand { color: var(--pd-blue); font-weight: 750; text-decoration: none; }
 
 @media (max-width: 850px) {
-    .step-label { display: none; }
-    .step-labels li { flex: 1; }
-    .step-dot { width: 27px; height: 27px; flex-basis: 27px; }
     .hero-panel { grid-template-columns: 1fr .65fr; padding: 2.4rem; }
     .hero-art { min-height: 250px; transform: scale(.85); transform-origin: center right; }
     .product-grid { grid-template-columns: 1fr; }
@@ -334,7 +329,6 @@ p { color: var(--pd-muted); }
     .benefit-grid, .dashboard-grid, .review-grid { grid-template-columns: 1fr; }
     .benefit-card { min-height: 0; }
     .help-strip { align-items: flex-start; flex-direction: column; }
-    .step-labels { margin-top: .65rem; }
     .form-card, .wide-card { padding: 1.25rem; }
     .section-topline { align-items: flex-start; flex-direction: column; }
     .loan-summary { align-items: flex-start; }

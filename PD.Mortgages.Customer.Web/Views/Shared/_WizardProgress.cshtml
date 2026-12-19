@@ -1,23 +1,49 @@
 @model int
 @{
-    var labels = new[] { "Your plans", "About you", "Your finances", "Credit check", "DIP", "Your mortgage", "Review", "Documents" };
+    var step = Math.Clamp(Model, 1, 8);
+    var stage = step <= 5 ? 1 : step <= 7 ? 2 : 3;
+    var stages = stage == 3
+        ? new[] { "Get an estimate", "Choose and apply", "Supporting documents" }
+        : new[] { "Get an estimate", "Choose and apply" };
+    var pageName = ViewData["WizardPage"] as string ?? step switch
+    {
+        1 => "Your plans",
+        2 => "About you",
+        3 => "Your finances",
+        4 => "Credit check",
+        5 => "Decision in Principle",
+        6 => "Choose a mortgage",
+        7 => "Review your application",
+        _ => "Supporting documents"
+    };
+    var next = ViewData["WizardNext"] as string ?? step switch
+    {
+        1 => "About you",
+        2 => "Your finances",
+        3 => "Credit check",
+        4 => "Decision in Principle",
+        5 => "Choose a mortgage",
+        6 => User.Identity?.IsAuthenticated == true ? "Review your application" : "Sign in or create an account",
+        7 => "Supporting documents after submission",
+        _ => null
+    };
 }
 <nav class="wizard-progress" aria-label="Application progress">
-    <div class="progress-summary">
-        <span>Step @Model of @labels.Length</span>
-        <span>@((int)Math.Round((double)Model / labels.Length * 100))% complete</span>
-    </div>
-    <div class="progress" role="progressbar" aria-label="Application progress" aria-valuenow="@Model" aria-valuemin="1" aria-valuemax="@labels.Length">
-        <div class="progress-bar" style="width: @((double)Model / labels.Length * 100)%"></div>
-    </div>
-    <ol class="step-labels">
-        @for (var index = 0; index < labels.Length; index++)
+    <ol class="stage-labels">
+        @for (var index = 0; index < stages.Length; index++)
         {
-            var stepNumber = index + 1;
-            <li class="@(stepNumber == Model ? "active" : stepNumber < Model ? "complete" : "")" aria-current="@(stepNumber == Model ? "step" : null)">
-                <span class="step-dot">@(stepNumber < Model ? "✓" : stepNumber)</span>
-                <span class="step-label">@labels[index]</span>
+            var stageNumber = index + 1;
+            <li class="@(stageNumber == stage ? "active" : stageNumber < stage ? "complete" : "")" aria-current="@(stageNumber == stage ? "step" : null)">
+                <span class="stage-dot" aria-hidden="true">@(stageNumber < stage ? "✓" : stageNumber)</span>
+                <span>@stages[index]@if (stageNumber < stage) { <span class="visually-hidden"> (completed)</span> }</span>
             </li>
         }
     </ol>
+    <div class="progress-summary">
+        <span><strong>Current:</strong> @pageName</span>
+        @if (next is not null)
+        {
+            <span><strong>Next:</strong> @next</span>
+        }
+    </div>
 </nav>

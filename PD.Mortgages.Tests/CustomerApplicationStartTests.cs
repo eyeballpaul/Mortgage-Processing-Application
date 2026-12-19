@@ -98,6 +98,22 @@ public sealed class CustomerApplicationStartTests
         var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var start = await client.PostAsync("/application/start",
             new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        var estimate = await client.GetStringAsync("/application/qualification", TestContext.Current.CancellationToken);
+        var estimateProgress = Regex.Match(estimate, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+        Assert.Contains("Get an estimate", estimateProgress);
+        Assert.Contains("Choose and apply", estimateProgress);
+        Assert.DoesNotContain("Supporting documents", estimateProgress);
+        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Get an estimate", estimateProgress);
+        Assert.Contains("Your plans", estimateProgress);
+        Assert.Contains("About you", estimateProgress);
+        Assert.DoesNotContain("% complete", estimateProgress);
+        Assert.Contains("you can upload supporting documents afterwards", estimate);
+
+        var products = await client.GetStringAsync("/application/products", TestContext.Current.CancellationToken);
+        var productProgress = Regex.Match(products, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Choose and apply", productProgress);
+        Assert.Contains(signedIn ? "Review your application" : "Sign in or create an account", productProgress);
+        Assert.DoesNotContain("Supporting documents", productProgress);
         using var selection = await client.PostAsync("/application/products", new FormUrlEncodedContent([
             new("__RequestVerificationToken", token), new("expectedVersion", "7"), new("SelectedProductId", "fixed-2")
         ]), TestContext.Current.CancellationToken);
@@ -106,10 +122,21 @@ public sealed class CustomerApplicationStartTests
         using var response = await client.GetAsync("/application/review", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var reviewProgress = Regex.Match(page, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Choose and apply", reviewProgress);
         if (signedIn)
         {
             Assert.Contains("Review your application", page);
             Assert.DoesNotContain("Your mortgage choice is ready", page);
+            Assert.Contains("Supporting documents after submission", reviewProgress);
+
+            transport.ApplicationStatus = 1;
+            var documents = await client.GetStringAsync("/application/documents", TestContext.Current.CancellationToken);
+            var documentProgress = Regex.Match(documents, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+            Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Supporting documents", documentProgress);
+            Assert.Contains("Get an estimate", documentProgress);
+            Assert.Contains("Choose and apply", documentProgress);
+            Assert.DoesNotContain("% complete", documentProgress);
         }
         else
         {
@@ -117,6 +144,7 @@ public sealed class CustomerApplicationStartTests
             Assert.Contains("You are not submitting your application yet", page);
             Assert.Contains("/account/login?returnUrl=%2Fapplication%2Freview", page);
             Assert.Contains("Back to mortgages", page);
+            Assert.Contains("Save your application, then review", reviewProgress);
             Assert.Equal(0, transport.SubmissionAttempts);
         }
     }
@@ -866,6 +894,7 @@ public sealed class CustomerApplicationStartTests
         public Guid Id { get; } = Guid.NewGuid();
         public int SubmissionAttempts { get; private set; }
         public string? ConsentRequest { get; private set; }
+        public int ApplicationStatus { get; set; }
         public bool RejectSubmission { get; init; }
         public bool ReceiptRouteUnavailable { get; set; }
         private Guid? submissionKey;
@@ -902,7 +931,7 @@ public sealed class CustomerApplicationStartTests
             }
             if (path.EndsWith("/submission-receipt", StringComparison.Ordinal))
                 return submissionKey is null || ReceiptRouteUnavailable ? new HttpResponseMessage(HttpStatusCode.NotFound) : Receipt();
-            var json = $"{{\"id\":\"{Id}\",\"version\":7,\"documents\":[],\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{{\"outcome\":0,\"requestedLoanAmount\":270000,\"assessedAtUtc\":\"2026-01-01T00:00:00Z\"}}}}";
+            var json = $"{{\"id\":\"{Id}\",\"version\":7,\"status\":{ApplicationStatus},\"documents\":[],\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{{\"outcome\":0,\"requestedLoanAmount\":270000,\"assessedAtUtc\":\"2026-01-01T00:00:00Z\"}}}}";
             return new HttpResponseMessage(request.Method == HttpMethod.Post ? HttpStatusCode.Created : HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
