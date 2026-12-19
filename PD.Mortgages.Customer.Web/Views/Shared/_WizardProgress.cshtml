@@ -1,10 +1,10 @@
 @model int
 @{
     var step = Math.Clamp(Model, 1, 8);
-    var stage = step <= 5 ? 1 : step <= 7 ? 2 : 3;
-    var stages = stage == 3
-        ? new[] { "Get an estimate", "Choose and apply", "Supporting documents" }
-        : new[] { "Get an estimate", "Choose and apply" };
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var stage = ViewData["WizardStage"] as int? ??
+        (step <= 5 ? 1 : step == 6 ? 2 : step == 7 ? (signedIn ? 4 : 3) : 5);
+    var stages = new[] { "Get an estimate", "Choose a mortgage", "Sign in & save", "Review & submit" };
     var pageName = ViewData["WizardPage"] as string ?? step switch
     {
         1 => "Your plans",
@@ -23,8 +23,8 @@
         3 => "Credit check",
         4 => "Decision in Principle",
         5 => "Choose a mortgage",
-        6 => User.Identity?.IsAuthenticated == true ? "Review your application" : "Sign in or create an account",
-        7 => "Supporting documents after submission",
+        6 => signedIn ? "Review your application" : "Sign in or create an account",
+        7 => "Submit your application",
         _ => null
     };
 }
@@ -33,9 +33,17 @@
         @for (var index = 0; index < stages.Length; index++)
         {
             var stageNumber = index + 1;
-            <li class="@(stageNumber == stage ? "active" : stageNumber < stage ? "complete" : "")" aria-current="@(stageNumber == stage ? "step" : null)">
-                <span class="stage-dot" aria-hidden="true">@(stageNumber < stage ? "✓" : stageNumber)</span>
-                <span>@stages[index]@if (stageNumber < stage) { <span class="visually-hidden"> (completed)</span> }</span>
+            var complete = stageNumber switch
+            {
+                1 => step > 5,
+                2 => step > 6,
+                3 => signedIn && stage != 3,
+                _ => step > 7
+            };
+            var active = stageNumber == stage;
+            <li class="@(active ? "active" : complete ? "complete" : "")" aria-current="@(active ? "step" : null)">
+                <span class="stage-dot" aria-hidden="true">@(complete && !active ? "✓" : stageNumber)</span>
+                <span>@stages[index]@if (complete && !active) { <span class="visually-hidden"> (completed)</span> }</span>
             </li>
         }
     </ol>
@@ -46,4 +54,8 @@
             <span><strong>Next:</strong> @next</span>
         }
     </div>
+    @if (step < 8)
+    {
+        <p class="progress-after">After submission: you can upload supporting documents.</p>
+    }
 </nav>

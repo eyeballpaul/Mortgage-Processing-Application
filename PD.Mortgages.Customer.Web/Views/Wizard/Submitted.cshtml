@@ -1,6 +1,10 @@
 @model PD.Mortgages.Application.Models.SubmissionReceiptDto
 @{
     ViewData["Title"] = "Application submitted";
+    ViewData["ShowWizardProgress"] = true;
+    ViewData["WizardStep"] = 8;
+    ViewData["WizardPage"] = "Application submitted";
+    ViewData["WizardNext"] = "Supporting documents";
 }
 <div class="wide-card">
     <p class="eyebrow">Application complete</p>

@@ -109,9 +109,11 @@ illustrative DIP and product selection before account sign-in, review and
 submission. An explanation after product selection describes sign-in, linking
 the draft and the separate submission step. Document upload follows submission.
 The demo DIP is not a lender-issued decision or a real credit check.
-Progress groups the application into estimate and application stages, showing
-the current page and what comes next. Supporting documents appear as a later
-stage after submission rather than in the initial checklist.
+Progress shows four stages: estimate, mortgage choice, sign-in and saving,
+and review and submission. It also shows the current page and what comes
+next. Signing in early can complete the account stage out of order. Supporting
+documents are described separately as an activity after submission, not as
+another upfront stage.
 
 The journey is:
 

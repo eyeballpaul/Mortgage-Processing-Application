@@ -69,7 +69,7 @@
             </nav>
         </div>
     </header>
-    @if (hasApplication && isApplicationArea)
+    @if (hasApplication && (isApplicationArea || ViewData["WizardStage"] is int) || ViewData["ShowWizardProgress"] is true)
     {
         <div class="progress-shell">
             <div class="page-container">

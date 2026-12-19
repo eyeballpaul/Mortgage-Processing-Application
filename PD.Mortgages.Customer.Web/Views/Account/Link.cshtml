@@ -2,6 +2,9 @@
     var automatic = ViewData["Automatic"] is true;
     var saveFailed = ViewData["SaveFailed"] is true;
     ViewData["Title"] = "Save your application";
+    ViewData["WizardStage"] = 3;
+    ViewData["WizardPage"] = saveFailed ? "Save not confirmed" : "Save your application";
+    ViewData["WizardNext"] = "Continue your application";
 }
 <div class="form-card">
     @if (saveFailed)

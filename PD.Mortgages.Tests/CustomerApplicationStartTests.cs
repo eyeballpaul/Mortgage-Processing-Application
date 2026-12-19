@@ -27,6 +27,13 @@ public sealed class CustomerApplicationStartTests
     private const string OperatorKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string CustomerTenant = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
+    private static string Progress(string page) =>
+        Regex.Match(page, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+
+    private static string Stage(string progress, string label) =>
+        Regex.Matches(progress, "<li\\b[^>]*>[\\s\\S]*?</li>").Select(match => match.Value)
+            .Single(item => item.Contains(label, StringComparison.Ordinal));
+
     private static void ConfigureCustomerAuthentication(IServiceCollection services)
     {
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, CustomerTestAuthenticationHandler>("CustomerTest", _ => { });
@@ -99,21 +106,28 @@ public sealed class CustomerApplicationStartTests
         using var start = await client.PostAsync("/application/start",
             new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
         var estimate = await client.GetStringAsync("/application/qualification", TestContext.Current.CancellationToken);
-        var estimateProgress = Regex.Match(estimate, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
+        var estimateProgress = Progress(estimate);
         Assert.Contains("Get an estimate", estimateProgress);
-        Assert.Contains("Choose and apply", estimateProgress);
-        Assert.DoesNotContain("Supporting documents", estimateProgress);
-        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Get an estimate", estimateProgress);
+        Assert.Contains("Choose a mortgage", estimateProgress);
+        Assert.Contains("Sign in &amp; save", estimateProgress);
+        Assert.Contains("Review &amp; submit", estimateProgress);
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(estimateProgress, "Get an estimate"));
+        Assert.DoesNotContain("class=\"complete\"", Stage(estimateProgress, "Choose a mortgage"));
+        if (signedIn)
+            Assert.Contains("class=\"complete\"", Stage(estimateProgress, "Sign in &amp; save"));
+        else
+            Assert.DoesNotContain("class=\"complete\"", Stage(estimateProgress, "Sign in &amp; save"));
         Assert.Contains("Your plans", estimateProgress);
         Assert.Contains("About you", estimateProgress);
         Assert.DoesNotContain("% complete", estimateProgress);
         Assert.Contains("you can upload supporting documents afterwards", estimate);
 
         var products = await client.GetStringAsync("/application/products", TestContext.Current.CancellationToken);
-        var productProgress = Regex.Match(products, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
-        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Choose and apply", productProgress);
+        var productProgress = Progress(products);
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(productProgress, "Choose a mortgage"));
+        Assert.Contains("class=\"complete\"", Stage(productProgress, "Get an estimate"));
         Assert.Contains(signedIn ? "Review your application" : "Sign in or create an account", productProgress);
-        Assert.DoesNotContain("Supporting documents", productProgress);
+        Assert.Contains("After submission: you can upload supporting documents.", productProgress);
         using var selection = await client.PostAsync("/application/products", new FormUrlEncodedContent([
             new("__RequestVerificationToken", token), new("expectedVersion", "7"), new("SelectedProductId", "fixed-2")
         ]), TestContext.Current.CancellationToken);
@@ -122,24 +136,27 @@ public sealed class CustomerApplicationStartTests
         using var response = await client.GetAsync("/application/review", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var reviewProgress = Regex.Match(page, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
-        Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Choose and apply", reviewProgress);
+        var reviewProgress = Progress(page);
         if (signedIn)
         {
+            Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(reviewProgress, "Review &amp; submit"));
+            Assert.Contains("class=\"complete\"", Stage(reviewProgress, "Sign in &amp; save"));
             Assert.Contains("Review your application", page);
             Assert.DoesNotContain("Your mortgage choice is ready", page);
-            Assert.Contains("Supporting documents after submission", reviewProgress);
+            Assert.Contains("Submit your application", reviewProgress);
 
             transport.ApplicationStatus = 1;
             var documents = await client.GetStringAsync("/application/documents", TestContext.Current.CancellationToken);
-            var documentProgress = Regex.Match(documents, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
-            Assert.Matches("class=\"active\" aria-current=\"step\"[\\s\\S]*?Supporting documents", documentProgress);
-            Assert.Contains("Get an estimate", documentProgress);
-            Assert.Contains("Choose and apply", documentProgress);
+            var documentProgress = Progress(documents);
+            Assert.Contains("class=\"complete\"", Stage(documentProgress, "Review &amp; submit"));
+            Assert.Contains("Current:</strong> Supporting documents", documentProgress);
+            Assert.DoesNotContain("aria-current=\"step\"", documentProgress);
             Assert.DoesNotContain("% complete", documentProgress);
         }
         else
         {
+            Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(reviewProgress, "Sign in &amp; save"));
+            Assert.DoesNotContain("class=\"complete\"", Stage(reviewProgress, "Review &amp; submit"));
             Assert.Contains("Your mortgage choice is ready", page);
             Assert.Contains("You are not submitting your application yet", page);
             Assert.Contains("/account/login-and-save", page);
@@ -320,6 +337,11 @@ public sealed class CustomerApplicationStartTests
         var page = await client.GetStringAsync(continuation, TestContext.Current.CancellationToken);
         Assert.Contains("data-automatic=\"true\"", page);
         Assert.Contains("/js/save-account.js", page);
+        var savingProgress = Progress(page);
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(savingProgress, "Sign in &amp; save"));
+        Assert.DoesNotContain("class=\"complete\"", Stage(savingProgress, "Get an estimate"));
+        Assert.DoesNotContain("class=\"complete\"", Stage(savingProgress, "Choose a mortgage"));
+        Assert.Contains("Continue your application", savingProgress);
         Assert.Empty(accounts.Linked);
         token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
 
@@ -329,6 +351,7 @@ public sealed class CustomerApplicationStartTests
         var retryPage = await failure.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("Try saving again", retryPage);
         Assert.Contains("Do not sign out", retryPage);
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(Progress(retryPage), "Sign in &amp; save"));
         Assert.DoesNotContain("/js/save-account.js", retryPage);
         Assert.Empty(accounts.Linked);
         Assert.Contains("data-automatic=\"false\"", await client.GetStringAsync(continuation, TestContext.Current.CancellationToken));
@@ -339,8 +362,9 @@ public sealed class CustomerApplicationStartTests
         Assert.Equal("/application/review", retry.Headers.Location?.OriginalString);
         Assert.Equal(transport.Id, Assert.Single(accounts.Linked));
         Assert.Equal(0, transport.SubmissionAttempts);
-        Assert.Contains("Your application has been saved to your account. It has not been submitted.",
-            await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken));
+        var savedReview = await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken);
+        Assert.Contains("Your application has been saved to your account. It has not been submitted.", savedReview);
+        Assert.Contains("class=\"complete\"", Stage(Progress(savedReview), "Sign in &amp; save"));
     }
 
     [Fact]
@@ -695,7 +719,12 @@ public sealed class CustomerApplicationStartTests
         using var recovery = returnHome
             ? await client.GetAsync("/", TestContext.Current.CancellationToken) : await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
         Assert.Equal("/application/submitted", recovery.Headers.Location?.OriginalString);
-        Assert.Contains(transport.Id.ToString(), await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken));
+        var submitted = await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken);
+        Assert.Contains(transport.Id.ToString(), submitted);
+        var submittedProgress = Progress(submitted);
+        Assert.Contains("class=\"complete\"", Stage(submittedProgress, "Review &amp; submit"));
+        Assert.Contains("Current:</strong> Application submitted", submittedProgress);
+        Assert.Contains("Next:</strong> Supporting documents", submittedProgress);
         Assert.Equal(returnHome ? 1 : 2, transport.SubmissionAttempts);
     }
 
