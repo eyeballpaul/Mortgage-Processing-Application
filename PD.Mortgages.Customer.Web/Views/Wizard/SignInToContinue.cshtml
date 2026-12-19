@@ -2,12 +2,12 @@
     ViewData["Title"] = "Continue your application";
     ViewData["WizardStep"] = 7;
     ViewData["WizardPage"] = "Sign in or create an account";
-    ViewData["WizardNext"] = "Save your application, then review";
+    ViewData["WizardNext"] = "Review your application";
 }
 <div class="form-card">
     <p class="eyebrow">Next · Review your application</p>
     <h1>Your mortgage choice is ready</h1>
-    <p>To continue, sign in or create an account. You can then save this application to your account and review your details.</p>
+    <p>Sign in or create an account to save your application and continue to review. Make sure you use your own account, especially on a shared device.</p>
     <div class="notice-box">
         <strong>You are not submitting your application yet</strong>
         <p class="mb-0">You will have a chance to check everything before choosing whether to submit.</p>
@@ -15,6 +15,9 @@
     <p class="text-secondary mt-3">Until you save it to an account, your draft depends on this browser session.</p>
     <div class="form-actions">
         <a class="btn btn-outline-secondary btn-lg" asp-action="Products">Back to mortgages</a>
-        <a class="btn btn-primary btn-lg" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Review", "Wizard")">Sign in or create an account</a>
+        <form asp-controller="Account" asp-action="LoginAndSave" method="post">
+            <input type="hidden" name="returnUrl" value="@Url.Action("Review", "Wizard")" />
+            <button class="btn btn-primary btn-lg" type="submit">Sign in or create an account</button>
+        </form>
     </div>
 </div>

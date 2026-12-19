@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Web.Services;
+using System.Security.Claims;
 
 namespace PD.Mortgages.Web.Controllers;
 
@@ -13,25 +14,36 @@ namespace PD.Mortgages.Web.Controllers;
 public sealed class AccountController(
     IConfiguration configuration,
     IWizardSession session,
-    ICustomerAccountService accounts) : Controller
+    ICustomerAccountService accounts,
+    ILogger<AccountController> logger) : Controller
 {
     [HttpGet("login")]
-    public IActionResult Login(string? returnUrl = null)
+    public IActionResult Login(string? returnUrl = null, Guid? linkToken = null)
     {
         if (!configuration.GetValue<bool>("CustomerIdentity:Enabled"))
             return StatusCode(503, "Customer sign-in is not configured. Contact the deployment administrator.");
         var destination = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Applications))!;
-        var attach = Url.Action(nameof(Link), new { returnUrl = destination })!;
+        var attach = Url.Action(nameof(Link), new
+        {
+            returnUrl = destination,
+            linkToken = session.IsPendingAccountLink(linkToken) ? linkToken : null
+        })!;
         if (User.Identity?.IsAuthenticated == true)
             return LocalRedirect(attach);
         return Challenge(new AuthenticationProperties { RedirectUri = attach }, OpenIdConnectDefaults.AuthenticationScheme);
     }
 
+    [HttpPost("login-and-save")]
+    [ValidateAntiForgeryToken]
+    public IActionResult LoginAndSave(string? returnUrl = null) =>
+        Login(returnUrl, session.BeginAccountLink());
+
     [Authorize]
     [HttpGet("link")]
-    public IActionResult Link(string? returnUrl = null)
+    public IActionResult Link(string? returnUrl = null, Guid? linkToken = null)
     {
         ViewData["ReturnUrl"] = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Action(nameof(Applications));
+        ViewData["Automatic"] = session.IsPendingAccountLink(linkToken);
         return session.CurrentApplicationId is null
             ? LocalRedirect((string)ViewData["ReturnUrl"]!)
             : View();
@@ -43,8 +55,40 @@ public sealed class AccountController(
     public async Task<IActionResult> LinkDraft(string? returnUrl, CancellationToken cancellationToken)
     {
         var destination = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Applications))!;
+        session.ClearPendingAccountLink();
         if (session.CurrentApplicationId is Guid id)
-            await accounts.TransferAsync(id, cancellationToken);
+        {
+            try
+            {
+                await accounts.TransferAsync(id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or UnauthorizedAccessException or
+                MortgageConcurrencyException or KeyNotFoundException ||
+                exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Could not confirm the customer draft was saved to the account.");
+                Response.StatusCode = exception switch
+                {
+                    UnauthorizedAccessException => StatusCodes.Status403Forbidden,
+                    MortgageConcurrencyException => StatusCodes.Status409Conflict,
+                    KeyNotFoundException => StatusCodes.Status404NotFound,
+                    _ => StatusCodes.Status503ServiceUnavailable
+                };
+                ViewData["ReturnUrl"] = destination;
+                ViewData["SaveFailed"] = true;
+                ViewData["SaveError"] = exception is UnauthorizedAccessException
+                    ? "This application may not be available to the account you signed in with. Contact support before continuing."
+                    : exception is KeyNotFoundException
+                        ? "We could not find this application. Contact support before continuing."
+                        : "Please try saving again.";
+                return View("Link");
+            }
+
+            var account = User.FindFirstValue("preferred_username") ?? User.FindFirstValue(ClaimTypes.Email);
+            TempData["Notice"] = string.IsNullOrWhiteSpace(account)
+                ? "Your application has been saved to your account. It has not been submitted."
+                : $"Your application has been saved to {account}. It has not been submitted.";
+        }
         return LocalRedirect(destination);
     }
 

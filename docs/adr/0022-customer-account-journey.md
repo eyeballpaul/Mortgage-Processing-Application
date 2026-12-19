@@ -7,8 +7,10 @@
 
 Allow anonymous assessment, illustrative DIP and product selection. Require
 sign-in with a separate Microsoft Entra External ID customer tenant before
-review and explicit submission. An antiforgery-protected confirmation links
-the browser's draft to the signed-in account; sign-in alone does not submit.
+review and explicit submission. When the customer chooses sign-in to save, an
+antiforgery-protected request automatically links the browser's draft to the
+signed-in account; without JavaScript, the customer can continue manually.
+Saving does not submit the application.
 Use validated tenant and object IDs, not email, as the durable owner identity.
 The trusted customer web workload asserts that identity to the internal API.
 
@@ -25,9 +27,10 @@ staff visibility are enforced by the API, not just the UI. A tenant, user
 flow and application registration must be configured separately; without
 them the account and submission journey is unavailable.
 
-Registration, sign-in and linking one draft were exercised against a live
-external tenant on 19 December 2026. Sign-out, cross-account isolation,
-submission and document uploads still require end-to-end live validation.
+Registration, sign-in and manual linking of one draft were exercised against
+a live external tenant on 19 December 2026. The automatic hand-off, failure
+recovery, sign-out, cross-account isolation, submission and document uploads
+still require end-to-end live validation.
 This prototype is not approved for real customer data: MFA and recovery,
 privacy and retention controls, abuse prevention and malware scanning need
 separate production design and validation.

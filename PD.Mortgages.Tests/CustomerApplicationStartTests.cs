@@ -142,9 +142,10 @@ public sealed class CustomerApplicationStartTests
         {
             Assert.Contains("Your mortgage choice is ready", page);
             Assert.Contains("You are not submitting your application yet", page);
-            Assert.Contains("/account/login?returnUrl=%2Fapplication%2Freview", page);
+            Assert.Contains("/account/login-and-save", page);
+            Assert.Contains("name=\"returnUrl\" value=\"/application/review\"", page);
             Assert.Contains("Back to mortgages", page);
-            Assert.Contains("Save your application, then review", reviewProgress);
+            Assert.Contains("Review your application", reviewProgress);
             Assert.Equal(0, transport.SubmissionAttempts);
         }
     }
@@ -220,7 +221,8 @@ public sealed class CustomerApplicationStartTests
         }
         else
         {
-            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Contains("could not confirm", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             Assert.Null(transport.Account);
             Assert.Null(transport.LinkedId);
         }
@@ -245,6 +247,100 @@ public sealed class CustomerApplicationStartTests
                 Content = new StringContent($"{{\"id\":\"{Id}\",\"documents\":[]}}", Encoding.UTF8, "application/json")
             });
         }
+    }
+
+    private sealed class TestOpenIdConnectHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
+            Task.FromResult(AuthenticateResult.NoResult());
+
+        protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+        {
+            Response.Redirect(properties.RedirectUri!);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task SignInAutomaticallyContinuesSavingAndAllowsRetryAfterFailure()
+    {
+        var transport = new LostSubmissionHandler();
+        var accounts = new TestAccounts { FailNextTransfer = true };
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:Enabled"] = "true",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant,
+                    ["CustomerIdentity:ClientId"] = "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                    ["CustomerIdentity:ClientSecret"] = "test-client-secret",
+                    ["CustomerIdentity:Instance"] = "https://example.ciamlogin.com/"
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.AddAuthentication()
+                    .AddScheme<AuthenticationSchemeOptions, MappedCustomerTestAuthenticationHandler>("MappedCustomerTest", _ => { })
+                    .AddScheme<AuthenticationSchemeOptions, TestOpenIdConnectHandler>("OpenIdConnect", _ => { });
+                services.PostConfigure<AuthenticationOptions>(options =>
+                {
+                    options.DefaultAuthenticateScheme = "MappedCustomerTest";
+                    options.DefaultChallengeScheme = "MappedCustomerTest";
+                });
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+                services.AddSingleton<ICustomerAccountService>(accounts);
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var home = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(home, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var start = await client.PostAsync("/application/start",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        using var noToken = await client.PostAsync("/account/login-and-save", null, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+
+        using var signIn = await client.PostAsync("/account/login-and-save", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("returnUrl", "/application/review")]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, signIn.StatusCode);
+        var continuation = signIn.Headers.Location!.OriginalString;
+        Assert.StartsWith("/account/link?", continuation);
+        Assert.Contains("linkToken=", continuation);
+        Assert.Empty(accounts.Linked);
+
+        client.DefaultRequestHeaders.Add("X-Test-Sign-In", "true");
+        var unrequested = await client.GetStringAsync("/account/link?linkToken=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            TestContext.Current.CancellationToken);
+        Assert.Contains("data-automatic=\"false\"", unrequested);
+        var page = await client.GetStringAsync(continuation, TestContext.Current.CancellationToken);
+        Assert.Contains("data-automatic=\"true\"", page);
+        Assert.Contains("/js/save-account.js", page);
+        Assert.Empty(accounts.Linked);
+        token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+
+        using var failure = await client.PostAsync("/account/link", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("returnUrl", "/application/review")]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failure.StatusCode);
+        var retryPage = await failure.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("Try saving again", retryPage);
+        Assert.Contains("Do not sign out", retryPage);
+        Assert.DoesNotContain("/js/save-account.js", retryPage);
+        Assert.Empty(accounts.Linked);
+        Assert.Contains("data-automatic=\"false\"", await client.GetStringAsync(continuation, TestContext.Current.CancellationToken));
+
+        token = Regex.Match(retryPage, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var retry = await client.PostAsync("/account/link", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("returnUrl", "/application/review")]), TestContext.Current.CancellationToken);
+        Assert.Equal("/application/review", retry.Headers.Location?.OriginalString);
+        Assert.Equal(transport.Id, Assert.Single(accounts.Linked));
+        Assert.Equal(0, transport.SubmissionAttempts);
+        Assert.Contains("Your application has been saved to your account. It has not been submitted.",
+            await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -293,8 +389,14 @@ public sealed class CustomerApplicationStartTests
     private sealed class TestAccounts : ICustomerAccountService
     {
         public List<Guid> Linked { get; } = [];
+        public bool FailNextTransfer { get; set; }
         public Task TransferAsync(Guid applicationId, CancellationToken cancellationToken = default)
         {
+            if (FailNextTransfer)
+            {
+                FailNextTransfer = false;
+                throw new HttpRequestException("Temporary failure");
+            }
             Linked.Add(applicationId);
             return Task.CompletedTask;
         }
@@ -744,7 +846,7 @@ public sealed class CustomerApplicationStartTests
         using var start = await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
         using var save = await client.PostAsync("/application/save-progress", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("step", "3")]), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Redirect, save.StatusCode);
-        Assert.Equal("/account/login?returnUrl=%2Fapplication%2Fresume", save.Headers.Location?.OriginalString);
+        Assert.StartsWith("/account/login?returnUrl=%2Fapplication%2Fresume&linkToken=", save.Headers.Location?.OriginalString);
         Assert.Equal(1, transport.ReadCount);
     }
 

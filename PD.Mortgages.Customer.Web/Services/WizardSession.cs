@@ -10,6 +10,7 @@ public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IW
     private const string PendingSubmissionSessionKey = "PendingSubmissionKey";
     private const string ReceiptApplicationSessionKey = "ReceiptApplicationId";
     private const string ReceiptKeySessionKey = "ReceiptKey";
+    private const string PendingAccountLinkSessionKey = "PendingAccountLink";
 
     private ISession Session => httpContextAccessor.HttpContext?.Session
         ?? throw new InvalidOperationException("An active HTTP session is required.");
@@ -21,6 +22,21 @@ public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IW
     public Guid? PendingSubmissionKey => ReadGuid(PendingSubmissionSessionKey);
     public Guid? ReceiptApplicationId => ReadGuid(ReceiptApplicationSessionKey);
     public Guid? ReceiptKey => ReadGuid(ReceiptKeySessionKey);
+
+    public Guid? BeginAccountLink()
+    {
+        ClearPendingAccountLink();
+        if (CurrentApplicationId is not Guid applicationId) return null;
+        var token = Guid.NewGuid();
+        Session.SetString(PendingAccountLinkSessionKey, $"{applicationId:D}:{token:D}");
+        return token;
+    }
+
+    public bool IsPendingAccountLink(Guid? token) =>
+        token is Guid value && CurrentApplicationId is Guid id &&
+        Session.GetString(PendingAccountLinkSessionKey) == $"{id:D}:{value:D}";
+
+    public void ClearPendingAccountLink() => Session.Remove(PendingAccountLinkSessionKey);
 
     public Guid GetOrCreateSubmissionKey()
     {
@@ -37,6 +53,7 @@ public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IW
         Session.Remove(ApplicationSessionKey);
         Session.Remove(StepSessionKey);
         Session.Remove(PendingSubmissionSessionKey);
+        ClearPendingAccountLink();
     }
 
     public void ClearReceipt()
@@ -67,6 +84,7 @@ public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IW
         Session.SetString(ApplicationSessionKey, applicationId.ToString());
         Session.SetInt32(StepSessionKey, step);
         Session.Remove(PendingSubmissionSessionKey);
+        ClearPendingAccountLink();
     }
 
     public void SetStep(int step) => Session.SetInt32(StepSessionKey, Math.Clamp(step, 1, 8));
@@ -77,6 +95,7 @@ public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IW
         Session.Remove(StepSessionKey);
         Session.Remove(ActorSessionKey);
         Session.Remove(PendingSubmissionSessionKey);
+        ClearPendingAccountLink();
         ClearReceipt();
     }
 }

@@ -94,7 +94,11 @@ public sealed class WizardController(
 
         wizardSession.SetStep(step);
         if (User.Identity?.IsAuthenticated != true)
-            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Resume)) });
+            return RedirectToAction("Login", "Account", new
+            {
+                returnUrl = Url.Action(nameof(Resume)),
+                linkToken = wizardSession.BeginAccountLink()
+            });
         TempData["Notice"] = "Your application is saved to your account.";
         return RedirectToStep(Math.Clamp(step, 1, 8));
     }

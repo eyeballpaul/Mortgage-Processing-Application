@@ -8,6 +8,9 @@ public interface IWizardSession
     Guid? PendingSubmissionKey { get; }
     Guid? ReceiptApplicationId { get; }
     Guid? ReceiptKey { get; }
+    Guid? BeginAccountLink();
+    bool IsPendingAccountLink(Guid? token);
+    void ClearPendingAccountLink();
     Guid GetOrCreateSubmissionKey();
     void CompleteSubmission(Guid applicationId, Guid submissionKey);
     void ClearReceipt();

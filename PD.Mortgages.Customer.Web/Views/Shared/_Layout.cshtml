@@ -47,7 +47,17 @@
                 }
                 else
                 {
-                    <a asp-controller="Account" asp-action="Login">Sign in / register</a>
+                    @if (hasApplication)
+                    {
+                        <form asp-controller="Account" asp-action="LoginAndSave" method="post" class="header-sign-in">
+                            <input type="hidden" name="returnUrl" value="@Url.Action("Resume", "Wizard")" />
+                            <button type="submit">Sign in / register</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a asp-controller="Account" asp-action="Login">Sign in / register</a>
+                    }
                 }
                 @if (hasApplication && isApplicationArea)
                 {

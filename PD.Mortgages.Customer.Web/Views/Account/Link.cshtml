@@ -1,11 +1,33 @@
 @{
+    var automatic = ViewData["Automatic"] is true;
+    var saveFailed = ViewData["SaveFailed"] is true;
     ViewData["Title"] = "Save your application";
 }
 <div class="form-card">
-    <h1>Save this application to your account</h1>
-    <p>Link the application in this browser to the account you just signed in with. This does not submit it.</p>
-    <form asp-action="LinkDraft" method="post">
+    @if (saveFailed)
+    {
+        <h1>We could not confirm your application was saved</h1>
+        <p>@ViewData["SaveError"] Your application has not been submitted. Do not sign out or close this browser until saving succeeds.</p>
+    }
+    else if (automatic)
+    {
+        <h1>Saving your application</h1>
+        <p>We are saving your application to the account you signed in with. This does not submit it.</p>
+        <noscript><p>Select Continue to save your application.</p></noscript>
+    }
+    else
+    {
+        <h1>Save this application to your account</h1>
+        <p>Save the application in this browser to the account you signed in with. This does not submit it.</p>
+    }
+    <form asp-action="LinkDraft" method="post" id="save-account-form" data-automatic="@automatic.ToString().ToLowerInvariant()">
         <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
-        <button class="btn btn-primary" type="submit">Save to my account</button>
+        <button class="btn btn-primary" type="submit">@(saveFailed ? "Try saving again" : "Continue")</button>
     </form>
 </div>
+@section Scripts {
+    @if (automatic)
+    {
+        <script src="~/js/save-account.js" asp-append-version="true"></script>
+    }
+}

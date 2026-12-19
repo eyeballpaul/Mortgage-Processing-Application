@@ -84,7 +84,7 @@ deployment rather than relying on an estimated startup time.
 ## Authentication
 
 Customers may start anonymously; a random server-side session actor owns the
-draft until the customer explicitly links it to their signed-in account.
+draft until it is saved to their signed-in account.
 The customer app uses a separate Entra External ID tenant and calls the
 Mortgage API using its managed identity and `MortgageCustomer` application
 role. Only the trusted customer web workload can assert the account identity.
@@ -94,7 +94,7 @@ Development. Browser-supplied identity or role headers are not accepted.
 
 ## Authorization
 
-- The anonymous session owns its draft; after explicit linking, the account owns it
+- The anonymous session owns its draft; after linking, the account owns it
 - Customers can reopen their submitted applications and upload documents
 - Submission is idempotent for the same owner, attempt key and application version
 - A 24-hour receipt exposes only a reference and submission time
@@ -121,9 +121,12 @@ The journey is:
    anonymous draft depends on the current browser session and can be lost.
 2. Before progressing to submission, require sign-in or registration with a
    separate Microsoft Entra External ID customer tenant using email and
-   password. Staff continue using the existing workforce tenant. Link a draft
-   only after verifying control of its active session and the authenticated
-   account; matching an email address alone is not proof of ownership.
+   password. Staff continue using the existing workforce tenant. After the
+   customer chooses sign-in to save, the draft is linked automatically; without
+   JavaScript, the customer can continue manually. A failed or uncertain save
+   offers a retry without clearing the browser session. Link only after
+   verifying control of the active session and authenticated account; matching
+   an email address alone is not proof of ownership.
 3. Show a review page and require an explicit submit action. Registering or
    signing in must not itself submit the application.
 4. After submission, allow the signed-in customer to upload documents, return
@@ -142,6 +145,9 @@ application and document operations, and a safe retry path. Preserve the
 distinction between an application being submitted and its documents being
 complete. Existing anonymous data is not required to be migrated for the
 prototype reset.
+
+The earlier manual linking flow was exercised with a live external tenant.
+The automatic hand-off and failure recovery still require live validation.
 
 ## Configure customer sign-in
 
