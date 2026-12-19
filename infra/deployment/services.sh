@@ -165,7 +165,11 @@ run_bootstrap_job() {
     status="$(az containerapp job execution show --name "$job" --resource-group "$group" \
       --job-execution-name "$execution" --query properties.status --output tsv)" || return 1
     case "$status" in
-      Succeeded) return 0 ;;
+      Succeeded)
+        if [[ -n "${BOOTSTRAP_EXECUTION_FILE:-}" ]]; then
+          printf '%s\n' "$execution" > "$BOOTSTRAP_EXECUTION_FILE"
+        fi
+        return 0 ;;
       Failed|Stopped|Degraded)
         echo "Database bootstrap execution $execution ended with status $status. Inspect the job logs in Azure." >&2
         return 1 ;;

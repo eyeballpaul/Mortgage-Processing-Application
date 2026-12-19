@@ -297,7 +297,12 @@ the reconciliation workflow below; it preserves the saved mode. See
 Creation validates the retained identities and selected mode, deploys the full
 foundation and apps, and initializes deployment-stack ownership. It rebuilds
 all eight images and runs database bootstrap, without requiring a successful
-push build. Deploy changes requires existing stack ownership and a successful
+push build. GitHub creation deploys immutable image digests and verifies the
+running images before recording their commit-and-digest baselines. Local
+interactive creation uses `latest` and remains conservative on the next
+update. The first reconciliation after creation may rerun bootstrap because
+the foundation migration baseline is not assumed from creation.
+Deploy changes requires existing stack ownership and a successful
 push build, then plans selective updates. Both paths use the same pipeline stage
 order: foundation, image builds, database bootstrap, applications and
 finalization. They share the image builder and stack-application operations,
@@ -389,11 +394,10 @@ migration first, split the change into stages so its prerequisites are ready.
 1. Make and test changes locally. Review dependencies between services,
    configuration, identities and database changes. Commit and push to `main`.
 2. In GitHub open **Actions → Build, test and security checks → Run workflow**,
-   select `main`, and start the run. Wait for all jobs to succeed. Open its **Summary** and
+   select `main` and `all`, and start the run. Wait for all jobs to succeed. Open its **Summary** and
    find **Application deployment plan**. Each app says `deploy`, `unchanged`
-   or `missing`, with a reason. The build job builds images for planned and
-   missing apps and,
-   when bootstrap inputs may have changed, a bootstrap image. Digests and the
+   or `missing`, with a reason. The `all` build produces all eight images,
+   including bootstrap. Digests and the
    plan are saved as artifacts. Pull requests run checks but do not publish
    images or create a release plan.
 3. Check every row. The plan compares each app's recorded deployment commit,
@@ -405,7 +409,7 @@ migration first, split the change into stages so its prerequisites are ready.
    foundation stacks. Use the one-button reconciliation for existing
    stack-managed infrastructure. The plan is not proof of schema compatibility
    or app health.
-4. The first plan after creation or after upgrading from the old workflow may
+4. The first plan after local interactive creation or upgrading from the old workflow may
    say `deploy` for **all seven apps**: their previous images lack verified
    commit-and-digest markers. This conservative fallback can rebuild and
    update unchanged apps; review it before proceeding. After successful
@@ -422,11 +426,16 @@ migration first, split the change into stages so its prerequisites are ready.
    create the prototype first. To build **all eight** images (seven apps and
    the database-bootstrap job) for the current
    `main` commit, choose **Actions → Build, test and security checks → Run
-   workflow → main → Run workflow** and wait for success. Do this after
+   workflow → main**, select `all`, and run it. Do this after
    recreating the registry, or when an incremental run did not build the
    target you want. Builds and stored images incur charges.
    If metadata access fails, check the
    [registry permission](azure-on-demand-setup.md#check-registry-access-for-image-digests).
+   To build just one existing app for **Deploy one prototype target**, select
+   that app instead of `all`. Tests still run, and the resulting manifest has
+   only that app; it does not contain a reviewed application plan or a database
+   bootstrap image. Review shared dependencies, configuration and migrations
+   before releasing it. Use `all` when a reviewed plan is needed.
 6. Open the successful build run and copy its numeric run ID from the URL
    (`.../actions/runs/<run-id>`). The target must be listed in its manifest;
    an unchanged app may require an earlier successful build run or a full build.

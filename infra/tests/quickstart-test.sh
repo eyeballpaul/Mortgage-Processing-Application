@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 # Configure the test inputs or expected state for the scenario under test.
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/mortgage-quickstart-test.XXXXXXXX")"
 # Set up or clean the isolated resources required by this test scenario.
-trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json" "$test_dir/mode"; rmdir "$test_dir"' EXIT
+trap 'rm -f -- "$test_dir/az" "$test_dir/gh" "$test_dir/git" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3" "$test_dir/log" "$test_dir/output" "$test_dir/roles" "$test_dir/staff" "$test_dir/setup.json" "$test_dir/mode" "$test_dir/manifest.json" "$test_dir/execution"; rmdir "$test_dir"' EXIT
 
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$test_dir/az" <<'MOCK'
@@ -23,6 +23,9 @@ case "$*" in
   "account show --query tenantId --output tsv") echo "tenant-id" ;;
   "ad signed-in-user show --query id --output tsv") echo "user-id" ;;
   "group exists --name test-rg --output tsv") echo "${TEST_GROUP_EXISTS:-true}" ;;
+  "resource list --resource-group test-rg --resource-type Microsoft.ContainerRegistry/registries "*) echo '[{"name":"registryname"}]' ;;
+  "acr show "*) echo registry.example ;;
+  "acr repository show "*) echo "${TEST_IMAGE_DIGEST:-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" ;;
   "group show --name test-rg --query id --output tsv") echo /subscriptions/subscription-id/resourceGroups/test-rg ;;
   "group show --name test-rg --output json")
     jq -cn --arg mode "$(cat "$TEST_STATE/mode")" \
@@ -88,6 +91,16 @@ case "$*" in
             .parameters.customerIdentityClientId.value == "customer-client" and
             .parameters.customerIdentityInstance.value == "https://example.ciamlogin.com/" and
             .parameters.customerIdentityClientSecret.value == "customer-test-secret"' "$parameter_file" >/dev/null
+        fi
+        if [[ "${CREATE_IMMUTABLE_IMAGES:-false}" == true && ( "$*" == *"deployBootstrap=true"* || "$*" == *"deployApps=true"* ) ]]; then
+          jq -e '.parameters.imageRefs.value as $refs |
+            ({"database-bootstrap":"database-bootstrap","products-api":"products-api",
+              "eligibility-api":"eligibility-api","mortgage-api":"mortgages-api",
+              "notifications-worker":"notifications-worker","outbox-publisher":"outbox-publisher",
+              "mortgages-web":"mortgages-web","staff-web":"mortgages-staff-web"}) as $repos |
+            ($refs | keys) == ($repos | keys) and
+            all($repos | to_entries[]; $refs[.key] == ("registry.example/" + .value + "@sha256:" + ("a" * 64)))' \
+            "$parameter_file" >/dev/null
         fi
         if [[ "$*" == *"deployApps=true"* && "${TEST_WEB_DOMAIN:-false}" == true ]]; then
           jq -e '.parameters.staffCustomDomains.value == [{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}] and .parameters.customerCustomDomains.value == []' "$parameter_file" >/dev/null
@@ -214,8 +227,15 @@ echo "python3 $*" >> "$TEST_LOG"
 if [[ "$1" == -c ]]; then echo 1234; exit 0; fi
 [[ "$*" == "infra/document-analysis/train-classifier.py" ]] && [[ "${TEST_FAIL_TRAINING:-false}" != true ]]
 MOCK
+export TEST_REAL_GIT="$(command -v git)"
+cat > "$test_dir/git" <<'MOCK'
+#!/usr/bin/env bash
+if [[ "${TEST_CLEAN_CHECKOUT:-false}" == true && "$*" == 'status --porcelain --untracked-files=all' ]]; then exit 0; fi
+if [[ "${TEST_DIRTY_CHECKOUT:-false}" == true && "$*" == 'status --porcelain --untracked-files=all' ]]; then echo ' M changed'; exit 0; fi
+exec "$TEST_REAL_GIT" "$@"
+MOCK
 # Set up or clean the isolated resources required by this test scenario.
-chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3"
+chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/git" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir"
 if CUSTOMER_IDENTITY_TENANT_ID=tenant bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
@@ -615,6 +635,40 @@ if grep -Eq '^gh |^rest --method post|^group create' "$TEST_LOG"; then
   echo "Unattended deployment changed GitHub, group, or app-role configuration." >&2;
     # Fail this scenario immediately when its expected safety property is violated.
     exit 1
+fi
+
+reset_state
+CREATE_IMMUTABLE_IMAGES=true TEST_CLEAN_CHECKOUT=true TEST_AUTOMATED_ASSIGNMENT=true \
+  GITHUB_SHA="$(git rev-parse HEAD)" RELEASE_MANIFEST="$test_dir/manifest.json" \
+  BOOTSTRAP_EXECUTION_FILE="$test_dir/execution" \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output"
+[[ "$(grep -c '^acr build ' "$TEST_LOG")" == 8 ]]
+jq -e '.images | length == 8' "$test_dir/manifest.json" >/dev/null
+[[ "$(cat "$test_dir/execution")" == job-execution ]]
+rm -f -- "$test_dir/manifest.json" "$test_dir/execution"
+reset_state
+if CREATE_IMMUTABLE_IMAGES=true TEST_DIRTY_CHECKOUT=true TEST_AUTOMATED_ASSIGNMENT=true \
+  GITHUB_SHA="$(git rev-parse HEAD)" RELEASE_MANIFEST="$test_dir/manifest.json" \
+  BOOTSTRAP_EXECUTION_FILE="$test_dir/execution" \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Immutable creation accepted a dirty checkout." >&2
+  exit 1
+fi
+if grep -q '^deployment group create' "$TEST_LOG"; then
+  echo "A dirty checkout started deployment." >&2
+  exit 1
+fi
+reset_state
+if CREATE_IMMUTABLE_IMAGES=true TEST_CLEAN_CHECKOUT=true TEST_AUTOMATED_ASSIGNMENT=true \
+  TEST_IMAGE_DIGEST=invalid GITHUB_SHA="$(git rev-parse HEAD)" RELEASE_MANIFEST="$test_dir/manifest.json" \
+  BOOTSTRAP_EXECUTION_FILE="$test_dir/execution" \
+  bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Immutable creation accepted an invalid image digest." >&2
+  exit 1
+fi
+if grep -Eq '^deployment group create --name mortgage-(bootstrap|apps)' "$TEST_LOG"; then
+  echo "Bootstrap or applications were deployed with an invalid image digest." >&2
+  exit 1
 fi
 
 # Training failure must stop deployment before applications are changed.

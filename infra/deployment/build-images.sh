@@ -15,6 +15,13 @@ case "$#:${1:-}" in
 esac
 
 if [[ "$policy" == verified ]]; then
+if [[ -n "${BUILD_TARGET:-}" && "$BUILD_TARGET" != all ]]; then
+  case "$BUILD_TARGET" in
+    products-api|eligibility-api|mortgage-api|mortgages-web|staff-web|notifications-worker|outbox-publisher)
+      services=("$BUILD_TARGET") ;;
+    *) echo "Invalid individual image target." >&2; exit 1 ;;
+  esac
+fi
 # Fail fast when required configuration is unavailable for container image build process.
 : "${AZURE_RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
 # Fail fast when required configuration is unavailable for container image build process.
@@ -76,7 +83,9 @@ for service in "${services[@]}"; do
   # Capture the validated build for subsequent container image build process steps.
   build=true
   # Gate container image build process on the prerequisite expressed in this condition.
-  if [[ "${BUILD_ALL:-false}" != true && -n "${APP_PLAN:-}" && -f "$APP_PLAN" ]]; then
+  if [[ -n "${BUILD_TARGET:-}" && "$BUILD_TARGET" != all ]]; then
+    build=true
+  elif [[ "${BUILD_ALL:-false}" != true && -n "${APP_PLAN:-}" && -f "$APP_PLAN" ]]; then
     # Gate container image build process on the prerequisite expressed in this condition.
     if [[ "$service" == database-bootstrap ]]; then
       # Capture the validated build for subsequent container image build process steps.

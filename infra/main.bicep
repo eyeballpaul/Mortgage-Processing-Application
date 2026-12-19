@@ -118,6 +118,7 @@ param resendDailyLimit int = 10
 @description('Image tag produced by the pipeline.')
 // Image tag used when an immutable image reference is not supplied.
 param imageTag string = 'latest'
+param imageRefs object = {}
 
 // The directory object ID, not application client ID, allowed to push images.
 @description('Object ID of the user or service principal granted AcrPush.')
@@ -277,6 +278,7 @@ module databaseBootstrap './apps/database-bootstrap.bicep' = if (deployBootstrap
     environmentName: containerAppEnvironmentName
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'database-bootstrap'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -313,6 +315,7 @@ module outboxPublisher './apps/outbox-publisher.bicep' = if (deployApps) {
     serviceBusQueueName: foundation.outputs.serviceBusQueueName
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'outbox-publisher'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -357,6 +360,7 @@ module notificationsWorker './apps/notifications-worker.bicep' = if (deployApps)
     resendDailyLimit: resendDailyLimit
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'notifications-worker'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -393,6 +397,7 @@ module productsApi './apps/products-api.bicep' = if (deployApps) {
     otlpProtocol: otlpProtocol
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'products-api'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -425,6 +430,7 @@ module eligibilityApi './apps/eligibility-api.bicep' = if (deployApps) {
     registryServer: foundation.outputs.registryServer
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'eligibility-api'] ?? ''
     // Passes metadata applied to deployed resources.
     tags: foundation.outputs.tags
     // Passes optional endpoint receiving OpenTelemetry exports.
@@ -489,6 +495,7 @@ module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
     otlpProtocol: otlpProtocol
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'mortgage-api'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -541,6 +548,7 @@ module staffWeb './apps/staff-web.bicep' = if (deployApps) {
     otlpProtocol: otlpProtocol
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'staff-web'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.
@@ -594,6 +602,7 @@ module mortgagesWeb './apps/mortgages-web.bicep' = if (deployApps) {
     otlpProtocol: otlpProtocol
     // Passes image tag used when an immutable image reference is not supplied.
     imageTag: imageTag
+    imageRef: imageRefs[?'mortgages-web'] ?? ''
     // Passes shared metadata applied to deployed resources.
     appTags: foundation.outputs.tags
     // Sets the Azure region for this deployment.

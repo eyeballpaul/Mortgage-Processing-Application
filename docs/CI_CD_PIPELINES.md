@@ -4,7 +4,10 @@ The [CI workflow](../.github/workflows/ci.yml) runs on pushes and pull requests
 to `main`, and manually. It restores, builds and tests the solution, runs
 deployment-script tests, checks transitive NuGet vulnerabilities and performs
 dependency review on pull requests. A manually dispatched run on `main` can
-also build images and save an application plan and image-digest manifest.
+also build images and save an image-digest manifest. Select `all` to build
+all eight images and save an application plan, or select one app to build
+only that image for **Deploy one prototype target**. A single-app build does
+not produce a reviewed application plan; CI tests still run.
 Check the run itself for current results; a green CI run does not prove a live
 Azure deployment or production readiness.
 
@@ -29,6 +32,9 @@ applying. Changes can delete resources or data. Database migrations can make
 an older image incompatible; image rollback does not roll back schema or data.
 The prototype workflows serialize through their shared concurrency group.
 Updated worker, scale and deployment behavior has not been fully validated live.
+Creation records verified image baselines for subsequent selective updates.
+The first reconciliation may still run bootstrap to establish a safe
+foundation migration baseline. Deletion continues to remove the registry.
 
 ## Mode changes and rollback
 

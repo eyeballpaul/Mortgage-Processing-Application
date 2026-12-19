@@ -6,6 +6,21 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      build_target:
+        description: Build all images or one app for an individual release
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - products-api
+          - eligibility-api
+          - mortgage-api
+          - mortgages-web
+          - staff-web
+          - notifications-worker
+          - outbox-publisher
 
 permissions:
   contents: read
@@ -45,6 +60,7 @@ jobs:
           bash infra/tests/reconcile-prototype-test.sh
           bash infra/tests/sync-staff-callbacks-test.sh
           bash infra/tests/quickstart-test.sh
+          bash infra/tests/creation-baselines-test.sh
           bash infra/tests/write-setup-config-test.sh
           bash infra/tests/bootstrap-prototype-test.sh
           bash infra/tests/setup-deployment-permissions-test.sh
@@ -107,6 +123,7 @@ jobs:
 
       - name: Plan application changes
         id: plan
+        if: inputs.build_target == 'all'
         env:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -125,12 +142,16 @@ jobs:
           AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
           BASE_SHA: ${{ github.event.before }}
           BUILD_ALL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          BUILD_TARGET: ${{ inputs.build_target }}
           RELEASE_MANIFEST: ${{ runner.temp }}/release-manifest.json
           APP_PLAN: ${{ runner.temp }}/app-plan.json
         run: |
           bash infra/deployment/build-images.sh
           if [[ -f "$RELEASE_MANIFEST" ]]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$BUILD_TARGET" != all ]]; then
+            echo "Built only $BUILD_TARGET. This run does not include a reviewed deployment plan." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Show deployment plan

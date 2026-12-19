@@ -573,6 +573,13 @@ extends the notification permission condition, and initializes deployment
 stack ownership. Resource-group recovery can also reconcile an existing
 dedicated group after an Azure deployment or finalization failure.
 
+GitHub creation builds all eight images with commit tags and deploys their
+digests; after adoption it verifies the images, active revisions and successful
+bootstrap before recording image baselines. It does not infer a foundation
+migration baseline from creation, so the first reconciliation can rerun
+bootstrap. Local interactive creation retains the conservative `latest` path.
+Deletion still removes the container registry and its stored images.
+
 The on-demand create workflow uses the same quickstart script, but does not
 create a missing group, identities or customer app-role assignment. Entra
 registrations and GitHub configuration are outside the group and remain after

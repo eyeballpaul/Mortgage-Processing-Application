@@ -219,6 +219,28 @@ if grep -q '^containerapp job \|^deployment group ' "$TEST_LOG"; then
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
 
+cp "$RELEASE_MANIFEST" "$test_dir/manifest-backup.json"
+printf '%s\n' '{"targets":[{"service":"products-api","status":"unchanged"}],"bootstrapBuild":false}' > "$test_dir/app-plan.json"
+: > "$TEST_LOG"
+APP_PLAN="$test_dir/app-plan.json" BASE_SHA="$GITHUB_SHA" BUILD_TARGET=products-api \
+  bash infra/deployment/build-images.sh > "$test_dir/output"
+[[ "$(grep -c '^acr build ' "$TEST_LOG")" == 1 ]]
+grep -q -- '--image products-api:' "$TEST_LOG"
+jq -e '.images | keys == ["products-api"]' "$RELEASE_MANIFEST" >/dev/null
+: > "$TEST_LOG"
+RELEASE_SERVICE=products-api bash infra/deployment/release-service.sh > "$test_dir/output"
+[[ "$(grep -c '^containerapp update ' "$TEST_LOG")" == 1 ]]
+: > "$TEST_LOG"
+if BUILD_TARGET=invalid bash infra/deployment/build-images.sh > "$test_dir/output" 2>&1; then
+  echo "An invalid target was accepted." >&2
+  exit 1
+fi
+if grep -q '^acr build ' "$TEST_LOG"; then
+  echo "An invalid target built an image." >&2
+  exit 1
+fi
+cp "$test_dir/manifest-backup.json" "$RELEASE_MANIFEST"
+
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.

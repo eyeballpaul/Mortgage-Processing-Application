@@ -171,6 +171,16 @@ if [[ ! -f "$APP_PLAN" ]]; then
   # Stop prototype infrastructure and application reconciliation when the current validation or operation cannot safely continue.
   exit 1
 fi
+{
+  echo '## Application image plan'
+  echo '| Target | Decision | Reason |'
+  echo '| --- | --- | --- |'
+  jq -r '.targets[] | "| \(.service) | \(.status) | \(.reason // "not provided") |"' "$APP_PLAN"
+  jq -r '"Database image: \(.bootstrapReason // "not provided")."' "$APP_PLAN"
+  if jq -e 'all(.targets[]; .status == "unchanged") and .bootstrapBuild == false' "$APP_PLAN" >/dev/null; then
+    echo 'No image changes detected; infrastructure and configuration checks still run.'
+  fi
+} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
 
 deployment_verify_images() {

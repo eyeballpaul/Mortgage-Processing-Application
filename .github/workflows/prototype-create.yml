@@ -67,6 +67,9 @@ jobs:
           RESEND_RECIPIENT: ${{ secrets.RESEND_RECIPIENT }}
           RESEND_DAILY_LIMIT: ${{ vars.RESEND_DAILY_LIMIT }}
           DEPLOYMENT_FINGERPRINT_KEY: ${{ secrets.DEPLOYMENT_FINGERPRINT_KEY }}
+          CREATE_IMMUTABLE_IMAGES: 'true'
+          RELEASE_MANIFEST: ${{ runner.temp }}/creation-images.json
+          BOOTSTRAP_EXECUTION_FILE: ${{ runner.temp }}/creation-bootstrap-execution
           PROTOTYPE_DNS_ZONE: ${{ vars.PROTOTYPE_DNS_ZONE }}
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

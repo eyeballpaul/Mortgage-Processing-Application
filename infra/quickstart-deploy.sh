@@ -45,6 +45,18 @@ fi
 
 # Capture the validated automated for subsequent prototype deployment and prerequisite checks steps.
 automated="${AUTOMATED_DEPLOYMENT:-false}"
+if [[ "${CREATE_IMMUTABLE_IMAGES:-false}" == true ]]; then
+  : "${GITHUB_SHA:?Immutable creation requires a GitHub commit}"
+  : "${RELEASE_MANIFEST:?Immutable creation requires an image manifest path}"
+  : "${BOOTSTRAP_EXECUTION_FILE:?Immutable creation requires a bootstrap execution path}"
+  if [[ "$automated" != true || ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ||
+        "$(git rev-parse HEAD)" != "$GITHUB_SHA" ||
+        -n "$(git status --porcelain --untracked-files=all)" ||
+        -e "$RELEASE_MANIFEST" || -e "$BOOTSTRAP_EXECUTION_FILE" ]]; then
+    echo "Immutable creation requires a clean automated checkout and unused manifest paths." >&2
+    exit 1
+  fi
+fi
 # Capture the validated setup config for subsequent prototype deployment and prerequisite checks steps.
 setup_config="${PROTOTYPE_SETUP_CONFIG:-}"
 identity_count=0
@@ -908,7 +920,27 @@ echo "Building images in Azure Container Registry..."
 }
 
 deployment_verify_images() {
-  :
+  if [[ "${CREATE_IMMUTABLE_IMAGES:-false}" != true ]]; then
+    return
+  fi
+  local registry_server service repository digest refs updated_parameters
+  registry_server="$(az acr show --name "$registry" --resource-group "$resource_group" --query loginServer --output tsv)"
+  if [[ ! "$registry_server" =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ ]] ||
+     ! jq -e --arg sha "$GITHUB_SHA" --arg registry "$registry" \
+       '.commit == $sha and .registry == $registry and (.images | type == "object" and length == 8)' "$RELEASE_MANIFEST" >/dev/null; then
+    echo "The creation image manifest is invalid." >&2
+    return 1
+  fi
+  refs='{}'
+  for service in "${job_services[@]}" "${app_services[@]}"; do
+    repository="$(service_image "$service")"
+    digest="$(jq -er --arg service "$service" --arg repository "$repository" \
+      '.images[$service] | select(.repository == $repository) | .digest | select(test("^sha256:[0-9a-f]{64}$"))' "$RELEASE_MANIFEST")"
+    refs="$(jq -cn --argjson refs "$refs" --arg service "$service" \
+      --arg image "$registry_server/$repository@$digest" '$refs + {($service):$image}')"
+  done
+  updated_parameters="$(jq -ce --argjson refs "$refs" '.parameters.imageRefs = {value:$refs}' "$parameter_file")"
+  printf '%s\n' "$updated_parameters" > "$parameter_file"
 }
 
 deployment_bootstrap() {
