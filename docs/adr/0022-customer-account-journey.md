@@ -1,6 +1,6 @@
 # ADR-0022: Customer accounts and application ownership
 
-- **Status:** Prototype implementation; external tenant validation pending
+- **Status:** Prototype implementation; partial live tenant validation
 - **Relevant areas:** Customer journey, identity, privacy
 
 ## Decision
@@ -25,7 +25,9 @@ staff visibility are enforced by the API, not just the UI. A tenant, user
 flow and application registration must be configured separately; without
 them the account and submission journey is unavailable.
 
-The identity authority, claims and deployment require a live tenant test.
+Registration, sign-in and linking one draft were exercised against a live
+external tenant on 19 December 2026. Sign-out, cross-account isolation,
+submission and document uploads still require end-to-end live validation.
 This prototype is not approved for real customer data: MFA and recovery,
 privacy and retention controls, abuse prevention and malware scanning need
 separate production design and validation.

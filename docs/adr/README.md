@@ -49,7 +49,7 @@ existing records, so established references remain stable.
 | [ADR-0019](0019-staff-mediated-document-analysis.md) | Use staff-mediated document analysis suggestions | Documented prototype choice |
 | [ADR-0020](0020-prototype-custom-domains.md) | Delegate a prototype DNS subdomain and use managed certificates | Superseded for DNS hosting by ADR-0021 |
 | [ADR-0021](0021-cloudflare-prototype-dns.md) | Manage prototype public DNS in Cloudflare | Documented prototype choice |
-| [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; external tenant validation pending |
+| [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; partial live tenant validation |
 
 ## Primary source documents
 

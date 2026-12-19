@@ -275,6 +275,9 @@ Do not share the full response or authentication details.
    | `AZURE_RESOURCE_NAMING_VERSION` | Set to `2` after all resource names are configured |
    | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
    | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
+   | `CUSTOMER_IDENTITY_TENANT_ID` | Optional as a group: separate customer external tenant → Directory (tenant) ID |
+   | `CUSTOMER_IDENTITY_CLIENT_ID` | Optional as a group: Customer Web registration in that external tenant → Application (client) ID |
+   | `CUSTOMER_IDENTITY_INSTANCE` | Optional as a group: external tenant authority, for example `https://your-subdomain.ciamlogin.com/` |
    | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
    | `CLOUDFLARE_ZONE_ID` | Parent Cloudflare zone ID; required when custom hostnames are configured |
    | `AZURE_ALERT_EMAIL` | Optional alert recipient; enabling the alert can add cost |
@@ -291,6 +294,14 @@ Do not share the full response or authentication details.
    Web secret **value** and the two different service keys used by the
    quickstart. Keep them in a password manager; GitHub does not display saved
    secret values.
+   To enable customer sign-in and submission, also add the
+   `CUSTOMER_IDENTITY_CLIENT_SECRET` repository secret and all three
+   `CUSTOMER_IDENTITY_*` variables above. Configure all four together or leave
+   all four unset. Without them, the initial assessment works but customer
+   sign-in and submission are unavailable. Set up the separate external tenant
+   and app registration using the
+   [customer sign-in guide](components/apps/customer-web.md#configure-customer-sign-in);
+   do not put the secret value in a variable or chat.
 3. If creating fresh keys for a disposable deployment, run
    `openssl rand -hex 32` twice in a secure terminal and save the two
    different outputs separately. Each key must be 32–128 letters, digits, underscores or
@@ -320,7 +331,9 @@ Do not share the full response or authentication details.
 
 Image builds and manual release and infrastructure workflows use only the first
 five variables above.
-The create and reconcile workflows also need the other four required variables
-and four required secrets; `OPERATOR_HEALTH_KEY` and the Resend settings are optional. All must be
+The create and reconcile workflows also need the other required variables
+and four required secrets. Customer identity settings are optional as a group
+for deployment but required for customer sign-in and submission;
+`OPERATOR_HEALTH_KEY` and the Resend settings are optional. All must be
 **repository** settings, not environment-only settings.
 

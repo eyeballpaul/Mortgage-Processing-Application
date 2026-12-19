@@ -134,15 +134,14 @@ The journey is:
    submitted financial details should remain restricted.
 
 Customer-started drafts are hidden from staff until submission. Staff-created
-drafts remain available to staff. A separate customer tenant has not yet been
-created or tested.
+drafts remain available to staff.
 
-The API uses durable account
-ownership using a stable validated issuer and subject, atomic draft transfer,
-cross-account isolation for all application and document operations, and a
-safe retry path. Preserve the distinction between an application being
-submitted and its documents being complete. Existing anonymous data is not
-required to be migrated for the prototype reset.
+The API uses durable account ownership based on validated tenant and object
+IDs, concurrency-protected draft transfer, cross-account isolation for
+application and document operations, and a safe retry path. Preserve the
+distinction between an application being submitted and its documents being
+complete. Existing anonymous data is not required to be migrated for the
+prototype reset.
 
 ## Configure customer sign-in
 
@@ -172,17 +171,20 @@ The customer tenant is separate from the staff workforce tenant. Follow
    and submission is unavailable.
 
 For local development set `CustomerIdentity:Enabled` to `true`, and supply
-`CustomerIdentity:Instance`, `TenantId`, `ClientId` and `ClientSecret` via
-user secrets or environment variables, not checked-in settings. The instance
-is the external tenant's `ciamlogin.com` URL. Rotate the secret before it
+`CustomerIdentity:Instance`, `TenantId`, `ClientId` and `ClientSecret` through
+environment variables or another secure configuration provider, not checked-in
+settings. Environment variable names use double underscores, for example
+`CustomerIdentity__ClientSecret`. The instance is the external tenant's
+`ciamlogin.com` URL. Rotate the secret before it
 expires: create a replacement in Entra, update the GitHub secret, reconcile
 the app, verify sign-in, then revoke the old secret. For production use,
 replace prototype client secrets with an appropriate stronger credential.
 
 Customer account identity uses the validated tenant and object IDs, accepting
-both standard and Microsoft-mapped claim names. Registration and sign-in have
-and linking a draft have been exercised against an external tenant; sign-out
-and the complete customer journey still require live validation.
+both standard and Microsoft-mapped claim names. Registration, sign-in and
+linking one draft were exercised against a live external tenant on 19 December
+2026. Sign-out, cross-account isolation and the complete customer journey
+still require live validation.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy
@@ -277,7 +279,7 @@ private origin, and centrally retained telemetry.
 - Session cache and Data Protection availability are not evidence of end-to-end
   customer availability
 - Public ingress is not a production WAF boundary
-- Anonymous account recovery is not an approved customer identity model
+- Unlinked anonymous drafts cannot be recovered after loss of their browser session
 - Staff-to-customer journey validation is incomplete
 
 ## Related decisions

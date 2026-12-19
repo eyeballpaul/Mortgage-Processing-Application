@@ -91,8 +91,9 @@ This adds metadata only; it does not change the apps. Check the tag and
 replica settings, then run **Deploy prototype changes**. If the tag and live
 settings disagree, the workflow stops rather than switching them.
 
-These workflows and recovery checks have mock tests but have not yet been
-validated live in Azure.
+Creation and reconciliation have run successfully in Azure. The mode-change
+and recovery checks, and newer immutable-creation and targeted-build changes,
+still require live validation.
 
 Compare actual consumption in Cost Management. Warm compute, SQL, private
 endpoints, registry, logs, alerts and other resources can incur charges;

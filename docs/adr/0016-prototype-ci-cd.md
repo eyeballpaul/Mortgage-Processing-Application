@@ -19,8 +19,10 @@ Use GitHub Actions for continuous validation:
 - run architecture and application tests;
 - validate infrastructure and vulnerability checks;
 - do not build images or change Azure resources on ordinary push/PR runs.
-  A manual `main` run can also build images and save a reviewed plan and
-  digest manifest to Azure Container Registry; it does not deploy app changes.
+  A manual `main` run can build all images and save a plan for operator review,
+  or build one app image without a plan. The digest manifest is saved as a
+  GitHub artifact; the images are in Azure Container Registry. This does not
+  deploy app changes.
 
 Use separate manually triggered workflows to:
 
@@ -33,6 +35,10 @@ Use separate manually triggered workflows to:
 
 Deployment release markers and image digests are compared against the existing
 baseline. Unknown baselines are rebuilt rather than assumed compatible.
+GitHub creation records verified image baselines. It does not infer a
+foundation migration marker, so the first reconciliation can rerun bootstrap.
+Local interactive creation retains the conservative mutable-tag path. Deletion
+continues to remove the registry.
 
 ## Rationale
 

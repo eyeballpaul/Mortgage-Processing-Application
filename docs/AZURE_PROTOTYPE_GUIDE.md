@@ -10,8 +10,8 @@ identity-based access. This is a prototype: use fictional data only. To reduce
 idle cost, the web apps and APIs default to scaling to zero; the event-driven
 outbox publisher and notification worker also scale to zero. Choose
 [cold or warm mode](deployment-modes.md) for the web apps and APIs. The
-updated publisher, worker, scaling rules and workflows have not yet been
-validated live. These choices trade
+complete publisher, worker and scaling behavior has not been validated live.
+These choices trade
 availability and delivery guarantees for lower prototype cost; see the
 [productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards).
 
@@ -269,7 +269,8 @@ resources are gone. Readiness does not test sign-in, uploads or a full submissio
 
 ## Release changes to an existing prototype
 
-These workflows are new and **have not been validated against live Azure**.
+Earlier creation and reconciliation runs succeeded in Azure. The newer
+immutable-creation and targeted-build changes still require live validation.
 Use fictional data, review backups and costs, and test the complete journey
 before an interview. A push runs checks but does not build images, deploy apps,
 apply infrastructure or migrate databases.

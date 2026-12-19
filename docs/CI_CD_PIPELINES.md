@@ -31,8 +31,10 @@ Review the workflow summary, plan, schema compatibility and impact before
 applying. Changes can delete resources or data. Database migrations can make
 an older image incompatible; image rollback does not roll back schema or data.
 The prototype workflows serialize through their shared concurrency group.
-Updated worker, scale and deployment behavior has not been fully validated live.
-Creation records verified image baselines for subsequent selective updates.
+Updated worker and scaling behavior has not been fully validated live. Earlier
+creation and reconciliation runs succeeded in Azure; the newer immutable
+creation and targeted-build changes still require live validation.
+GitHub creation records verified image baselines for subsequent selective updates.
 The first reconciliation may still run bootstrap to establish a safe
 foundation migration baseline. Deletion continues to remove the registry.
 

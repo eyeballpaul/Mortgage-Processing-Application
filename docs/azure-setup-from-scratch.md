@@ -74,8 +74,8 @@ Before running, make sure:
   to grant the app permissions and consent requested by the script. GitHub
   access must allow repository secrets and variables to be managed.
 
-No separate VNet, Entra app registration, GitHub OIDC credential, or GitHub
-Actions variable/secret setup is required beforehand. Then sign in and run:
+No separate VNet, staff or API app registration, GitHub OIDC credential, or
+GitHub Actions variable/secret setup is required beforehand. Then sign in and run:
 
 ```bash
 az login
@@ -90,6 +90,11 @@ repository settings, grants the required roles and consent, then deploys the
 prototype. It asks for the staff user's Entra UPN and resource names.
 Tenant-admin consent and Azure role-assignment permissions are still required;
 the script cannot grant itself those permissions.
+It does not create the separate customer External ID tenant or its app
+registration. Configure those and the customer identity settings using the
+[customer sign-in guide](components/apps/customer-web.md#configure-customer-sign-in)
+before testing customer sign-in and submission; the initial assessment can
+run without them.
 
 Fresh bootstrap checks for name collisions before changing Azure, and refuses
 to adopt an existing group or any of the three named app registrations. It
@@ -480,8 +485,10 @@ Otherwise follow these manual steps.
    [release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype):
    review infrastructure and migrations, complete the initial clean creation
    if you have not already done so, then run **Deploy prototype changes**.
-   Verify sign-in and the application journey separately.
-   The release workflows have not been tested live. Builds and resources cost money.
+   Verify sign-in and the application journey separately. Earlier creation and
+   reconciliation runs succeeded in Azure; newer immutable creation and
+   targeted-build changes still require live validation. Builds and resources
+   cost money.
 6. If login reports a missing client or tenant ID, check the exact repository
    variable names and values. For `AADSTS700213`, compare the login log's
    issuer, audience and subject with the federated credential on the app whose

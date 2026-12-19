@@ -191,7 +191,8 @@ flowchart LR
     Browser[Customer browser] --> Customer[Customer web]
     StaffBrowser[Staff browser] --> Staff[Staff web]
     Staff <-->|OIDC sign-in| Entra[Microsoft Entra ID]
-    Customer -->|Managed identity token + server session| API[Internal Mortgage API]
+    Customer <-->|Customer sign-in| CustomerEntra[Separate Entra External ID tenant]
+    Customer -->|Managed identity token + session or account actor| API[Internal Mortgage API]
     Staff -->|Delegated staff token| API
     Customer --> Sessions[(sqldb-customer-sessions)]
     API --> Mortgage[(sqldb-mortgages)]
@@ -227,7 +228,7 @@ fictional training Blob container. Analysis suggestions and provenance are
 stored in the existing mortgage document review snapshot. Staff must check and
 verify every result. The training account must never contain customer files.
 
-In Azure, the API checks the customer application's Entra application role and client ID before accepting its server-generated session or validated customer-account actor. It validates a staff token's issuer, audience, calling client ID, delegated `Mortgage.Staff` scope, `MortgageStaff` API role and tenant/object IDs. Its application service enforces ownership, hides customer drafts from staff, attributes audit entries, validates document uploads and retains optimistic concurrency and transactional SQL audit writes. Customer submission is idempotent for the same account, attempt key and expected version. A receipt exposes only the reference and submission time for 24 hours to that account; other mortgage operations are not automatically retried. External ID sign-in requires separate tenant configuration and has not yet been validated against a live tenant.
+In Azure, the API checks the customer application's Entra application role and client ID before accepting its server-generated session or validated customer-account actor. It validates a staff token's issuer, audience, calling client ID, delegated `Mortgage.Staff` scope, `MortgageStaff` API role and tenant/object IDs. Its application service enforces ownership, hides customer drafts from staff, attributes audit entries, validates document uploads and retains optimistic concurrency and transactional SQL audit writes. Customer submission is idempotent for the same account, attempt key and expected version. A receipt exposes only the reference and submission time for 24 hours to that account when the session-held submission key is available; other mortgage operations are not automatically retried. External ID registration, sign-in and linking one draft were exercised in a live tenant; the full journey and cross-account isolation still need live validation.
 
 ### Local Aspire runtime
 
@@ -245,7 +246,8 @@ flowchart LR
     Browser[Customer browser] --> Customer[Customer web]
     StaffBrowser[Staff browser] --> Staff[Staff web]
     Staff <-->|Staff sign-in| Entra[Microsoft Entra ID]
-    Customer -->|Development-only credential + server session| API[Mortgage API]
+    Customer <-->|When configured| CustomerEntra[Separate Entra External ID tenant]
+    Customer -->|Development credential + session or account actor| API[Mortgage API]
     Staff -->|Delegated staff token| API
     Customer --> Sessions
     API --> Mortgage

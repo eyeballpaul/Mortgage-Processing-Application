@@ -95,6 +95,9 @@ suffix to avoid overwriting a competing certificate.
 | `AZURE_RESOURCE_NAMING_VERSION` | Set to `2` only after all resource names are configured |
 | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
 | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
+| `CUSTOMER_IDENTITY_TENANT_ID` | Optional as a group: customer external tenant → Directory (tenant) ID |
+| `CUSTOMER_IDENTITY_CLIENT_ID` | Optional as a group: Customer Web registration → Application (client) ID |
+| `CUSTOMER_IDENTITY_INSTANCE` | Optional as a group: external tenant authority, for example `https://your-subdomain.ciamlogin.com/` |
 | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
 | `CLOUDFLARE_ZONE_ID` | Parent Cloudflare zone ID; required when custom hostnames are configured |
 | `AZURE_ALERT_EMAIL` | Optional alert recipient; enables a paid Azure Monitor alert |
@@ -111,6 +114,11 @@ suffix to avoid overwriting a competing certificate.
    the same staff secret value and matching service keys as the deployment.
    GitHub will not show their values after saving them. Never put them in
    variables, Git or chat.
+   To enable customer sign-in and submission, also add
+   `CUSTOMER_IDENTITY_CLIENT_SECRET` and all three customer identity variables
+   above. Supply all four settings or none. Without them the initial
+   assessment remains available, but sign-in and submission are unavailable.
+   See the [customer sign-in guide](../docs/components/apps/customer-web.md#configure-customer-sign-in).
    Optionally add a separate `OPERATOR_HEALTH_KEY`, generated with
    `openssl rand -hex 32`, to enable customer deep and dependency checks.
    Without it those checks are disabled. It is also stored as a secret in
