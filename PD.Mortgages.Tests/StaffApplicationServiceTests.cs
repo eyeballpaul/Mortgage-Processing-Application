@@ -4,6 +4,7 @@ using PD.Mortgages.Application.Security;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Repositories;
@@ -13,6 +14,32 @@ namespace PD.Mortgages.Tests;
 
 public sealed class StaffApplicationServiceTests
 {
+    [Fact]
+    public async Task StaffNamesAndApplicationReferencesSurvivePersistenceAndTransport()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var service = CreateService(repository, new TestApplicationActor("staff-42", true, true) { DisplayName = "Alex Example" });
+        var created = await service.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        var reference = ApplicationReference.Format(created.Id);
+        Assert.True(ApplicationReference.TryParse(reference.ToLowerInvariant(), out var parsed));
+        Assert.Equal(created.Id, parsed);
+        Assert.False(ApplicationReference.TryParse("M-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-Z", out _));
+        var firstDemo = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000001");
+        var secondDemo = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000002");
+        Assert.NotEqual(ApplicationReference.Format(firstDemo), ApplicationReference.Format(secondDemo));
+        Assert.True(ApplicationReference.TryParse(ApplicationReference.Format(firstDemo), out var demoId));
+        Assert.Equal(firstDemo, demoId);
+        var found = Assert.Single((await service.SearchForStaffAsync(reference, null, 1, 25, TestContext.Current.CancellationToken)).Applications);
+        Assert.Equal("Alex Example", found.CreatedByEmployeeName);
+        var mapped = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(found));
+        Assert.Equal("Alex Example", mapped.CreatedByEmployeeName);
+        var audit = await service.GetAuditTrailForStaffAsync(created.Id, 1, 25, TestContext.Current.CancellationToken);
+        var roundTripAudit = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(audit));
+        Assert.Equal("Alex Example", Assert.Single(roundTripAudit.Events).ActorDisplayName);
+    }
+
     [Fact]
     public async Task StaffCanSearchApplicationsAndRecordsAuditEvents()
     {
@@ -192,5 +219,6 @@ public sealed class StaffApplicationServiceTests
         public string? SubjectId { get; } = subjectId;
         public bool IsAuthenticated { get; } = isAuthenticated;
         public bool IsStaff { get; } = isStaff;
+        public string? DisplayName { get; init; }
     }
 }

@@ -97,7 +97,9 @@ Development. Browser-supplied identity or role headers are not accepted.
 - The anonymous session owns its draft; after linking, the account owns it
 - Customers can reopen their submitted applications and upload documents
 - Submission is idempotent for the same owner, attempt key and application version
-- A 24-hour receipt exposes only a reference and submission time
+- A 24-hour receipt exposes only a reference and submission time. The
+  reference is shared with staff and identifies the application; it does not
+  itself grant access.
 - Five application starts per observed IP per ten minutes per replica
 - Ten dependency checks per observed IP per minute per replica
 

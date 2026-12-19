@@ -13,7 +13,10 @@ public sealed record DocumentResponse(Guid Id, string FileName, long SizeInBytes
 public sealed record ProductResponse(string Id, string Name, decimal InterestRate, decimal Fee, decimal Aprc,
     int FixedTermYears, int MaximumLoanToValue, string CatalogVersion);
 public sealed record ReceiptResponse(Guid Reference, DateTimeOffset SubmittedAt);
-public sealed record AuditEntryResponse(DateTime RecordedAtUtc, string ActorId, string Action);
+public sealed record AuditEntryResponse(DateTime RecordedAtUtc, string ActorId, string Action)
+{
+    public string? ActorDisplayName { get; init; }
+}
 public sealed record AuditPageResponse(IReadOnlyList<AuditEntryResponse> Events, int TotalCount, int Page, int PageSize, int TotalPages);
 public sealed record ApplicationPageResponse(IReadOnlyList<ApplicationResponse> Applications, int TotalCount, int Page, int PageSize)
 {
@@ -25,4 +28,7 @@ public sealed record ApplicationResponse(
     decimal? PropertyValue, decimal? Deposit, decimal? AnnualIncome, decimal? MonthlyCommitments,
     EmploymentTypeContract? EmploymentType, bool CreditCheckConsent,
     bool ConsentsRecorded, DecisionResponse? DecisionInPrinciple, string? SelectedProductId,
-    IReadOnlyList<DocumentResponse> Documents, string? CreatedByEmployeeId, long Version, ProductResponse? SelectedProduct);
+    IReadOnlyList<DocumentResponse> Documents, string? CreatedByEmployeeId, long Version, ProductResponse? SelectedProduct)
+{
+    public string? CreatedByEmployeeName { get; init; }
+}

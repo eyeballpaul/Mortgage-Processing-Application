@@ -31,6 +31,8 @@ public sealed record MortgageApplicationSnapshot(
     Guid? SubmissionKey = null,
     long? SubmissionExpectedVersion = null)
 {
+    public string? CreatedByEmployeeName { get; init; }
+
     public static MortgageApplicationSnapshot FromDomain(MortgageApplication application) => new(
         application.Id,
         application.Version,
@@ -57,9 +59,11 @@ public sealed record MortgageApplicationSnapshot(
         application.CreatedByEmployeeId,
         application.ConsentHistory.ToList(),
         application.SubmissionKey,
-        application.SubmissionExpectedVersion);
+        application.SubmissionExpectedVersion) { CreatedByEmployeeName = application.CreatedByEmployeeName };
 
-    public MortgageApplication ToDomain() => MortgageApplication.Rehydrate(
+    public MortgageApplication ToDomain()
+    {
+        var application = MortgageApplication.Rehydrate(
         Id,
         Version,
         OwnerId,
@@ -86,4 +90,7 @@ public sealed record MortgageApplicationSnapshot(
         ConsentHistory,
         SubmissionKey,
         SubmissionExpectedVersion);
+        application.RecordCreatorDisplayName(CreatedByEmployeeName);
+        return application;
+    }
 }

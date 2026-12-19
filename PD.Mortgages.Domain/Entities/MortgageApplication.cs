@@ -13,6 +13,7 @@ public sealed class MortgageApplication
     public long Version { get; private set; }
     public string? OwnerId { get; private set; }
     public string? CreatedByEmployeeId { get; private set; }
+    public string? CreatedByEmployeeName { get; private set; }
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; private set; } = DateTime.UtcNow;
     public ApplicationStatus Status { get; private set; } = ApplicationStatus.InProgress;
@@ -108,6 +109,13 @@ public sealed class MortgageApplication
         }
 
         return new MortgageApplication { CreatedByEmployeeId = employeeId };
+    }
+
+    public void RecordCreatorDisplayName(string? name)
+    {
+        if (name is not null && (string.IsNullOrWhiteSpace(name) || name.Length > 200))
+            throw new ArgumentException("The staff display name is invalid.", nameof(name));
+        CreatedByEmployeeName = name;
     }
 
     public void RecordAudit(string actorId, string action)
@@ -325,9 +333,19 @@ public sealed class MortgageApplication
             throw new InvalidOperationException("Choose a document type before verifying it.");
         _documents[index] = _documents[index] with
         {
-            Review = review with { VerifiedBy = verified ? actorId : null, VerifiedAtUtc = verified ? DateTime.UtcNow : null }
+            Review = review with { VerifiedBy = verified ? actorId : null, VerifiedAtUtc = verified ? DateTime.UtcNow : null, VerifiedByName = null }
         };
         TouchDocument();
+    }
+
+    public void SetDocumentVerification(Guid documentId, bool verified, string actorId, string? displayName)
+    {
+        SetDocumentVerification(documentId, verified, actorId);
+        var index = _documents.FindIndex(document => document.Id == documentId);
+        _documents[index] = _documents[index] with
+        {
+            Review = _documents[index].Review! with { VerifiedByName = verified ? displayName : null }
+        };
     }
 
     public void SetDocumentAnalysis(Guid documentId, MortgageDocumentType type, IReadOnlyDictionary<string, string> values,

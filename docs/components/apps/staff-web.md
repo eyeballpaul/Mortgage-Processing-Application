@@ -141,6 +141,21 @@ identity, income and address documents do not block staff review. Deleted
 staff-created drafts retain searchable audit history; deleted customer drafts
 are not exposed through staff audit lookup.
 
+Customer and staff screens use the same application reference. It encodes the
+complete application ID, so it remains stable and does not rely on an
+ambiguous short prefix. Staff can search or find retained audit history using
+the reference or the full original ID. References identify records; they do
+not grant access.
+
+New staff activity records the display name from the validated API access
+token when its `name` claim is present, alongside the unchanged actor ID.
+Creator and verifier names are snapshots from the time of the action. Older
+records without a name show the current user's name when their identity
+matches, otherwise “Staff member unavailable”; demo, system and customer
+activity is labelled accordingly. Audit history retains the technical actor ID
+under its details. No directory lookup or new directory permissions are used,
+and missing names cannot be recovered automatically.
+
 Select **Analyse** to suggest a type and supported values. This replaces the
 current review and clears its verification; save or verify corrections after
 checking the source document. The classifier was trained only on fictional

@@ -4,7 +4,7 @@
 }
 <div class="section-topline">
     <div>
-        <p class="eyebrow">Application @Model.ApplicationId.ToString("N")[..8].ToUpperInvariant()</p>
+        <p class="eyebrow">Application @ApplicationReference.Format(Model.ApplicationId)</p>
         <h1>Audit history</h1>
         <p class="mb-0">@Model.TotalCount event(s), newest first.</p>
     </div>
@@ -35,7 +35,7 @@
         <ol class="staff-audit-list">
             @foreach (var entry in Model.Events)
             {
-                <li><strong>@entry.Action</strong><span>@entry.ActorId</span><time datetime="@entry.RecordedAtUtc.ToString("O")">@entry.RecordedAtUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm:ss")</time></li>
+                <li><strong>@entry.Action</strong><span>@StaffActorDisplay.Format(entry.ActorId, entry.ActorDisplayName, User)</span><time datetime="@entry.RecordedAtUtc.ToString("O")">@entry.RecordedAtUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm:ss")</time><details><summary>Technical actor ID</summary><code>@entry.ActorId</code></details></li>
             }
         </ol>
         @if (Model.TotalPages > 1)

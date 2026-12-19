@@ -130,7 +130,9 @@ signed-in account derived from validated customer tenant and object IDs.
 - Account owners can reopen submitted applications and upload documents;
   customer uploads are not permitted before submission
 - Customer-started drafts are hidden from staff until submission
-- Audit entries use validated actor and identity claims
+- Audit entries use validated actor and identity claims; staff display names,
+  when present in the access token, are retained as historical snapshots.
+  Authorization continues to use the stable actor ID, never the display name.
 - Document uploads validate type and size
 - Document review and verification require staff access; edits clear verification
 - Review audit entries do not include document values

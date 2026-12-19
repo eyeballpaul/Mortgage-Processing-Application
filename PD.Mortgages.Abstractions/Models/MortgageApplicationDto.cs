@@ -23,4 +23,7 @@ public sealed record MortgageApplicationDto(
     IReadOnlyList<MortgageDocumentDto> Documents,
     string? CreatedByEmployeeId,
     long Version,
-    MortgageProductDto? SelectedProduct = null);
+    MortgageProductDto? SelectedProduct = null)
+{
+    public string? CreatedByEmployeeName { get; init; }
+}

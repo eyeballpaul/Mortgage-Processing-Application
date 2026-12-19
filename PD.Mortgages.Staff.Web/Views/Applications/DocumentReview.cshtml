@@ -76,10 +76,11 @@
                 <div class="staff-document-summary">
                     <h4>Current review</h4>
                     <p><strong>Assigned type:</strong> @typeLabel</p>
-                    <p><strong>Verification:</strong> @(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {review.VerifiedBy} at {review.VerifiedAtUtc:u}")</p>
+                    <p><strong>Verification:</strong> @(review?.VerifiedAtUtc is null ? "Not verified" : $"Verified by {StaffActorDisplay.Format(review.VerifiedBy, review.VerifiedByName, User)} at {review.VerifiedAtUtc:u}")</p>
                     @if (review?.Analysis is { } analysis)
                     {
-                        <p><strong>Analysis:</strong> @analysis.AnalyzedAtUtc.ToString("u") using @analysis.ClassifierId; classifier score @analysis.Confidence.ToString("P1"). Scores are not validated for real documents.</p>
+                        <p><strong>Analysis:</strong> @analysis.AnalyzedAtUtc.ToString("u"); classifier score @analysis.Confidence.ToString("P1"). Scores are not validated for real documents.</p>
+                        <details><summary>Technical analysis details</summary>Classifier: @analysis.ClassifierId</details>
                         @if (type == MortgageDocumentType.Unclassified)
                         {
                             <p><strong>Needs review:</strong> No type was assigned. The score may have been below the threshold in effect at the time, or the classifier returned an unsupported type. Values were not extracted; assign a type and enter them manually.</p>

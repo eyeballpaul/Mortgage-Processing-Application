@@ -10,7 +10,7 @@
         <h1>@(isNew ? "Create an application" : "Application details")</h1>
         @if (Model.Id.HasValue)
         {
-            <p class="mb-0">Reference <span class="staff-reference">@Model.Id.Value.ToString("N")[..8].ToUpperInvariant()</span> · @(Model.Status is { } status ? status.GetDisplayName() : "")</p>
+            <p class="mb-0">Reference <span class="staff-reference">@ApplicationReference.Format(Model.Id.Value)</span> · @(Model.Status is { } status ? status.GetDisplayName() : "")</p>
         }
         else
         {
@@ -88,8 +88,9 @@
         <section class="staff-form-section" aria-labelledby="decision-heading">
             <h2 id="decision-heading">Application progress</h2>
             <dl class="summary-list mb-0">
-                <dt>Application created</dt><dd>@Model.Id</dd>
-                <dt>Created by</dt><dd>@(Model.CreatedByEmployeeId ?? "Customer")</dd>
+                <dt>Reference</dt><dd>@ApplicationReference.Format(Model.Id.Value)</dd>
+                <dt>Application created</dt><dd>@Model.CreatedAtUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm")</dd>
+                <dt>Created by</dt><dd>@StaffActorDisplay.Format(Model.CreatedByEmployeeId, Model.CreatedByEmployeeName, User)</dd>
                 <dt>Current status</dt><dd>@(Model.Status is { } status ? status.GetDisplayName() : "")</dd>
                 <dt>Requested loan</dt><dd>@(Model.DecisionInPrinciple is null ? "Not assessed" : Model.DecisionInPrinciple.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")))</dd>
                 <dt>Decision in Principle</dt><dd>@(Model.DecisionInPrinciple is { } decision ? decision.Outcome.GetDisplayName() : "Not assessed")</dd>

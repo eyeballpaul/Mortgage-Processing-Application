@@ -2,6 +2,7 @@ using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Security;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Repositories;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
@@ -41,8 +42,9 @@ public sealed class MortgageApplicationService(
         }
 
         var application = MortgageApplication.CreateForEmployee(employeeId);
+        application.RecordCreatorDisplayName(applicationActor.DisplayName);
         application.RecordAudit(employeeId, "Application created by staff");
-        var auditEntry = application.AuditTrail.Last();
+        var auditEntry = application.AuditTrail.Last() with { ActorDisplayName = applicationActor.DisplayName };
         application.ClearAuditTrail();
         await applicationRepository.AddAsync(application, auditEntry, cancellationToken);
         return Map(application);
@@ -80,7 +82,7 @@ public sealed class MortgageApplicationService(
         }
         var result = await auditRepository.GetPageAsync(id, page, pageSize, cancellationToken);
         return new MortgageApplicationAuditPageDto(
-            result.Events.Select(entry => new MortgageApplicationAuditEntryDto(entry.RecordedAtUtc, entry.ActorId, entry.Action)).ToList(),
+            result.Events.Select(entry => new MortgageApplicationAuditEntryDto(entry.RecordedAtUtc, entry.ActorId, entry.Action) { ActorDisplayName = entry.ActorDisplayName }).ToList(),
             result.TotalCount, result.Page, result.PageSize, result.TotalPages);
     }
 
@@ -96,7 +98,10 @@ public sealed class MortgageApplicationService(
         pageSize = Math.Clamp(pageSize, 1, 100);
         if (applicationRepository is not IMortgageCustomerAccountsRepository accounts)
             throw new InvalidOperationException("The application store does not support staff visibility filtering.");
-        var results = await accounts.SearchStaffVisibleAsync(search?.Trim(), status, page, pageSize, cancellationToken);
+        var term = search?.Trim();
+        if (ApplicationReference.TryParse(term, out var reference))
+            term = reference.ToString("D");
+        var results = await accounts.SearchStaffVisibleAsync(term, status, page, pageSize, cancellationToken);
         return new MortgageApplicationSearchPageDto(
             results.Applications.Select(Map).ToList(),
             results.TotalCount,
@@ -114,7 +119,7 @@ public sealed class MortgageApplicationService(
         }
 
         await MigrateLegacyAuditAsync(application, cancellationToken);
-        var auditEntry = new MortgageApplicationAuditEntry(DateTime.UtcNow, GetActorId(), "Draft deleted");
+        var auditEntry = new MortgageApplicationAuditEntry(DateTime.UtcNow, GetActorId(), "Draft deleted") { ActorDisplayName = applicationActor.DisplayName };
         if (!await draftLifecycle.TryDeleteDraftAsync(id, expectedVersion, auditEntry, null, cancellationToken))
         {
             throw new MortgageConcurrencyException();
@@ -363,7 +368,7 @@ public sealed class MortgageApplicationService(
 
     private async Task PersistMutationAsync(MortgageApplication application, CancellationToken cancellationToken)
     {
-        var auditEntry = application.AuditTrail.Last();
+        var auditEntry = application.AuditTrail.Last() with { ActorDisplayName = applicationActor.DisplayName };
         application.ClearAuditTrail();
         try
         {
@@ -489,6 +494,6 @@ public sealed class MortgageApplicationService(
                 application.SelectedProduct.Aprc,
                 application.SelectedProduct.FixedTermYears,
                 application.SelectedProduct.MaximumLoanToValue,
-                application.SelectedProduct.CatalogVersion));
+                application.SelectedProduct.CatalogVersion)) { CreatedByEmployeeName = application.CreatedByEmployeeName };
 
 }

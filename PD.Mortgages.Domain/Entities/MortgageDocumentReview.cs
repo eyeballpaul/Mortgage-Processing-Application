@@ -9,6 +9,7 @@ public sealed record MortgageDocumentReview(
     DateTime? VerifiedAtUtc)
 {
     public MortgageDocumentAnalysis? Analysis { get; init; }
+    public string? VerifiedByName { get; init; }
 }
 
 public sealed record MortgageDocumentAnalysis(string ClassifierId, double Confidence, DateTimeOffset AnalyzedAtUtc);

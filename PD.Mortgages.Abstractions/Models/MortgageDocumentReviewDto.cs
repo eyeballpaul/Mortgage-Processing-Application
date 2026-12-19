@@ -10,6 +10,7 @@ public sealed record MortgageDocumentReviewDto(
     DateTime? VerifiedAtUtc)
 {
     public DocumentAnalysisMetadataDto? Analysis { get; init; }
+    public string? VerifiedByName { get; init; }
 }
 
 public sealed record DocumentAnalysisMetadataDto(string ClassifierId, double Confidence, DateTimeOffset AnalyzedAtUtc);

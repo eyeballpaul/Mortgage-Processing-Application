@@ -18,6 +18,7 @@ public sealed record DocumentReviewResponse(
     DateTime? VerifiedAtUtc)
 {
     public DocumentAnalysisMetadataResponse? Analysis { get; init; }
+    public string? VerifiedByName { get; init; }
 }
 
 /// <summary>Identifies the classifier and time of an automatic document analysis.</summary>

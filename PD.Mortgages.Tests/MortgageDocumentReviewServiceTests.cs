@@ -17,7 +17,7 @@ public sealed class MortgageDocumentReviewServiceTests
         var documentId = Guid.NewGuid();
         application.AddDocument(documentId, "document.pdf", 100);
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
-        var service = CreateService(repository, new TestActor("staff-1", true, true));
+        var service = CreateService(repository, new TestActor("staff-1", true, true) { DisplayName = "Alex Example" });
 
         await service.SetReviewAsync(application.Id, documentId, MortgageDocumentType.ProofOfIncome,
             new Dictionary<string, string> { ["GrossPay"] = "3000" }, application.Version, TestContext.Current.CancellationToken);
@@ -25,6 +25,10 @@ public sealed class MortgageDocumentReviewServiceTests
         await service.SetVerificationAsync(application.Id, documentId, true, reviews.ApplicationVersion, TestContext.Current.CancellationToken);
         var verified = await service.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
         Assert.Equal("staff-1", Assert.Single(verified.Reviews).VerifiedBy);
+        Assert.Equal("Alex Example", Assert.Single(verified.Reviews).VerifiedByName);
+        var transported = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(verified));
+        Assert.Equal("Alex Example", Assert.Single(transported.Reviews).VerifiedByName);
         var audit = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
         Assert.Contains(audit.Events, entry => entry.Action == "Document verified");
         Assert.Contains(audit.Events, entry => entry.Action == "Document review updated");
@@ -99,5 +103,8 @@ public sealed class MortgageDocumentReviewServiceTests
     private static MortgageDocumentReviewService CreateService(InMemoryMortgageApplicationRepository repository, IApplicationActor actor) =>
         new(repository, repository.AuditRepository, repository, actor);
 
-    private sealed record TestActor(string? SubjectId, bool IsAuthenticated, bool IsStaff) : IApplicationActor;
+    private sealed record TestActor(string? SubjectId, bool IsAuthenticated, bool IsStaff) : IApplicationActor
+    {
+        public string? DisplayName { get; init; }
+    }
 }

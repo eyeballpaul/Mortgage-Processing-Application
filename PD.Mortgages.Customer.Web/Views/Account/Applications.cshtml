@@ -14,7 +14,7 @@
             @foreach (var application in Model)
             {
                 <li>
-                    <span><strong>@application.Id</strong><small>@application.Status.GetDisplayName()</small></span>
+                    <span><strong>Application @ApplicationReference.Format(application.Id)</strong><small>@application.Status.GetDisplayName() · Updated @application.UpdatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</small></span>
                     <form asp-action="Open" asp-route-id="@application.Id" method="post">
                         <button type="submit" class="btn btn-outline-primary">Open</button>
                     </form>

@@ -20,6 +20,7 @@ public sealed class MortgageDocumentReviewService(
             .Select(document => new MortgageDocumentReviewDto(document.Id, document.Review!.Type,
                 document.Review.Values, document.Review.VerifiedBy, document.Review.VerifiedAtUtc)
             {
+                VerifiedByName = document.Review.VerifiedByName,
                 Analysis = document.Review.Analysis is { } analysis
                     ? new DocumentAnalysisMetadataDto(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
                     : null
@@ -34,7 +35,7 @@ public sealed class MortgageDocumentReviewService(
 
     public Task SetVerificationAsync(Guid applicationId, Guid documentId, bool verified,
         long expectedVersion, CancellationToken cancellationToken = default) =>
-        ChangeAsync(applicationId, expectedVersion, application => application.SetDocumentVerification(documentId, verified, actor.SubjectId!),
+        ChangeAsync(applicationId, expectedVersion, application => application.SetDocumentVerification(documentId, verified, actor.SubjectId!, actor.DisplayName),
             verified ? "Document verified" : "Document verification removed", cancellationToken);
 
     private async Task ChangeAsync(Guid applicationId, long expectedVersion, Action<MortgageApplication> change,
@@ -50,7 +51,7 @@ public sealed class MortgageDocumentReviewService(
         }
         change(application);
         application.RecordAudit(actor.SubjectId!, action);
-        var audit = application.AuditTrail.Last();
+        var audit = application.AuditTrail.Last() with { ActorDisplayName = actor.DisplayName };
         application.ClearAuditTrail();
         try
         {

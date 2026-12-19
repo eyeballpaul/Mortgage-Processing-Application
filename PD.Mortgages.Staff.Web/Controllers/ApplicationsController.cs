@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Types.Enums;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Staff.Web.Models;
 
 namespace PD.Mortgages.Staff.Web.Controllers;
@@ -50,11 +51,11 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
     }
 
     [HttpGet("applications/audit")]
-    public IActionResult FindAudit(Guid? id)
+    public IActionResult FindAudit(string? id)
     {
-        if (!ModelState.IsValid || id is null || id == Guid.Empty)
-            return BadRequest("Enter a valid full application ID.");
-        return RedirectToAction(nameof(AuditTrail), new { id });
+        if (!ApplicationReference.TryParse(id, out var applicationId) || applicationId == Guid.Empty)
+            return BadRequest("Enter a valid application reference or full application ID.");
+        return RedirectToAction(nameof(AuditTrail), new { id = applicationId });
     }
 
     [HttpGet("applications/{id:guid}/audit")]
@@ -216,6 +217,8 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
         Id = application.Id,
         Status = application.Status,
         CreatedByEmployeeId = application.CreatedByEmployeeId,
+        CreatedByEmployeeName = application.CreatedByEmployeeName,
+        CreatedAtUtc = application.CreatedAtUtc,
         FirstName = application.FirstName ?? string.Empty,
         LastName = application.LastName ?? string.Empty,
         Email = application.Email ?? string.Empty,

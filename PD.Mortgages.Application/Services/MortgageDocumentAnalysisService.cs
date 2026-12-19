@@ -37,7 +37,7 @@ public sealed class MortgageDocumentAnalysisService(
         }
         application.SetDocumentAnalysis(documentId, result.Type, result.Values, result.ClassifierId, result.Confidence);
         application.RecordAudit(actor.SubjectId, "Document analysed");
-        var audit = application.AuditTrail.Last();
+        var audit = application.AuditTrail.Last() with { ActorDisplayName = actor.DisplayName };
         application.ClearAuditTrail();
         try
         {

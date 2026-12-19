@@ -16,11 +16,43 @@ using PD.Mortgages.Application.Services;
 using PD.Mortgages.Client;
 using PD.Mortgages.Staff.Web.Controllers;
 using PD.Mortgages.Staff.Web.Security;
+using PD.Mortgages.Domain.Types;
 
 namespace PD.Mortgages.Tests;
 
 public sealed class StaffConcurrencyWebTests
 {
+    [Fact]
+    public void ActorLabelsShowNamesWithoutExposingUnknownIdentifiers()
+    {
+        var tenant = Guid.NewGuid();
+        var subject = Guid.NewGuid();
+        var user = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(StaffAuthorization.TenantIdClaim, tenant.ToString()),
+            new Claim(StaffAuthorization.ObjectIdClaim, subject.ToString()),
+            new Claim(ClaimTypes.Name, "Current staff")
+        ], "Test"));
+        Assert.Equal("Current staff", StaffActorDisplay.Format($"{tenant:D}:{subject:D}", null, user));
+        Assert.Equal("Recorded staff", StaffActorDisplay.Format("other", "Recorded staff", user));
+        Assert.Equal("Staff member unavailable", StaffActorDisplay.Format("other", null, user));
+        Assert.Equal("Demo data", StaffActorDisplay.Format("fictional-prototype-seed", null, user));
+        Assert.Equal("Customer", StaffActorDisplay.Format("session:example", null, user));
+    }
+
+    [Fact]
+    public async Task AuditLookupAcceptsReferenceAndLegacyId()
+    {
+        var transport = new ConflictHandler();
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        foreach (var reference in new[] { ApplicationReference.Format(transport.Id), transport.Id.ToString() })
+        {
+            using var response = await client.GetAsync($"/applications/audit?id={reference}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal($"/applications/{transport.Id}/audit", response.Headers.Location?.OriginalString);
+        }
+    }
+
     [Fact]
     public async Task StaffReplicaRequestLimitDoesNotBlockPlatformProbes()
     {

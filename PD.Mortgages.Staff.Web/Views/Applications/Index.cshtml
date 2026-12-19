@@ -40,7 +40,7 @@
     </form>
     <form method="get" asp-action="FindAudit" class="staff-search-form">
         <div class="staff-search-field">
-            <label for="audit-id" class="form-label">Find retained audit history by full application ID</label>
+            <label for="audit-id" class="form-label">Find retained audit history by application reference</label>
             <input id="audit-id" name="id" class="form-control" required />
         </div>
         <button class="btn btn-outline-secondary align-self-end" type="submit">Find audit history</button>
@@ -81,8 +81,8 @@
                                     <small class="d-block text-secondary">@application.Email</small>
                                 }
                             </td>
-                            <td><span class="staff-reference">@application.Id.ToString("N")[..8].ToUpperInvariant()</span></td>
-                            <td>@(application.CreatedByEmployeeId ?? "Customer")</td>
+                            <td><span class="staff-reference">@ApplicationReference.Format(application.Id)</span></td>
+                            <td>@StaffActorDisplay.Format(application.CreatedByEmployeeId, application.CreatedByEmployeeName, User)</td>
                             <td>
                                 <span class="status-pill @(application.Status == ApplicationStatus.InProgress ? "status-progress" : "status-complete")">@application.Status.GetDisplayName()</span>
                                 @if (application.Status != ApplicationStatus.InProgress)

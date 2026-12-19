@@ -793,7 +793,7 @@ public sealed class CustomerApplicationStartTests
             ? await client.GetAsync("/", TestContext.Current.CancellationToken) : await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
         Assert.Equal("/application/submitted", recovery.Headers.Location?.OriginalString);
         var submitted = await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken);
-        Assert.Contains(transport.Id.ToString(), submitted);
+        Assert.Contains(PD.Mortgages.Domain.Types.ApplicationReference.Format(transport.Id), submitted);
         var submittedProgress = Progress(submitted);
         Assert.Contains("class=\"complete\"", Stage(submittedProgress, "Review &amp; submit"));
         Assert.Contains("Current:</strong> Application submitted", submittedProgress);
@@ -835,7 +835,7 @@ public sealed class CustomerApplicationStartTests
         transport.ReceiptRouteUnavailable = false;
         using var recovered = await client.GetAsync("/", TestContext.Current.CancellationToken);
         Assert.Equal("/application/submitted", recovered.Headers.Location?.OriginalString);
-        Assert.Contains(transport.Id.ToString(), await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken));
+        Assert.Contains(PD.Mortgages.Domain.Types.ApplicationReference.Format(transport.Id), await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -268,6 +268,7 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         ApplicationId = applicationId,
         RecordedAtUtc = entry.RecordedAtUtc,
         ActorId = entry.ActorId,
+        ActorDisplayName = entry.ActorDisplayName,
         Action = entry.Action
     };
 

@@ -10,7 +10,7 @@
     <p class="eyebrow">Application complete</p>
     <h1>Your application has been submitted</h1>
     <p>Our team will review your application and contact you about the next steps.</p>
-    <p>Reference: <strong>@Model.Reference</strong></p>
+    <p>Reference: <strong>@ApplicationReference.Format(Model.Reference)</strong></p>
     <p>This demonstration does not send your application to a lender or third party.</p>
     <p>You can now upload supporting documents from your account.</p>
     <a class="btn btn-primary" asp-controller="Account" asp-action="Applications">View your applications</a>

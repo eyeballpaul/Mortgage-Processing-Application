@@ -25,7 +25,7 @@ public sealed class SqlMortgageApplicationAuditRepository(MortgageDbContext dbCo
 
         var existingEntries = await dbContext.AuditEntries.AsNoTracking()
             .Where(record => record.ApplicationId == applicationId)
-            .Select(record => new MortgageApplicationAuditEntry(record.RecordedAtUtc, record.ActorId, record.Action))
+            .Select(record => new MortgageApplicationAuditEntry(record.RecordedAtUtc, record.ActorId, record.Action) { ActorDisplayName = record.ActorDisplayName })
             .ToListAsync(cancellationToken);
         var knownEntries = existingEntries.ToHashSet();
         var missingEntries = entries
@@ -61,7 +61,7 @@ public sealed class SqlMortgageApplicationAuditRepository(MortgageDbContext dbCo
             .Take(pageSize)
             .ToListAsync(cancellationToken);
         var events = records
-            .Select(entry => new MortgageApplicationAuditEntry(entry.RecordedAtUtc, entry.ActorId, entry.Action))
+            .Select(entry => new MortgageApplicationAuditEntry(entry.RecordedAtUtc, entry.ActorId, entry.Action) { ActorDisplayName = entry.ActorDisplayName })
             .ToList();
 
         return new MortgageApplicationAuditPage(events, totalCount, page, pageSize);
@@ -72,6 +72,7 @@ public sealed class SqlMortgageApplicationAuditRepository(MortgageDbContext dbCo
         ApplicationId = applicationId,
         RecordedAtUtc = entry.RecordedAtUtc,
         ActorId = entry.ActorId,
+        ActorDisplayName = entry.ActorDisplayName,
         Action = entry.Action
     };
 }

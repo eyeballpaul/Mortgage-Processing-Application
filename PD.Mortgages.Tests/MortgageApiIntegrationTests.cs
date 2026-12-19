@@ -350,8 +350,14 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var application = await created.Content.ReadFromJsonAsync<MortgageApplicationDto>(factory.JsonOptions, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal($"{ApiFactory.TenantId}:{ApiFactory.StaffObjectId}", application!.CreatedByEmployeeId);
+        Assert.Equal("Alex Example", application.CreatedByEmployeeName);
+        var reference = PD.Mortgages.Domain.Types.ApplicationReference.Format(application.Id);
+        var search = await staff.GetFromJsonAsync<MortgageApplicationSearchPageDto>(
+            $"/api/v1/mortgages/staff?search={reference}", factory.JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal(application.Id, Assert.Single(search!.Applications).Id);
         var audit = await staff.GetFromJsonAsync<MortgageApplicationAuditPageDto>($"/api/v1/mortgages/staff/{application.Id}/audit?page=1&pageSize=25", factory.JsonOptions, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal($"{ApiFactory.TenantId}:{ApiFactory.StaffObjectId}", Assert.Single(audit!.Events).ActorId);
+        Assert.Equal("Alex Example", Assert.Single(audit.Events).ActorDisplayName);
     }
 
     [Fact]
@@ -539,7 +545,8 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
             {
                 new("azp", clientId ?? StaffId),
                 new("tid", TenantId),
-                new("oid", StaffObjectId)
+                new("oid", StaffObjectId),
+                new("name", "Alex Example")
             };
             if (role) claims.Add(new Claim("roles", "MortgageStaff"));
             if (scope) claims.Add(new Claim("scp", "Mortgage.Staff"));

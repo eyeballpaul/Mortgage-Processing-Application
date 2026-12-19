@@ -34,6 +34,7 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
             entity.ToTable("MortgageApplicationAuditEntries");
             entity.HasKey(entry => entry.Id);
             entity.Property(entry => entry.ActorId).HasMaxLength(256).IsRequired();
+            entity.Property(entry => entry.ActorDisplayName).HasMaxLength(200);
             entity.Property(entry => entry.Action).HasMaxLength(512).IsRequired();
             entity.HasIndex(entry => new { entry.ApplicationId, entry.RecordedAtUtc, entry.Id });
             entity.HasOne<MortgageApplicationRecord>()

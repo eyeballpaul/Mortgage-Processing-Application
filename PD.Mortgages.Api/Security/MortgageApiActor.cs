@@ -8,6 +8,15 @@ public sealed class MortgageApiActor(IHttpContextAccessor accessor, IConfigurati
     private HttpContext Context => accessor.HttpContext ?? throw new InvalidOperationException("An HTTP request is required.");
     public bool IsStaff => MortgageCallerAuthorization.IsStaff(Context.User, configuration);
     public bool IsAuthenticated => IsStaff || AccountId is not null;
+    public string? DisplayName
+    {
+        get
+        {
+            if (!IsStaff) return null;
+            var name = Context.User.FindFirstValue("name")?.Trim();
+            return !string.IsNullOrEmpty(name) && name.Length <= 200 ? name : null;
+        }
+    }
     public string? SessionId
     {
         get

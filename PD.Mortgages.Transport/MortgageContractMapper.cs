@@ -27,6 +27,7 @@ public static class MortgageContractMapper
         value.Reviews.Select(review => new DocumentReviewResponse(review.DocumentId, ToContract(review.Type),
             review.Values, review.VerifiedBy, review.VerifiedAtUtc)
         {
+            VerifiedByName = review.VerifiedByName,
             Analysis = review.Analysis is { } analysis
                 ? new DocumentAnalysisMetadataResponse(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
                 : null
@@ -36,6 +37,7 @@ public static class MortgageContractMapper
         value.Reviews.Select(review => new MortgageDocumentReviewDto(review.DocumentId, ToApplication(review.Type),
             review.Values, review.VerifiedBy, review.VerifiedAtUtc)
         {
+            VerifiedByName = review.VerifiedByName,
             Analysis = review.Analysis is { } analysis
                 ? new DocumentAnalysisMetadataDto(analysis.ClassifierId, analysis.Confidence, analysis.AnalyzedAtUtc)
                 : null
@@ -113,7 +115,8 @@ public static class MortgageContractMapper
             ClassifiedType = document.ClassifiedType is { } type ? ToContract(type) : null,
             IsVerified = document.IsVerified
         }).ToList(), value.CreatedByEmployeeId, value.Version,
-        value.SelectedProduct is { } product ? ToContract(product) : null);
+        value.SelectedProduct is { } product ? ToContract(product) : null)
+        { CreatedByEmployeeName = value.CreatedByEmployeeName };
 
     public static MortgageApplicationDto ToApplication(ApplicationResponse value) => new(
         value.Id, value.CreatedAtUtc, value.UpdatedAtUtc, ToApplication(value.Status), value.FirstName, value.LastName,
@@ -128,16 +131,17 @@ public static class MortgageContractMapper
             ClassifiedType = document.ClassifiedType is { } type ? ToApplication(type) : null,
             IsVerified = document.IsVerified
         }).ToList(), value.CreatedByEmployeeId, value.Version,
-        value.SelectedProduct is { } product ? ToApplication(product) : null);
+        value.SelectedProduct is { } product ? ToApplication(product) : null)
+        { CreatedByEmployeeName = value.CreatedByEmployeeName };
 
     public static ApplicationPageResponse ToContract(MortgageApplicationSearchPageDto value) => new(
         value.Applications.Select(ToContract).ToList(), value.TotalCount, value.Page, value.PageSize);
     public static MortgageApplicationSearchPageDto ToApplication(ApplicationPageResponse value) => new(
         value.Applications.Select(ToApplication).ToList(), value.TotalCount, value.Page, value.PageSize);
     public static AuditPageResponse ToContract(MortgageApplicationAuditPageDto value) => new(
-        value.Events.Select(entry => new AuditEntryResponse(entry.RecordedAtUtc, entry.ActorId, entry.Action)).ToList(),
+        value.Events.Select(entry => new AuditEntryResponse(entry.RecordedAtUtc, entry.ActorId, entry.Action) { ActorDisplayName = entry.ActorDisplayName }).ToList(),
         value.TotalCount, value.Page, value.PageSize, value.TotalPages);
     public static MortgageApplicationAuditPageDto ToApplication(AuditPageResponse value) => new(
-        value.Events.Select(entry => new MortgageApplicationAuditEntryDto(entry.RecordedAtUtc, entry.ActorId, entry.Action)).ToList(),
+        value.Events.Select(entry => new MortgageApplicationAuditEntryDto(entry.RecordedAtUtc, entry.ActorId, entry.Action) { ActorDisplayName = entry.ActorDisplayName }).ToList(),
         value.TotalCount, value.Page, value.PageSize, value.TotalPages);
 }
