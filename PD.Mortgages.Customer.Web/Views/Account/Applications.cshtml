@@ -14,7 +14,22 @@
             @foreach (var application in Model)
             {
                 <li>
-                    <span><strong>Application @ApplicationReference.Format(application.Id)</strong><small>@application.Status.GetDisplayName() · Updated @application.UpdatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</small></span>
+                    <span>
+                        <strong>Application @ApplicationReference.Format(application.Id)</strong>
+                        <small>@application.Status.GetDisplayName() · Updated @application.UpdatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</small>
+                        @if (application.Status == ApplicationStatus.InProgress)
+                        {
+                            <small>Next: continue your saved application.</small>
+                        }
+                        else if (application.Status is ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation)
+                        {
+                            <small>Next: open the document checklist. @application.Documents.Count document(s) uploaded.</small>
+                        }
+                        else
+                        {
+                            <small>Open the application to view its documents.</small>
+                        }
+                    </span>
                     <form asp-action="Open" asp-route-id="@application.Id" method="post">
                         <button type="submit" class="btn btn-outline-primary">Open</button>
                     </form>

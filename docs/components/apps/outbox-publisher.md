@@ -18,6 +18,10 @@ publishes notification events to Service Bus.
 5. Start wake-up or polling hosted service.
 
 In Azure, the wake-up queue triggers scale from zero.
+An independent `job-pd-mortgage-outbox-recovery` runs the same publisher image
+hourly in one-shot mode and drains eligible batches until none remain. A failed
+execution is reported as failed; the next scheduled execution retries eligible
+rows after their leases expire.
 In local Aspire, a continuous or emulator-backed publisher polls approximately
 every 30 seconds.
 
@@ -30,6 +34,10 @@ every 30 seconds.
 - Notification queue: `queue-submission-notifications`
 - SQL identity receives table-scoped `SELECT` and `UPDATE`
 - Publisher identity receives queue sender/receiver roles
+- The recovery job uses the publisher's SQL and notification sender identity;
+  it does not need the wake-up receiver or scaler identity.
+- The publisher app and recovery job share an owned deployment stack and image;
+  publisher image releases update both.
 
 ## Scaling
 
@@ -62,6 +70,7 @@ Duplicate consumers must be idempotent.
 - Separate processing and failure logging
 - Search for outbox event IDs and publisher exceptions
 - Queue, oldest event and dead-letter metrics are required in production
+- Inspect recovery job execution history and logs; no recovery-failure alert is configured.
 
 The optional HTTP 5xx alert does not monitor this worker. There is no
 configured oldest-unpublished-event, wake-up-loss or dead-letter alert.
@@ -72,6 +81,7 @@ configured oldest-unpublished-event, wake-up-loss or dead-letter alert.
 - Queue operations and SQL compute
 - Wake-up and notification queue storage
 - Log ingestion
+- The hourly job can wake SQL, even when no events are pending.
 
 Production needs independent reconciliation and may use scheduled or continuously
 operated processing with its own cost.
@@ -79,7 +89,8 @@ operated processing with its own cost.
 ## Recovery
 
 - Wake-up loss does not delete SQL outbox rows
-- A scheduled reconciliation or continuous processor is needed in production
+- The hourly job retries eligible pending rows; outages, failed executions and
+  unexpired leases can delay recovery beyond an hour.
 - Wake-up and SQL send are not atomic
 - Avoid replay until published state and queue outcome are understood
 - Inspect SQL pending rows and queue/worker state using the
@@ -89,6 +100,7 @@ operated processing with its own cost.
 ## Known gaps
 
 - Azure live scaling not validated
+- Hourly recovery job execution is not yet validated in Azure
 - No independent reconciliation alert
 - No HTTP health surface
 - Limited queue-age and oldest-event observability

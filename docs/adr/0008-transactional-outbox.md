@@ -20,7 +20,8 @@ For SQL-backed submissions:
    the same EF Core SQL transaction.
 2. After commit, send a best-effort Service Bus wake-up message.
 3. Run the Outbox Publisher to read, lease and publish pending outbox rows.
-4. Publish notification messages to the notifications queue.
+4. Publish notification messages to the notifications queue. An independent
+   hourly job uses the same publisher to retry eligible pending rows.
 
 The wake-up is an optimization and scale-from-zero signal, not the source of
 truth. Locally, the publisher polls every 30 seconds and can also discover
@@ -33,9 +34,9 @@ The outbox avoids an event disappearing merely because Service Bus is unavailabl
 at the time of submission.
 
 Separate wake-up and queue messages allow Azure Container Apps to scale the
-publisher from zero while preserving durable SQL state. A lost wake-up can
-leave pending events until another trigger or manual recovery; Azure has no
-independently scheduled reconciliation in this prototype.
+publisher from zero while preserving durable SQL state. The scheduled job
+provides a separate recovery trigger for lost wake-ups and expired leases.
+Its Azure execution still needs live validation.
 
 ## Consequences
 
@@ -50,7 +51,7 @@ independently scheduled reconciliation in this prototype.
 
 - The SQL transaction and Service Bus send are not atomic.
 - A crash after publishing but before marking SQL published can create duplicates.
-- A lost wake-up can leave an event pending until polling or manual recovery.
+- A failed schedule, outage or unexpired lease can delay recovery beyond an hour.
 - Azure scale-from-zero behavior remains dependent on live validation.
 
 ## Alternatives considered
@@ -68,14 +69,14 @@ transaction complexity without an operational benefit for this prototype.
 ### Change data capture or database polling only
 
 More suitable for some production designs, but not required by the current
-prototype. The roadmap proposes it or scheduled reconciliation as future
-production work.
+prototype. Production must assess whether the hourly scheduled reconciliation
+meets its delivery objectives.
 
 ## Delivery expectations
 
 The publisher can retry and produce duplicates, so consumers must deduplicate.
-Delivery is not guaranteed within a bounded time: a lost wake-up can leave a
-row pending indefinitely without another trigger or intervention. Production
-requires independent reconciliation before relying on at-least-once delivery.
+Delivery is not guaranteed within a bounded time: a failed recovery job or
+prolonged outage can leave a row pending until an operator intervenes. Production
+requires monitored reconciliation and tested recovery.
 Exactly-once notification delivery is not claimed.
 

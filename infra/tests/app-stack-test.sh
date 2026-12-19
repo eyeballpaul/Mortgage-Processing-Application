@@ -20,6 +20,10 @@ case "$*" in
   "acr show "*) echo test.azurecr.io ;;
   "containerapp list "*) if [[ -n "${TEST_APPS:-}" ]]; then echo "$TEST_APPS"; else echo '[{"name":"ca-pd-mortgage-eligibility-api"}]'; fi ;;
   "containerapp job list "*) echo "${TEST_JOBS:-[]}" ;;
+  "containerapp job show "*)
+    jq -n --arg id "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery" \
+      --arg image "${TEST_RECOVERY_IMAGE:-test.azurecr.io/outbox-publisher:latest}" \
+      '{id:$id,tags:{application:"pd-mortgages-demo",managedBy:"bicep"},properties:{template:{containers:[{image:$image}]}}}' ;;
   "containerapp show "*)
     name="$6"
     case "$name" in ca-pd-mortgage-outbox-publisher) image=outbox-publisher ;; ca-pd-mortgage-staff-web) image=mortgages-staff-web ;; *) image=eligibility-api ;; esac
@@ -32,7 +36,8 @@ case "$*" in
   "stack group create "*)
     if [[ "$*" == *"pd-app-outbox-publisher"* ]]; then
       jq --arg resource "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" \
-        '.resources[0].id = $resource' <<< "$TEST_STACK" > "$TEST_DIR/updated-stack"
+        --arg recovery "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery" \
+        '.resources = [{status:"managed",id:$resource},{status:"managed",id:$recovery}]' <<< "$TEST_STACK" > "$TEST_DIR/updated-stack"
     fi ;;
   "stack group delete "*) : ;;
   "bicep build "*) cat "$TEST_DIR/template.json" ;;
@@ -324,7 +329,7 @@ if grep -q '^stack group delete ' "$TEST_LOG"; then
 : > "$TEST_LOG"
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/template.json" <<'JSON'
-{"resources":[{"type":"Microsoft.App/containerApps","name":"ca-pd-mortgage-outbox-publisher"}]}
+{"resources":[{"type":"Microsoft.App/containerApps","name":"ca-pd-mortgage-outbox-publisher"},{"type":"Microsoft.App/jobs","name":"job-pd-mortgage-outbox-recovery"}]}
 JSON
 # Prepare the fixture or captured output used by the following regression checks.
 cat > "$dir/parameters.json" <<'JSON'
@@ -343,6 +348,35 @@ grep -q '^stack group create ' "$TEST_LOG"
 grep -q -- '--action-on-unmanage deleteResources' "$TEST_LOG"
 # Set up or clean the isolated resources required by this test scenario.
 rm -f -- "$dir/updated-stack"
+
+publisher_resource="$group/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher"
+recovery_resource="$group/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery"
+publisher_stack="$(stack_json outbox-publisher "$publisher_resource" "$fingerprint" |
+  jq -c --arg recovery "$recovery_resource" '.resources += [{status:"managed",id:$recovery}]')"
+TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' TEST_STACK="$publisher_stack" \
+  STACK_SERVICE=outbox-publisher STACK_ACTION=check bash infra/deployment/app-stack.sh > "$dir/output"
+
+: > "$TEST_LOG"
+foreign_stack="$(jq -c '.resources[1].id += "-foreign"' <<< "$publisher_stack")"
+if TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' TEST_STACK="$foreign_stack" \
+  STACK_SERVICE=outbox-publisher STACK_ACTION=check bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
+  echo "An unrelated recovery resource was accepted." >&2
+  exit 1
+fi
+
+: > "$TEST_LOG"
+if TEST_APPS='[{"name":"ca-pd-mortgage-outbox-publisher"}]' \
+  TEST_JOBS='[{"name":"job-pd-mortgage-outbox-recovery"}]' TEST_RECOVERY_IMAGE=test.azurecr.io/foreign:latest \
+  TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' TEST_STACK="$publisher_stack" \
+  STACK_SERVICE=outbox-publisher STACK_IMAGE=test.azurecr.io/outbox-publisher:latest \
+  STACK_PARAMETERS="$dir/parameters.json" STACK_ACTION=apply bash infra/deployment/app-stack.sh > "$dir/output" 2>&1; then
+  echo "A recovery job with an unexpected image was accepted." >&2
+  exit 1
+fi
+if grep -q '^stack group create ' "$TEST_LOG"; then
+  echo "A stack was changed after recovery job validation failed." >&2
+  exit 1
+fi
 
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"

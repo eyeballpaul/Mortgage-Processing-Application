@@ -51,7 +51,7 @@ internal sealed class OutboxWakeupService(
     internal static async Task ProcessWakeupAsync(
         ProcessMessageEventArgs args, Func<CancellationToken, Task<int>> publishBatch)
     {
-        while (await publishBatch(args.CancellationToken) > 0) { }
+        await SubmissionOutboxPublisher.DrainAsync(publishBatch, args.CancellationToken);
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
 }

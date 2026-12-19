@@ -51,11 +51,17 @@ case "$*" in
     jq -cn --arg name "$name" '{
       id:("/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Resources/deploymentStacks/" + $name),
       tags:{"pd-owner":"mortgage-prototype","pd-target":(if $name == "pd-foundation" then "foundation" else ($name | ltrimstr("pd-app-")) end)},
-      resources:[{id:(if $name == "pd-foundation" then
+      resources:([{id:(if $name == "pd-foundation" then
         "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.Network/virtualNetworks/mortgage-demo-env-vnet"
         elif $name == "pd-app-mortgage-api" and env.TEST_RENAMED_STACK == "true" then
           "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-api"
+        elif $name == "pd-app-outbox-publisher" and env.TEST_RECOVERY_STACK == "true" then
+          "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher"
         else "/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/containerApps/" + ($name | ltrimstr("pd-app-")) end)}]
+        + (if $name == "pd-app-outbox-publisher" and env.TEST_RECOVERY_STACK == "true" then
+          [{id:("/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/jobs/" +
+            (if env.TEST_FOREIGN_RECOVERY == "true" then "foreign-job" else "job-pd-mortgage-outbox-recovery" end))}]
+          else [] end))
     }' ;;
   "stack group delete --resource-group test-rg --name "*" --action-on-unmanage detachAll --yes --output none")
     if [[ "${TEST_LEAVE_STACK:-false}" == true ]]; then exit 0; fi
@@ -405,6 +411,30 @@ TEST_RENAMED_STACK=true TEST_NIC_ENDPOINT=pe-pd-mortgage-sql \
   bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
 grep -q 'resource delete .*privateEndpoints/pe-pd-mortgage-sql' "$TEST_LOG"
 grep -q '^stack group delete .*pd-app-mortgage-api' "$TEST_LOG"
+
+# Both publisher resources must be recognized, and an unrelated job must stop cleanup.
+reset_state
+jq '
+  "/subscriptions/subscription-id/resourceGroups/test-rg/providers/" as $p |
+  {application:"pd-mortgages-demo",managedBy:"bicep"} as $t |
+  . + [
+    {id:($p + "Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher"),type:"Microsoft.App/containerApps",name:"ca-pd-mortgage-outbox-publisher",tags:$t},
+    {id:($p + "Microsoft.App/jobs/job-pd-mortgage-outbox-recovery"),type:"Microsoft.App/jobs",name:"job-pd-mortgage-outbox-recovery",tags:$t},
+    {id:($p + "Microsoft.Resources/deploymentStacks/pd-app-outbox-publisher"),type:"Microsoft.Resources/deploymentStacks",name:"pd-app-outbox-publisher",tags:{"pd-owner":"mortgage-prototype","pd-target":"outbox-publisher"}}
+  ]' "$TEST_STATE/resources" > "$TEST_STATE/resources.new"
+mv "$TEST_STATE/resources.new" "$TEST_STATE/resources"
+if TEST_RECOVERY_STACK=true TEST_FOREIGN_RECOVERY=true \
+  bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
+  echo "An unrelated recovery job in the publisher stack was accepted." >&2
+  exit 1
+fi
+if grep -q '^resource delete \|^stack group delete ' "$TEST_LOG"; then
+  echo "Cleanup started before rejecting the unrelated recovery job." >&2
+  exit 1
+fi
+TEST_RECOVERY_STACK=true bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output"
+grep -q 'resource delete .*jobs/job-pd-mortgage-outbox-recovery' "$TEST_LOG"
+grep -q '^stack group delete .*pd-app-outbox-publisher' "$TEST_LOG"
 
 # Only the explicitly configured, tagged demo vault is retained.
 reset_state

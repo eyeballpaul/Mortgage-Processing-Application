@@ -46,7 +46,8 @@ else if (runOnce)
         var client = host.Services.GetRequiredService<ServiceBusClient>();
         await using var sender = client.CreateSender(builder.Configuration["Notifications:QueueName"]!);
         var publisher = host.Services.GetRequiredService<SubmissionOutboxPublisher>();
-        var publishedCount = await publisher.PublishBatchAsync(sender, CancellationToken.None);
+        var publishedCount = await SubmissionOutboxPublisher.DrainAsync(
+            token => publisher.PublishBatchAsync(sender, token), CancellationToken.None);
         logger.LogInformation("Published {Count} submission outbox events.", publishedCount);
         return 0;
     }

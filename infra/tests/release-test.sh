@@ -73,7 +73,14 @@ case "$*" in
     if [[ "${TEST_JOB_MISSING:-false}" == true ]]; then echo '[]'
     else echo '[{"name":"job-pd-mortgage-db-bootstrap"}]'; fi ;;
   "containerapp job show "*)
-    if [[ "$*" == *"--query id"* ]]; then
+    if [[ "$*" == *"job-pd-mortgage-outbox-recovery"* ]]; then
+      jq -n --arg image "${TEST_RECOVERY_IMAGE:-test.azurecr.io/outbox-publisher@$TEST_DIGEST}" \
+        --arg schedule "${TEST_RECOVERY_SCHEDULE:-0 * * * *}" \
+        '{id:"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery",
+          tags:{application:"pd-mortgages-demo",managedBy:"bicep"},
+          properties:{configuration:{triggerType:"Schedule",scheduleTriggerConfig:{cronExpression:$schedule}},
+            template:{containers:[{image:$image}]}}}'
+    elif [[ "$*" == *"--query id"* ]]; then
       echo /job
     else
       jq -n --arg image "${TEST_JOB_IMAGE:-test.azurecr.io/database-bootstrap:latest}" \
@@ -521,6 +528,7 @@ RELEASE_SERVICE=outbox-publisher RELEASE_COMMIT="$GITHUB_SHA" RELEASE_DIGEST="$T
   bash infra/deployment/deploy-image.sh > "$test_dir/output"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q '^containerapp update --name ca-pd-mortgage-outbox-publisher ' "$TEST_LOG"
+grep -q '^containerapp job update --name job-pd-mortgage-outbox-recovery ' "$TEST_LOG"
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 grep -q '^tag update .*pd-deployed-commit=' "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
@@ -529,6 +537,17 @@ if grep -q '^containerapp job start ' "$TEST_LOG"; then
   echo "A continuous publisher release started a one-off execution." >&2;
     # Fail this scenario immediately when its expected safety property is violated.
     exit 1
+fi
+ : > "$TEST_LOG"
+if TEST_RECOVERY_SCHEDULE='0 0 * * *' RELEASE_SERVICE=outbox-publisher \
+  RELEASE_COMMIT="$GITHUB_SHA" RELEASE_DIGEST="$TEST_DIGEST" \
+  bash infra/deployment/deploy-image.sh > "$test_dir/output" 2>&1; then
+  echo "A recovery job with an unexpected schedule was accepted." >&2
+  exit 1
+fi
+if grep -q '^containerapp update \|^containerapp job update ' "$TEST_LOG"; then
+  echo "A release changed resources after recovery validation failed." >&2
+  exit 1
 fi
 
 # Run the target shell workflow against the isolated test fixtures.

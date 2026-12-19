@@ -142,6 +142,10 @@ The journey is:
    submission or staff review while documents are missing. Customer edits to
    submitted financial details should remain restricted.
 
+The submission receipt explains that no lender receives the application or
+customer notification, and points to the account and document checklist.
+The account list identifies the next action for each application.
+
 Customer-started drafts are hidden from staff until submission. Staff-created
 drafts remain available to staff.
 

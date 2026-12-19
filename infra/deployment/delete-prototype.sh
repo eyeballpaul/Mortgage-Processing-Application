@@ -99,7 +99,7 @@ classify() {
           "ca-pd-mortgage-notifications", "ca-pd-mortgage-outbox-publisher"])) or
          ($owned_apps | index($name) != null)) and tagged then "apps"
       elif $type == "microsoft.app/jobs" and
-        ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher", "job-pd-mortgage-db-bootstrap"])) and tagged then "apps"
+        ($name | oneof(["mortgage-demo-env-bootstrap", "mortgage-demo-env-outbox-publisher", "job-pd-mortgage-db-bootstrap", "job-pd-mortgage-outbox-recovery"])) and tagged then "apps"
       elif $type == "microsoft.app/managedenvironments" and
         ($name | oneof(["mortgage-demo-env", "mortgage-demo-env-internal", "cae-pd-mortgage-prototype"])) and tagged then "environment"
       elif $type == "microsoft.network/privateendpoints" and
@@ -229,17 +229,21 @@ while IFS= read -r stack_name; do
       .tags["pd-target"] == "foundation" else
       ($name | ltrimstr("pd-app-")) as $target |
       .tags["pd-target"] == $target and
-      (.resources | length == 1 and
+      (.resources |
         (if $target == "database-bootstrap" then
+          length == 1 and
           (.[0].id | ascii_downcase) as $id |
             $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" | ascii_downcase) or
             $id == ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-db-bootstrap" | ascii_downcase)
          elif $target == "outbox-publisher" then
-          (.[0].id | ascii_downcase) as $id |
-            $id == ($group + "/providers/Microsoft.App/containerApps/outbox-publisher" | ascii_downcase) or
-            $id == ($group + "/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" | ascii_downcase) or
-            $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" | ascii_downcase)
+          (map(.id | ascii_downcase) | sort) as $ids |
+            $ids == [($group + "/providers/Microsoft.App/containerApps/outbox-publisher" | ascii_downcase)] or
+            $ids == [($group + "/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" | ascii_downcase)] or
+            $ids == [($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" | ascii_downcase)] or
+            $ids == ([($group + "/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" | ascii_downcase),
+                      ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery" | ascii_downcase)] | sort)
          else
+          length == 1 and
           ({"products-api":"ca-pd-mortgage-products-api", "eligibility-api":"ca-pd-mortgage-eligibility-api",
             "mortgage-api":"ca-pd-mortgage-api", "notifications-worker":"ca-pd-mortgage-notifications",
             "mortgages-web":"ca-pd-mortgage-customer-web", "staff-web":"ca-pd-mortgage-staff-web"}[$target]) as $mapped |

@@ -134,6 +134,52 @@ resource outboxPublisher 'Microsoft.App/containerApps@2026-07-01' = {
   tags: appTags
 }
 
+// Independently drain missed wake-ups every hour, using the same scoped identity
+// and immutable image as the event-driven publisher.
+resource outboxRecovery 'Microsoft.App/jobs@2025-01-01' = {
+  name: 'job-pd-mortgage-outbox-recovery'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${pullIdentityId}': {}
+      '${outboxPublisherIdentityId}': {}
+    }
+  }
+  properties: {
+    environmentId: environmentId
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 1200
+      replicaRetryLimit: 0
+      scheduleTriggerConfig: {
+        cronExpression: '0 * * * *'
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: [{ server: registryServer, identity: pullIdentityId }]
+      identitySettings: [{ identity: pullIdentityId, lifecycle: 'None' }]
+    }
+    template: {
+      containers: [{
+        name: 'outbox-recovery'
+        image: empty(imageRef) ? '${registryServer}/outbox-publisher:${imageTag}' : imageRef
+        env: [
+          { name: 'AZURE_CLIENT_ID', value: outboxPublisherIdentityClientId }
+          { name: 'Notifications__Enabled', value: 'true' }
+          { name: 'Notifications__ServiceBusNamespace', value: serviceBusFqdn }
+          { name: 'Notifications__QueueName', value: serviceBusQueueName }
+          { name: 'OutboxPublisher__RunOnce', value: 'true' }
+          { name: 'ConnectionStrings__mortgages', value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-mortgages;Authentication=Active Directory Managed Identity;User Id=${outboxPublisherIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
+        ]
+        resources: { cpu: json('0.25'), memory: '0.5Gi' }
+      }]
+    }
+  }
+  tags: appTags
+}
+
 // Return the deterministic Container App name for deployment scripts.
 // Returns the name assigned to this Container App.
 output appName string = outboxPublisher.name

@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Net;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -263,6 +265,19 @@ public sealed class SubmissionNotificationTests
         {
             await db.Database.EnsureDeletedAsync();
         }
+    }
+
+    [Fact]
+    public async Task ScheduledRecoveryDrainsMultipleBatchesAndSurfacesFailure()
+    {
+        var counts = new Queue<int>([50, 3, 0]);
+        var published = await SubmissionOutboxPublisher.DrainAsync(
+            _ => Task.FromResult(counts.Dequeue()), TestContext.Current.CancellationToken);
+        Assert.Equal(53, published);
+        Assert.Empty(counts);
+
+        await Assert.ThrowsAsync<IOException>(() => SubmissionOutboxPublisher.DrainAsync(
+            _ => throw new IOException("unavailable"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -558,6 +573,84 @@ public sealed class SubmissionNotificationTests
             await target.Database.EnsureDeletedAsync();
         }
     }
+    [SqlServerFact]
+    public async Task StaffDisplayNameMigrationPreservesExistingAuditEntries()
+    {
+        var connection = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MORTGAGE_TEST_SQL_CONNECTION"))
+        {
+            InitialCatalog = $"mortgage_audit_migration_test_{Guid.NewGuid():N}"
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connection).Options;
+        await using var db = new MortgageDbContext(options);
+        var applicationId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261127023617_SubmissionNotifications");
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO MortgageApplications
+                    (Id, Version, IdSearchText, Status, UpdatedAtUtc, LastActivityAtUtc, SnapshotJson)
+                VALUES ({applicationId}, 1, {applicationId.ToString()}, {"Submitted"}, {now}, {now}, {"{}"})
+                """);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO MortgageApplicationAuditEntries (ApplicationId, RecordedAtUtc, ActorId, Action)
+                VALUES ({applicationId}, {now}, {"staff-id"}, {"Application submitted"})
+                """);
+            await db.Database.MigrateAsync();
+            var entry = await db.AuditEntries.SingleAsync();
+            Assert.Equal("staff-id", entry.ActorId);
+            Assert.Equal("Application submitted", entry.Action);
+            Assert.Null(entry.ActorDisplayName);
+            entry.ActorDisplayName = "Staff name";
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            Assert.Equal("Staff name", (await db.AuditEntries.SingleAsync()).ActorDisplayName);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [SqlServerFact]
+    public async Task ScheduledRecoveryDrainsEligibleRowsWithoutWakeupAndRespectsActiveLeases()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var seed = database.Open();
+        var now = DateTime.UtcNow;
+        var pending = Enumerable.Range(0, 102).Select(index => new SubmissionOutboxRecord
+        {
+            Id = Guid.NewGuid(), ApplicationId = Guid.NewGuid(), OccurredAtUtc = now.AddSeconds(-200 + index)
+        }).ToList();
+        var active = new SubmissionOutboxRecord
+        {
+            Id = Guid.NewGuid(), ApplicationId = Guid.NewGuid(), OccurredAtUtc = now,
+            LeaseId = Guid.NewGuid(), LeaseUntilUtc = now.AddMinutes(5)
+        };
+        pending[0].LeaseId = Guid.NewGuid();
+        pending[0].LeaseUntilUtc = now.AddMinutes(-1);
+        seed.SubmissionOutbox.AddRange(pending);
+        seed.SubmissionOutbox.Add(active);
+        await seed.SaveChangesAsync();
+
+        await using var services = new ServiceCollection()
+            .AddDbContext<MortgageDbContext>(options => options.UseSqlServer(database.ConnectionString))
+            .BuildServiceProvider();
+        var publisher = new SubmissionOutboxPublisher(services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<SubmissionOutboxPublisher>.Instance);
+        var sender = new TestSender();
+        Assert.Equal(102, await SubmissionOutboxPublisher.DrainAsync(
+            token => publisher.PublishBatchAsync(sender, token), TestContext.Current.CancellationToken));
+        Assert.Equal(102, sender.Count);
+        await using var check = database.Open();
+        Assert.Null((await check.SubmissionOutbox.AsNoTracking().SingleAsync(item => item.Id == active.Id)).PublishedAtUtc);
+        await check.SubmissionOutbox.Where(item => item.Id == active.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.LeaseUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.Equal(1, await SubmissionOutboxPublisher.DrainAsync(
+            token => publisher.PublishBatchAsync(sender, token), TestContext.Current.CancellationToken));
+        Assert.Equal(103, sender.Count);
+    }
+
     [SqlServerFact]
     public async Task PublisherClaimsOnceAndRetriesAfterAnExpiredLease()
     {

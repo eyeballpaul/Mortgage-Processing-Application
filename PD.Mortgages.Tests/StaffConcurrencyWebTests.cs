@@ -98,6 +98,20 @@ public sealed class StaffConcurrencyWebTests
     }
 
     [Fact]
+    public async Task DashboardShowsDocumentReviewActionAndUnverifiedCount()
+    {
+        var transport = new ConflictHandler { Submitted = true, IncludeDocuments = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient();
+
+        var page = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+
+        Assert.Contains("Show submitted applications", page);
+        Assert.Contains($"applications/{transport.Id}/document-review", page);
+        Assert.Contains("3 uploaded; 3 not verified", page);
+    }
+
+    [Fact]
     public async Task SubmittedViewShowsSnapshotWithoutFetchingLiveProducts()
     {
         var transport = new ConflictHandler { Submitted = true };
@@ -514,6 +528,8 @@ public sealed class StaffConcurrencyWebTests
             var application = FreshDraft
                 ? $"{{\"id\":\"{Id}\",\"version\":7,\"status\":0,\"documents\":[]}}"
                 : $"{{\"id\":\"{Id}\",\"version\":7,\"status\":{(Submitted ? 1 : 0)},\"documents\":{documents},\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":{commitments},\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{decision},\"selectedProduct\":{{\"id\":\"fixed-2\",\"name\":\"Historic fixed\",\"interestRate\":4.25,\"fee\":999,\"aprc\":5,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"original\"}}}}";
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.EndsWith("/staff", StringComparison.Ordinal))
+                application = $"{{\"applications\":[{application}],\"totalCount\":1,\"page\":1,\"pageSize\":25}}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(application, Encoding.UTF8, "application/json")

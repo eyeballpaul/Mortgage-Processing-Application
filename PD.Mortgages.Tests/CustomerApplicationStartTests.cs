@@ -18,6 +18,7 @@ using Microsoft.Extensions.Options;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Application.Models;
 using PD.Mortgages.Client;
+using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Web.Controllers;
 
 namespace PD.Mortgages.Tests;
@@ -483,6 +484,7 @@ public sealed class CustomerApplicationStartTests
     private sealed class TestAccounts : ICustomerAccountService
     {
         public List<Guid> Linked { get; } = [];
+        public IReadOnlyList<MortgageApplicationDto> Applications { get; init; } = [];
         public bool FailNextTransfer { get; set; }
         public Task TransferAsync(Guid applicationId, CancellationToken cancellationToken = default)
         {
@@ -495,7 +497,35 @@ public sealed class CustomerApplicationStartTests
             return Task.CompletedTask;
         }
         public Task<IReadOnlyList<MortgageApplicationDto>> ListAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<MortgageApplicationDto>>([]);
+            Task.FromResult(Applications);
+    }
+
+    [Fact]
+    public async Task AccountShowsNextActionForDraftsAndSubmittedApplications()
+    {
+        static MortgageApplicationDto Application(ApplicationStatus status) => new(
+            Guid.NewGuid(), DateTime.UtcNow, DateTime.UtcNow, status,
+            null, null, null, null, null, null, null, null, null,
+            false, false, null, null, [], null, 0);
+        var accounts = new TestAccounts
+        {
+            Applications = [Application(ApplicationStatus.InProgress), Application(ApplicationStatus.Submitted)]
+        };
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
+                services.AddSingleton<ICustomerAccountService>(accounts);
+            });
+        });
+        using var client = factory.CreateClient();
+
+        var page = await client.GetStringAsync("/account/applications", TestContext.Current.CancellationToken);
+
+        Assert.Contains("Next: continue your saved application.", page);
+        Assert.Contains("Next: open the document checklist. 0 document(s) uploaded.", page);
     }
 
     [Fact]
@@ -794,6 +824,10 @@ public sealed class CustomerApplicationStartTests
         Assert.Equal("/application/submitted", recovery.Headers.Location?.OriginalString);
         var submitted = await client.GetStringAsync("/application/submitted", TestContext.Current.CancellationToken);
         Assert.Contains(PD.Mortgages.Domain.Types.ApplicationReference.Format(transport.Id), submitted);
+        Assert.Contains("has not been sent to a lender", submitted);
+        Assert.Contains("no customer notification is sent", submitted);
+        Assert.Contains("document checklist", submitted);
+        Assert.Contains("/account/applications", submitted);
         var submittedProgress = Progress(submitted);
         Assert.Contains("class=\"complete\"", Stage(submittedProgress, "Review &amp; submit"));
         Assert.Contains("Current:</strong> Application submitted", submittedProgress);

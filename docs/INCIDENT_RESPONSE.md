@@ -17,8 +17,8 @@ customer data.
    logs before removing any blob.
 5. For notification failures, inspect the SQL outbox, wake-up queue,
    notification queue, dead letters and worker logs before controlled replay.
-   A lost wake-up can leave a row pending until another trigger or manual
-   recovery. See [notification recovery](azure-advanced-deployment.md#monitoring-retries-and-cost).
+   Inspect the hourly recovery job's execution history; outages or failed jobs
+   can leave rows pending. See [notification recovery](azure-advanced-deployment.md#monitoring-retries-and-cost).
 6. If data recovery is necessary, stop and follow
    [backup and recovery](BACKUP_AND_DISASTER_RECOVERY.md). Do not assume an
    image rollback restores database state. There is no automated whole-system

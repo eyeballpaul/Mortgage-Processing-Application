@@ -36,7 +36,7 @@ public sealed class OutboxWakeupSender : IAsyncDisposable
         catch (Exception exception) when (exception is ServiceBusException or AuthenticationFailedException or
                                            TimeoutException or OperationCanceledException or HttpRequestException)
         {
-            logger.LogError(exception, "Outbox wake-up failed after submission committed; manual recovery is required.");
+            logger.LogError(exception, "Outbox wake-up failed after submission committed; pending events require reconciliation.");
         }
     }
 

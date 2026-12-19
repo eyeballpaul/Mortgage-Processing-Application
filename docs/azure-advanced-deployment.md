@@ -166,8 +166,12 @@ Role propagation can take several minutes.
 Wake-up processing depends on scaler polling and cold starts. A failed or
 interrupted claim becomes available after its five-minute lease. A SQL commit
 and Service Bus wake-up are not atomic; if the API logs `Outbox wake-up failed`
-or a wake-up is lost, the outbox remains pending until another wake-up or
-manual recovery. There is no automatic scheduled recovery. Sending followed by a crash can produce
+or a wake-up is lost, an independent Container Apps Job attempts to drain
+pending rows hourly. Check `job-pd-mortgage-outbox-recovery` execution history
+and logs; failures, outages and unexpired leases may delay recovery beyond an
+hour and need intervention. The job runs even with no events, may wake SQL and
+incurs compute and other costs. Its Azure execution still needs live validation.
+Sending followed by a crash can produce
 duplicates. The SQL simulation record deduplicates by event ID; Resend mode
 uses separate durable state and the safeguards described below. This is
 **at-least-once**, not exactly-once delivery. Processing errors are retried by Service Bus and eventually

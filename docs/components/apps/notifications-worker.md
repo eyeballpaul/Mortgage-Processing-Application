@@ -82,12 +82,12 @@ worker; no worker-specific alert is configured.
 
 ## Recovery
 
-- Messages can be retried and redelivered; pending outbox delivery is not
-  guaranteed without an independent reconciliation mechanism
+- Messages can be retried and redelivered; the hourly outbox recovery job can
+  also fail or be delayed
 - Idempotent event deduplication
 - Invalid messages and explicit failures go to dead letters
 - Operator-controlled replay
-- Production needs scheduled reconciliation and provider webhooks or state polling
+- Production needs monitored reconciliation and provider webhooks or state polling
 - Inspect state before replay using the
   [notification recovery procedure](../../azure-advanced-deployment.md#monitoring-retries-and-cost)
 

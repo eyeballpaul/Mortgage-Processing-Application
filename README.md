@@ -85,7 +85,7 @@ Aspire uses a development-only customer credential, local document files and,
 by default, a local Service Bus emulator. See the separate local and Azure
 diagrams in the [architecture guide](docs/architecture.md).
 
-For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` outbox entry with the application and audit entry. In Azure the API then sends a wake-up to Service Bus; a scale-to-zero publisher drains the SQL outbox into the notifications queue. Wake-up delivery is not transactional with SQL: a lost wake-up can require manual recovery. Aspire still runs the publisher's 30-second polling loop locally. The separate Notifications Worker records a simulation by default; optional Resend mode sends a generic demo email only to a configured operator-controlled inbox. Email acceptance is not inbox delivery, and uncertain outcomes require care before replay. See [architecture.md](docs/architecture.md) and the [Azure deployment guide](docs/azure-advanced-deployment.md#optional-resend-demo-email) for setup, cost, security and limitations.
+For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` outbox entry with the application and audit entry. In Azure the API then sends a wake-up to Service Bus; a scale-to-zero publisher drains the SQL outbox into the notifications queue. An independent scheduled job also drains pending rows hourly if a wake-up is lost. The schedule can wake SQL and incur costs; failed jobs, outages or leases can delay recovery beyond an hour. This new Azure recovery path still requires live validation. Aspire runs the publisher's 30-second polling loop locally. The separate Notifications Worker records a simulation by default; optional Resend mode sends a generic demo email only to a configured operator-controlled inbox. Email acceptance is not inbox delivery, and uncertain outcomes require care before replay. See [architecture.md](docs/architecture.md) and the [Azure deployment guide](docs/azure-advanced-deployment.md#optional-resend-demo-email) for setup, cost, security and limitations.
 
 Customers can start an assessment anonymously, then sign in to save their draft to an account before review and submission. The normal sign-in journey saves automatically; it does not submit. They can reopen submitted applications and upload supporting documents afterwards. An unlinked draft depends on the browser session. Submission can be retried with the same account, attempt key and application version; the browser session holds the key for a minimal receipt available for 24 hours. Staff must sign in with Entra and have the `MortgageStaff` role. The API validates both the calling app and the delegated staff identity, scope and role; audit entries use the validated tenant/object IDs. In Azure the customer app uses a managed identity with the API's `MortgageCustomer` application role. Browser-supplied identity or role headers are not accepted as staff identity.
 
@@ -367,12 +367,13 @@ The session cache does not exist in the mortgage database. The Azure bootstrap j
 
 The mortgage migration `20261219210427_StaffActorDisplayNames` adds a nullable
 audit display-name column; it does not backfill names. Existing records remain
-readable after migration. As of 19 December 2026, the migration model and
-generated SQL were checked locally, but execution against SQL Server was not
-verified; the disposable-SQL integration test was skipped. Before deployment,
-test the migration and relevant integration tests against an authorized
-disposable SQL Server and review the rollout and rollback plan. Do not use a
-shared or live server for tests that create and delete databases.
+readable after migration. On 19 December 2026, the migration model and generated
+SQL were checked and the migrations were applied to a fresh disposable SQL
+Server database. The audit-name migration was also applied to the preceding
+schema with an existing audit entry, which remained readable. Review the
+rollout and rollback plan before deployment; this local test is not a live
+Azure migration. Do not use a shared or live server for tests that create and
+delete databases.
 
 The original three migration histories were reset for a fresh deployment. Existing
 databases with previous histories cannot apply these initial migrations over

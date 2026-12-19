@@ -2,7 +2,7 @@
 # Make the workflow stop on command failures, unset variables, and broken pipelines.
 set -euo pipefail
 # Check, apply or delete one application resource stack.
-# Mutations are limited to a validated, single owned Container App or Job.
+# Mutations are limited to validated owned resources for the selected service.
 # Perform the next required step in application deployment stack reconciliation.
 cd "$(dirname "$0")/../.."
 # Load shared helpers used by application deployment stack reconciliation.
@@ -45,8 +45,8 @@ if ! jq -en --arg group "$group" --arg expected "$expected_group" \
   # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
   exit 1
 fi
-# Map the service key to exactly one resource, allowing the legacy publisher job
-# only as a known migration source for the new continuously running app.
+# Map each service to its primary resource. The publisher also owns its recovery
+# job; the legacy publisher job is allowed only as a known migration source.
 # Capture the deployment-stack name derived from the service key for subsequent application deployment stack reconciliation steps.
 stack="pd-app-$STACK_SERVICE"
 # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
@@ -62,6 +62,7 @@ else
 fi
 # Capture the validated legacy publisher job for subsequent application deployment stack reconciliation steps.
 legacy_publisher_job="$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher"
+recovery_job="$group/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery"
 # Capture the current deployment-stack inventory for subsequent application deployment stack reconciliation steps.
 stacks="$(az stack group list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
@@ -81,14 +82,16 @@ if [[ "$exists" == true ]]; then
   current="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack" --output json)"
   # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
   if ! jq -e --arg name "$stack" --arg group "$group" --arg target "$STACK_SERVICE" \
-    --arg resource "$resource" --arg legacy "$legacy_publisher_job" '
+    --arg resource "$resource" --arg legacy "$legacy_publisher_job" --arg recovery "$recovery_job" '
     (.id | type == "string" and ascii_downcase == (($group + "/providers/Microsoft.Resources/deploymentStacks/" + $name) | ascii_downcase)) and
     .tags["pd-owner"] == "mortgage-prototype" and .tags["pd-target"] == $target and
-    (.resources | type == "array" and length == 1 and
-      .[0].status == "managed" and
-      (.[0].id | type == "string" and
-        ((ascii_downcase == ($resource | ascii_downcase)) or
-         ($target == "outbox-publisher" and ascii_downcase == ($legacy | ascii_downcase)))))
+    (.resources | type == "array" and
+      all(.[]; .status == "managed" and (.id | type == "string")) and
+      (map(.id | ascii_downcase) | sort) as $ids |
+      ($ids == [($resource | ascii_downcase)] or
+       ($target == "outbox-publisher" and
+        ($ids == [($legacy | ascii_downcase)] or
+         $ids == ([($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort)))))
   ' <<< "$current" >/dev/null; then
     echo "Stack $stack has an unexpected owner or managed resource; no stack changes were made." >&2
     # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
@@ -209,29 +212,32 @@ case "$STACK_ACTION" in
     }
     # Coordinate a required shell operation in application deployment stack reconciliation.
     trap cleanup EXIT
-    # Restrict templates to exactly the service's own resource before stack deployment.
+    # Restrict templates to exactly the service's owned resources before stack deployment.
     # Apply or configure the Azure state needed for application deployment stack reconciliation.
     az bicep build --file "$template" --stdout > "$work/template.json"
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
     if ! jq -e --arg service "$STACK_SERVICE" --arg resource "$resource_name" '
-      (.resources | type == "array" and length == 1) and
-      .resources[0].condition == null and .resources[0].copy == null and
-      .resources[0].scope == null and
-      (if $service == "database-bootstrap" then
+      (.resources | type == "array" and
+        all(.[]; .condition == null and .copy == null and .scope == null)) and
+      (if $service == "outbox-publisher" then
+        ([.resources[] | {type, name}] | sort_by(.type, .name)) ==
+        ([{type:"Microsoft.App/containerApps", name:$resource},
+          {type:"Microsoft.App/jobs", name:"job-pd-mortgage-outbox-recovery"}] | sort_by(.type, .name))
+      elif $service == "database-bootstrap" then
+        (.resources | length == 1) and
         .resources[0].type == "Microsoft.App/jobs" and
         .resources[0].name == $resource
-      elif $service == "outbox-publisher" then
-        .resources[0].type == "Microsoft.App/containerApps" and
-        .resources[0].name == $resource
       elif $service == "notifications-worker" then
+        (.resources | length == 1) and
         .resources[0].type == "Microsoft.App/containerApps" and .resources[0].name == $resource
       else
+        (.resources | length == 1) and
         .resources[0].type == "Microsoft.App/containerApps" and
         (.resources[0].name == "[parameters('\''appName'\'')]" or .resources[0].name == "[parameters('\''name'\'')]")
       end)
     ' "$work/template.json" >/dev/null; then
       # Provide the operator with status or guidance for application deployment stack reconciliation.
-      echo "The application stack template must declare exactly its own resource." >&2
+      echo "The application stack template must declare exactly its owned resources." >&2
       # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
       exit 1
     fi
@@ -314,6 +320,25 @@ case "$STACK_ACTION" in
       # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
       exit 1
     fi
+    if [[ "$STACK_SERVICE" == outbox-publisher ]]; then
+      jobs="$(az containerapp job list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+      recovery_count="$(jq -er 'if type == "array" then [.[] | select(.name == "job-pd-mortgage-outbox-recovery")] | length else error("Invalid job listing") end' <<< "$jobs")"
+      if [[ "$recovery_count" == 1 ]]; then
+        recovery="$(az containerapp job show --resource-group "$AZURE_RESOURCE_GROUP" \
+          --name job-pd-mortgage-outbox-recovery --output json)"
+        if ! jq -e --arg id "$recovery_job" --arg image "$STACK_IMAGE" --slurpfile parameters "$STACK_PARAMETERS" '
+          (.id | type == "string" and ascii_downcase == ($id | ascii_downcase)) and
+          (.tags == $parameters[0].parameters.appTags.value) and
+          (.properties.template.containers | length == 1 and .[0].image == $image)
+        ' <<< "$recovery" >/dev/null; then
+          echo "The recovery job does not match the planned owned resource, tags and image." >&2
+          exit 1
+        fi
+      elif [[ "$recovery_count" != 0 ]]; then
+        echo "Duplicate recovery jobs were returned." >&2
+        exit 1
+      fi
+    fi
     # Exclude image and secret parameters from the stable configuration fingerprint.
     # Secret values are represented only by a keyed HMAC, never persisted in stack tags.
     # Extract or validate structured deployment state for application deployment stack reconciliation.
@@ -361,7 +386,10 @@ RUBY
     fingerprint="$({ cat "$work/template.json" "$work/config.json"; printf '%s' "$secret_fingerprint"; } | openssl dgst -sha256 | awk '{print $NF}')"
     # A matching fingerprint is only a no-op while the owned resource still exists.
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
-    if [[ "$exists" == true && "$count" == 1 && "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" == "$fingerprint" ]]; then
+    if [[ "$exists" == true && "$count" == 1 &&
+          ( "$STACK_SERVICE" != outbox-publisher ||
+            ( "$recovery_count" == 1 && "$(jq '.resources | length' <<< "$current")" == 2 ) ) &&
+          "$(jq -r '.tags["pd-template-sha"] // ""' <<< "$current")" == "$fingerprint" ]]; then
       # Provide the operator with status or guidance for application deployment stack reconciliation.
       echo "$STACK_SERVICE infrastructure template is unchanged."
       # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
@@ -378,10 +406,14 @@ RUBY
     # Capture the validated created for subsequent application deployment stack reconciliation steps.
     created="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack" --output json)"
     # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
-    if ! jq -e --arg resource "$resource" --arg target "$STACK_SERVICE" '
+    if ! jq -e --arg resource "$resource" --arg recovery "$recovery_job" --arg target "$STACK_SERVICE" '
       .tags["pd-owner"] == "mortgage-prototype" and .tags["pd-target"] == $target and
-      (.resources | type == "array" and length == 1 and .[0].status == "managed" and
-        (.[0].id | type == "string" and ascii_downcase == ($resource | ascii_downcase)))
+      (.resources | type == "array" and
+        all(.[]; .status == "managed" and (.id | type == "string")) and
+        (map(.id | ascii_downcase) | sort) ==
+          (if $target == "outbox-publisher" then
+             [($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort
+           else [($resource | ascii_downcase)] end))
     ' <<< "$created" >/dev/null; then
       # Provide the operator with status or guidance for application deployment stack reconciliation.
       echo "Stack ownership could not be verified after deployment; inspect Azure before retrying." >&2

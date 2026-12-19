@@ -84,6 +84,26 @@ app_name="$(service_app_name "$RELEASE_SERVICE")"
 app="$(az containerapp show --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
 # Capture the validated app id for subsequent single-service image release workflow steps.
 app_id="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$app")"
+if [[ "$RELEASE_SERVICE" == outbox-publisher ]]; then
+  recovery_name=job-pd-mortgage-outbox-recovery
+  recovery="$(az containerapp job show --name "$recovery_name" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  current_image="$(jq -er '.properties.template.containers | select(length == 1) | .[0].image' <<< "$app")"
+  previous_digest="$(jq -r '.tags["pd-deployed-digest"] // ""' <<< "$app")"
+  previous_image="$registry/$image@$previous_digest"
+  expected_id="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AZURE_RESOURCE_GROUP/providers/Microsoft.App/jobs/$recovery_name"
+  if ! jq -e --arg id "$expected_id" --arg current "$current_image" \
+    --arg previous "$previous_image" --arg requested "$registry/$image@$RELEASE_DIGEST" '
+      (.id | type == "string" and ascii_downcase == ($id | ascii_downcase)) and
+      .tags.application == "pd-mortgages-demo" and .tags.managedBy == "bicep" and
+      .properties.configuration.triggerType == "Schedule" and
+      .properties.configuration.scheduleTriggerConfig.cronExpression == "0 * * * *" and
+      (.properties.template.containers | length == 1 and
+        (.[0].image == $current or .[0].image == $previous or .[0].image == $requested))
+  ' <<< "$recovery" >/dev/null; then
+    echo "The hourly recovery job does not match the owned publisher; reconcile and inspect it before release." >&2
+    exit 1
+  fi
+fi
 # Gate single-service image release workflow on the prerequisite expressed in this condition.
 if [[ "$RELEASE_SERVICE" == mortgage-api ]]; then
   # Perform the next required step in single-service image release workflow.
@@ -146,6 +166,18 @@ if [[ "$RELEASE_SERVICE" == mortgages-web || "$RELEASE_SERVICE" == staff-web ]];
     exit 1
   fi
   wait_for_web_readiness "https://$hostname"
+fi
+if [[ "$RELEASE_SERVICE" == outbox-publisher ]]; then
+  az containerapp job update --name "$recovery_name" --resource-group "$AZURE_RESOURCE_GROUP" \
+    --image "$registry/$image@$RELEASE_DIGEST" --output none
+  recovery="$(az containerapp job show --name "$recovery_name" --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
+  if ! jq -e --arg image "$registry/$image@$RELEASE_DIGEST" \
+    '.properties.template.containers | length == 1 and .[0].image == $image' <<< "$recovery" >/dev/null; then
+    echo "The recovery job did not adopt the selected image; inspect Azure before retrying." >&2
+    exit 1
+  fi
+  az tag update --resource-id "$expected_id" --operation merge \
+    --tags "pd-deployed-commit=$RELEASE_COMMIT" "pd-deployed-digest=$RELEASE_DIGEST" --output none
 fi
 # Apply or configure the Azure state needed for single-service image release workflow.
 az tag update --resource-id "$app_id" --operation merge \

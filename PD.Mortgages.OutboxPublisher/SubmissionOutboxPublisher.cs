@@ -13,6 +13,19 @@ internal sealed class SubmissionOutboxPublisher(
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
 
+    internal static async Task<int> DrainAsync(
+        Func<CancellationToken, Task<int>> publishBatch, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        int published;
+        do
+        {
+            published = await publishBatch(cancellationToken);
+            total += published;
+        } while (published > 0);
+        return total;
+    }
+
     public async Task<int> PublishBatchAsync(ServiceBusSender sender, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();

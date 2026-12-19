@@ -16,7 +16,7 @@
     <div class="staff-table-heading">
         <div>
             <h2 id="application-list-title">Latest applications</h2>
-            <p class="mb-0">Showing @Model.Applications.Count of @Model.TotalCount matching applications.</p>
+            <p class="mb-0">Showing @Model.Applications.Count of @Model.TotalCount matching applications, most recently updated first.</p>
         </div>
         <span class="staff-count">@Model.TotalCount result@(Model.TotalCount == 1 ? "" : "s")</span>
     </div>
@@ -38,6 +38,7 @@
         <button class="btn btn-primary align-self-end" type="submit">Search</button>
         <a class="btn btn-outline-secondary align-self-end" asp-action="Index">Clear</a>
     </form>
+    <p><a asp-action="Index" asp-route-status="@ApplicationStatus.Submitted">Show submitted applications</a></p>
     <form method="get" asp-action="FindAudit" class="staff-search-form">
         <div class="staff-search-field">
             <label for="audit-id" class="form-label">Find retained audit history by application reference</label>
@@ -65,6 +66,7 @@
                         <th scope="col">Reference</th>
                         <th scope="col">Created by</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Next action</th>
                         <th scope="col">Property value</th>
                         <th scope="col">Last updated</th>
                         <th scope="col"><span class="visually-hidden">Action</span></th>
@@ -85,9 +87,17 @@
                             <td>@StaffActorDisplay.Format(application.CreatedByEmployeeId, application.CreatedByEmployeeName, User)</td>
                             <td>
                                 <span class="status-pill @(application.Status == ApplicationStatus.InProgress ? "status-progress" : "status-complete")">@application.Status.GetDisplayName()</span>
-                                @if (application.Status != ApplicationStatus.InProgress)
+                            </td>
+                            <td>
+                                @if (application.Status == ApplicationStatus.InProgress)
                                 {
-                                    <small class="d-block text-secondary">@application.Documents.Count document(s) received</small>
+                                    <a asp-controller="ApplicationWizard" asp-action="Step" asp-route-id="@application.Id" asp-route-step="1">Continue draft</a>
+                                }
+                                else
+                                {
+                                    var unverified = application.Documents.Count(document => !document.IsVerified);
+                                    <a asp-action="DocumentReview" asp-route-id="@application.Id">Review documents</a>
+                                    <small class="d-block text-secondary">@application.Documents.Count uploaded; @unverified not verified</small>
                                 }
                             </td>
                             <td>@(application.PropertyValue.HasValue ? application.PropertyValue.Value.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) : "—")</td>

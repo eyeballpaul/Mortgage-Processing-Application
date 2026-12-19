@@ -76,6 +76,6 @@ underlying problem and check publication/delivery state before retriggering or
 replaying; a resend may create duplicates and leaves the original dead-lettered
 message until explicitly removed. See the
 [notification runbook](../../azure-advanced-deployment.md#monitoring-retries-and-cost).
-Deletion removes the queues and messages. Production needs owned alerts and
-independently scheduled reconciliation.
+Deletion removes the queues and messages. An hourly job attempts reconciliation;
+production needs owned alerts and verified recovery objectives.
 

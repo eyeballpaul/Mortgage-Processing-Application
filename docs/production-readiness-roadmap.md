@@ -31,9 +31,9 @@ security boundary. In particular:
 - Web request limiting is in-process and per replica. It is not a distributed
   control or a reliable client-identity boundary behind a proxy. Shared
   replica-wide limits can also reject legitimate visitors.
-- Staff token caching is in memory. The event-driven publisher, separate
-  notification worker and their scale-to-zero behavior still need live Azure
-  validation.
+- Staff token caching is in memory. The event-driven publisher, hourly
+  recovery job, separate notification worker and their Azure behavior still
+  need live validation.
 - Resend delivery, Key Vault integration and the email recovery procedure need
   live validation. Provider acceptance does not prove inbox delivery, and an
   ambiguous result can lead to duplicates.
@@ -81,10 +81,10 @@ do not establish full journey health.
   tier and spending policy suitable for continuous operation rather than
   relying on the prototype's free-limit exhaustion setting. Test SQL resume,
   connection pooling, traffic spikes and regional failure.
-- **Outbox delivery:** Keep the transactional SQL outbox, but add an automatic,
-  independently operated reconciliation mechanism, such as a scheduled drain
-  or a suitably designed change-data-capture publisher, so lost wake-ups and
-  expired leases cannot leave events pending indefinitely. Set delivery
+- **Outbox delivery:** Keep the transactional SQL outbox and evaluate whether
+  the prototype's independent hourly drain meets the required recovery
+  objective, or replace it with a suitable change-data-capture publisher.
+  Failed jobs and outages can still leave events pending. Set delivery
   objectives and alert on oldest unpublished event, retries and dead letters;
   provide controlled replay and test SQL/queue outages and crashes. Preserve
   idempotent consumers and duplicate handling: SQL and a Service Bus send

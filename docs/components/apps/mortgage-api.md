@@ -212,7 +212,8 @@ reconciliation mechanism for pending outbox events.
 
 - SQL saves application, audit and outbox atomically
 - SQL and wake-up delivery are not atomic
-- Lost wake-up can leave events pending until reconciliation or manual recovery
+- The hourly recovery job retries pending events after a lost wake-up; failed
+  jobs, outages and leases can delay recovery and require intervention.
 - Existing submitted applications are not backfilled
 - Historical submitted records remain readable without reconstructing old terms
 

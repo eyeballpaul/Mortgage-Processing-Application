@@ -198,6 +198,8 @@ flowchart LR
     API --> Mortgage[(sqldb-mortgages)]
     API -->|Wake-up after commit| Wake[Service Bus wake-up queue]
     Wake -->|Scale from zero| Publisher[Outbox publisher app]
+    Schedule[Hourly recovery job] -->|Read and lease| Mortgage
+    Schedule -->|Send| Bus
     Publisher -->|Read and lease| Mortgage
     Publisher -->|Send| Bus[Service Bus notifications queue]
     Bus -->|Receive| Worker[Notifications Worker]
@@ -217,7 +219,8 @@ The diagram shows the deployed Azure configuration, not the default local
 configuration. Service Bus is publicly reachable and uses separate managed
 identities for sending and receiving; it is not a private endpoint. The
 Mortgage API commits outbox events with application changes, then sends a
-wake-up for the event-driven publisher. A lost wake-up can require manual recovery.
+wake-up for the event-driven publisher. An independent hourly job also drains
+pending rows; failed executions can still require operator recovery.
 
 The Mortgage API is the only runtime owner of mortgage applications, audit history and documents. It hosts `PD.Mortgages.Application` and `PD.Mortgages.Infrastructure`; the web apps use `PD.Mortgages.Client` and shared contracts instead. The customer app owns its separate session database; staff has no database because no staff-owned data requires one. Customer and staff Data Protection keys are stored in separate private Blob containers in Azure and accessed by their respective identities.
 
@@ -313,7 +316,7 @@ IDs as described in the README.
 
 The file persistence provider is for development only: unlike SQL, its audit and tombstone writes are not transactional across files.
 
-For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic: failures are logged and can require manual recovery if another wake-up does not arrive. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
+For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic. A separate scheduled job runs the same publisher hourly to recover pending rows, including expired leases; failures and outages can delay recovery and require operator intervention. The job and its Azure execution require live validation. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
 
 Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums, their display names and the shared application-reference formatter, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
 
@@ -375,6 +378,7 @@ flowchart LR
                     Products[Products API: internal ingress]
                     Eligibility[Eligibility API: internal ingress]
                     Publisher[Outbox Publisher app: no ingress]
+                    Recovery[Hourly outbox recovery job]
                     Worker[Notifications Worker: no ingress]
                     Bootstrap[Database bootstrap job: no ingress]
                 end
@@ -403,6 +407,7 @@ flowchart LR
     Customer -->|Sessions| SqlEndpoint
     API -->|Mortgage data| SqlEndpoint
     Publisher -->|Lease outbox rows| SqlEndpoint
+    Recovery -->|Lease outbox rows| SqlEndpoint
     Products -->|Product data| SqlEndpoint
     Worker -->|Notification records| SqlEndpoint
     Bootstrap -->|Users and migrations| SqlEndpoint
@@ -418,6 +423,7 @@ flowchart LR
     API -->|Send wake-up| Bus
     Bus -->|Wake-up receiver and scaler| Publisher
     Publisher -->|Send notification| Bus
+    Recovery -->|Send notification| Bus
     Bus -->|Receiver identity| Worker
     Worker -.->|HTTPS when enabled| Resend
     Worker -.->|Managed identity secret reference| Vault

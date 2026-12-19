@@ -92,6 +92,10 @@ recorded consent choices; navigation to later steps still requires the
 preceding information. Completed sections can be reopened, but leaving a page
 using a progress link does not save edits on that page.
 
+The application list offers a submitted-status filter and a next-action link
+for each result. For submitted records, it shows uploaded and unverified
+document counts; it is ordered by last update, not by an automated priority.
+
 Documents are optional before submission. The progress display shows the
 number added, not whether documents were reviewed or deliberately skipped.
 Review and submission remain separate from the customer sign-in journey.

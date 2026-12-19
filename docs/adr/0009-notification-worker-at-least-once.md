@@ -32,8 +32,8 @@ inbox.
 
 Retry and deduplication make processing more resilient to crashes and
 uncertainty, at the cost of occasionally observing duplicates. They do not
-guarantee delivery: a lost wake-up may leave an outbox event pending until
-another trigger or manual recovery. Idempotent worker behavior is simpler
+guarantee delivery: the hourly recovery job can also fail or be delayed by
+an outage. Idempotent worker behavior is simpler
 than attempting exactly-once delivery across SQL and an external provider.
 
 Provider acceptance is recorded as acceptance, not delivery. Separate attempt
