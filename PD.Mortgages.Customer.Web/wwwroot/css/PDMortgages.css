@@ -93,6 +93,15 @@ p { color: var(--pd-muted); }
 .stage-labels li.active .stage-dot { border-color: var(--pd-blue); background: var(--pd-blue); color: white; }
 .stage-labels li.complete { color: var(--pd-success); }
 .stage-labels li.complete .stage-dot { border-color: var(--pd-success); background: var(--pd-success); color: white; }
+.subflow { margin-top: .9rem; }
+.subflow-heading { margin: 0 0 .4rem; color: #43536a; font-size: .78rem; font-weight: 700; }
+.substeps { display: flex; flex-wrap: wrap; gap: .45rem 1.25rem; margin: 0; padding: 0; list-style: none; }
+.substeps li { display: flex; align-items: center; gap: .35rem; color: #57677b; font-size: .8rem; }
+.substep-dot { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border: 1px solid #9aa8b8; border-radius: 50%; font-size: .65rem; font-weight: 700; }
+.substeps li.active { color: var(--pd-blue-dark); font-weight: 700; }
+.substeps li.active .substep-dot { border-color: var(--pd-blue); background: var(--pd-blue); color: white; }
+.substeps li.complete { color: var(--pd-success); }
+.substeps li.complete .substep-dot { border-color: var(--pd-success); background: var(--pd-success); color: white; }
 .progress-after { margin: .35rem 0 0; color: #57677b; font-size: .78rem; }
 .main-content { min-height: calc(100vh - 230px); padding-top: 2rem; padding-bottom: 3.5rem; }
 .notice-alert { border-color: #b9dfc0; border-radius: 8px; }

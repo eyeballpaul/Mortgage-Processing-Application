@@ -111,9 +111,11 @@ the draft and the separate submission step. Document upload follows submission.
 The demo DIP is not a lender-issued decision or a real credit check.
 Progress shows four stages: estimate, mortgage choice, sign-in and saving,
 and review and submission. It also shows the current page and what comes
-next. Signing in early can complete the account stage out of order. Supporting
-documents are described separately as an activity after submission, not as
-another upfront stage.
+next, with a non-interactive subflow for the active stage. Estimate substep
+completion uses saved application data, including when revisiting an earlier
+page; the current page remains highlighted. Signing in early can complete
+the account stage out of order. Supporting documents are described separately
+as an activity after submission, not as another upfront stage.
 
 The journey is:
 

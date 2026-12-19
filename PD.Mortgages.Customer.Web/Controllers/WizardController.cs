@@ -116,14 +116,14 @@ public sealed class WizardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Qualification(QualificationViewModel model, long? expectedVersion, CancellationToken cancellationToken)
     {
+        var application = await GetCurrentApplicationAsync(cancellationToken);
+        if (application is null) return RedirectToAction("Index", "Home");
         if (!ModelState.IsValid)
         {
             SetStep(1);
             return View(model);
         }
 
-        var application = await GetCurrentApplicationAsync(cancellationToken);
-        if (application is null) return RedirectToAction("Index", "Home");
         await applicationService.SaveQualificationAsync(application.Id, model.PropertyValue!.Value, model.Deposit!.Value, RequireVersion(expectedVersion), cancellationToken);
         SetStep(2);
         return RedirectToAction(nameof(Applicant));
@@ -144,14 +144,14 @@ public sealed class WizardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Applicant(ApplicantViewModel model, long? expectedVersion, CancellationToken cancellationToken)
     {
+        var application = await GetCurrentApplicationAsync(cancellationToken);
+        if (application is null) return RedirectToAction("Index", "Home");
         if (!ModelState.IsValid)
         {
             SetStep(2);
             return View(model);
         }
 
-        var application = await GetCurrentApplicationAsync(cancellationToken);
-        if (application is null) return RedirectToAction("Index", "Home");
         await applicationService.SaveApplicantAsync(application.Id, model.FirstName.Trim(), model.LastName.Trim(), model.Email.Trim(), model.PhoneNumber.Trim(), RequireVersion(expectedVersion), cancellationToken);
         SetStep(3);
         return RedirectToAction(nameof(Finances));
@@ -177,14 +177,14 @@ public sealed class WizardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Finances(FinancesViewModel model, long? expectedVersion, CancellationToken cancellationToken)
     {
+        var application = await GetCurrentApplicationAsync(cancellationToken);
+        if (application is null) return RedirectToAction("Index", "Home");
         if (!ModelState.IsValid)
         {
             SetStep(3);
             return View(model);
         }
 
-        var application = await GetCurrentApplicationAsync(cancellationToken);
-        if (application is null) return RedirectToAction("Index", "Home");
         await applicationService.SaveFinancesAsync(application.Id, model.AnnualIncome!.Value, model.MonthlyCommitments!.Value, model.EmploymentType!.Value, RequireVersion(expectedVersion), cancellationToken);
         SetStep(4);
         return RedirectToAction(nameof(Connections));
@@ -452,6 +452,7 @@ public sealed class WizardController(
         try
         {
             var application = await applicationService.GetAsync(id.Value, cancellationToken);
+            ViewData["WizardProgressState"] = WizardProgressState.FromApplication(application);
             ViewData["Version"] = HttpContext.Request.HasFormContentType
                 ? (string?)HttpContext.Request.Form["expectedVersion"]
                 : application.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -483,16 +484,13 @@ public sealed class WizardController(
 
     private IActionResult? RedirectIfPrerequisitesMissing(MortgageApplicationDto application, int requestedStep)
     {
-        if (requestedStep > 1 && (application.PropertyValue is null || application.Deposit is null))
+        var progress = WizardProgressState.FromApplication(application);
+        if (requestedStep > 1 && !progress.Plans)
         {
             return RedirectToStep(1);
         }
 
-        if (requestedStep > 2 &&
-            (string.IsNullOrWhiteSpace(application.FirstName) ||
-             string.IsNullOrWhiteSpace(application.LastName) ||
-             string.IsNullOrWhiteSpace(application.Email) ||
-             string.IsNullOrWhiteSpace(application.PhoneNumber)))
+        if (requestedStep > 2 && !progress.AboutYou)
         {
             return RedirectToStep(2);
         }
@@ -502,17 +500,17 @@ public sealed class WizardController(
             return RedirectToStep(3);
         }
 
-        if (requestedStep > 4 && !application.ConsentsRecorded)
+        if (requestedStep > 4 && !progress.CreditCheck)
         {
             return RedirectToStep(4);
         }
 
-        if (requestedStep > 5 && application.DecisionInPrinciple is null)
+        if (requestedStep > 5 && !progress.Decision)
         {
             return RedirectToStep(5);
         }
 
-        if (requestedStep > 6 && application.SelectedProductId is null)
+        if (requestedStep > 6 && !progress.Mortgage)
         {
             return RedirectToStep(6);
         }

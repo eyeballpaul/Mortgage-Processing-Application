@@ -31,7 +31,13 @@ public sealed class CustomerApplicationStartTests
         Regex.Match(page, "<nav class=\"wizard-progress\"[\\s\\S]*?</nav>").Value;
 
     private static string Stage(string progress, string label) =>
-        Regex.Matches(progress, "<li\\b[^>]*>[\\s\\S]*?</li>").Select(match => match.Value)
+        Regex.Matches(Regex.Match(progress, "<ol class=\"stage-labels\"[\\s\\S]*?</ol>").Value,
+                "<li\\b[^>]*>[\\s\\S]*?</li>").Select(match => match.Value)
+            .Single(item => item.Contains(label, StringComparison.Ordinal));
+
+    private static string Substep(string progress, string label) =>
+        Regex.Matches(Regex.Match(progress, "<ol class=\"substeps\"[\\s\\S]*?</ol>").Value,
+                "<li\\b[^>]*>[\\s\\S]*?</li>").Select(match => match.Value)
             .Single(item => item.Contains(label, StringComparison.Ordinal));
 
     private static void ConfigureCustomerAuthentication(IServiceCollection services)
@@ -119,12 +125,14 @@ public sealed class CustomerApplicationStartTests
             Assert.DoesNotContain("class=\"complete\"", Stage(estimateProgress, "Sign in &amp; save"));
         Assert.Contains("Your plans", estimateProgress);
         Assert.Contains("About you", estimateProgress);
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(estimateProgress, "Your plans"));
         Assert.DoesNotContain("% complete", estimateProgress);
         Assert.Contains("you can upload supporting documents afterwards", estimate);
 
         var products = await client.GetStringAsync("/application/products", TestContext.Current.CancellationToken);
         var productProgress = Progress(products);
         Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(productProgress, "Choose a mortgage"));
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(productProgress, "Choose a mortgage"));
         Assert.Contains("class=\"complete\"", Stage(productProgress, "Get an estimate"));
         Assert.Contains(signedIn ? "Review your application" : "Sign in or create an account", productProgress);
         Assert.Contains("After submission: you can upload supporting documents.", productProgress);
@@ -140,6 +148,8 @@ public sealed class CustomerApplicationStartTests
         if (signedIn)
         {
             Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(reviewProgress, "Review &amp; submit"));
+            Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(reviewProgress, "Review your application"));
+            Assert.DoesNotContain("class=\"complete\"", Substep(reviewProgress, "Submit your application"));
             Assert.Contains("class=\"complete\"", Stage(reviewProgress, "Sign in &amp; save"));
             Assert.Contains("Review your application", page);
             Assert.DoesNotContain("Your mortgage choice is ready", page);
@@ -151,11 +161,14 @@ public sealed class CustomerApplicationStartTests
             Assert.Contains("class=\"complete\"", Stage(documentProgress, "Review &amp; submit"));
             Assert.Contains("Current:</strong> Supporting documents", documentProgress);
             Assert.DoesNotContain("aria-current=\"step\"", documentProgress);
+            Assert.DoesNotContain("class=\"substeps\"", documentProgress);
             Assert.DoesNotContain("% complete", documentProgress);
         }
         else
         {
             Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(reviewProgress, "Sign in &amp; save"));
+            Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(reviewProgress, "Sign in or create an account"));
+            Assert.DoesNotContain("class=\"complete\"", Substep(reviewProgress, "Save your application"));
             Assert.DoesNotContain("class=\"complete\"", Stage(reviewProgress, "Review &amp; submit"));
             Assert.Contains("Your mortgage choice is ready", page);
             Assert.Contains("You are not submitting your application yet", page);
@@ -165,6 +178,61 @@ public sealed class CustomerApplicationStartTests
             Assert.Contains("Review your application", reviewProgress);
             Assert.Equal(0, transport.SubmissionAttempts);
         }
+    }
+
+    [Fact]
+    public async Task EstimateSubstepsReflectSavedDataWhenReturningAndOnValidationError()
+    {
+        var transport = new LostSubmissionHandler { EmptyDraft = true };
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789"
+                }));
+            builder.ConfigureServices(services =>
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport));
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var home = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(home, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var start = await client.PostAsync("/application/start",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+
+        var progress = Progress(await client.GetStringAsync("/application/qualification", TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("class=\"complete\"", Substep(progress, "About you"));
+        Assert.DoesNotContain("class=\"complete\"", Substep(progress, "Your finances"));
+        Assert.DoesNotContain("class=\"complete\"", Substep(progress, "Decision in Principle"));
+
+        transport.EmptyDraft = false;
+        progress = Progress(await client.GetStringAsync("/application/finances", TestContext.Current.CancellationToken));
+        Assert.Contains("class=\"complete\"", Substep(progress, "Your plans"));
+        Assert.Contains("class=\"complete\"", Substep(progress, "About you"));
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(progress, "Your finances"));
+        Assert.Contains("class=\"complete\"", Substep(progress, "Credit check"));
+        Assert.Contains("class=\"complete\"", Substep(progress, "Decision in Principle"));
+
+        transport.MissingCommitments = true;
+        var connections = await client.GetStringAsync("/application/connections", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("class=\"complete\"", Substep(Progress(connections), "Your finances"));
+        transport.MissingCommitments = false;
+        transport.DecisionAvailable = false;
+        progress = Progress(await client.GetStringAsync("/application/finances", TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("class=\"complete\"", Substep(progress, "Decision in Principle"));
+        using var invalid = await client.PostAsync("/application/finances", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("expectedVersion", "7"),
+            new("AnnualIncome", "1"), new("MonthlyCommitments", "0"), new("EmploymentType", "0")
+        ]), TestContext.Current.CancellationToken);
+        var invalidPage = await invalid.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("Enter an annual income", invalidPage);
+        progress = Progress(invalidPage);
+        Assert.Contains("class=\"complete\"", Substep(progress, "Your plans"));
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(progress, "Your finances"));
+        Assert.DoesNotContain("class=\"complete\"", Substep(progress, "Decision in Principle"));
     }
 
     private sealed class MappedCustomerTestAuthenticationHandler(
@@ -339,6 +407,8 @@ public sealed class CustomerApplicationStartTests
         Assert.Contains("/js/save-account.js", page);
         var savingProgress = Progress(page);
         Assert.Contains("class=\"active\" aria-current=\"step\"", Stage(savingProgress, "Sign in &amp; save"));
+        Assert.Contains("class=\"complete\"", Substep(savingProgress, "Sign in or create an account"));
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(savingProgress, "Save your application"));
         Assert.DoesNotContain("class=\"complete\"", Stage(savingProgress, "Get an estimate"));
         Assert.DoesNotContain("class=\"complete\"", Stage(savingProgress, "Choose a mortgage"));
         Assert.Contains("Continue your application", savingProgress);
@@ -714,7 +784,10 @@ public sealed class CustomerApplicationStartTests
         var review = await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken);
         token = Regex.Match(review, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var first = await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
-        Assert.Contains("could not confirm", await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var pending = await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("could not confirm", pending);
+        Assert.Contains("class=\"complete\"", Substep(Progress(pending), "Review your application"));
+        Assert.Contains("class=\"active\" aria-current=\"step\"", Substep(Progress(pending), "Submit your application"));
 
         using var recovery = returnHome
             ? await client.GetAsync("/", TestContext.Current.CancellationToken) : await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
@@ -1028,6 +1101,9 @@ public sealed class CustomerApplicationStartTests
         public int ApplicationStatus { get; set; }
         public bool RejectSubmission { get; init; }
         public bool ReceiptRouteUnavailable { get; set; }
+        public bool DecisionAvailable { get; set; } = true;
+        public bool EmptyDraft { get; set; }
+        public bool MissingCommitments { get; set; }
         private Guid? submissionKey;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -1062,7 +1138,16 @@ public sealed class CustomerApplicationStartTests
             }
             if (path.EndsWith("/submission-receipt", StringComparison.Ordinal))
                 return submissionKey is null || ReceiptRouteUnavailable ? new HttpResponseMessage(HttpStatusCode.NotFound) : Receipt();
-            var json = $"{{\"id\":\"{Id}\",\"version\":7,\"status\":{ApplicationStatus},\"documents\":[],\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{{\"outcome\":0,\"requestedLoanAmount\":270000,\"assessedAtUtc\":\"2026-01-01T00:00:00Z\"}}}}";
+            if (EmptyDraft)
+                return new HttpResponseMessage(request.Method == HttpMethod.Post ? HttpStatusCode.Created : HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{{\"id\":\"{Id}\",\"version\":7,\"documents\":[]}}", Encoding.UTF8, "application/json")
+                };
+            var decision = DecisionAvailable
+                ? "{\"outcome\":0,\"requestedLoanAmount\":270000,\"assessedAtUtc\":\"2026-01-01T00:00:00Z\"}"
+                : "null";
+            var commitments = MissingCommitments ? "null" : "1000";
+            var json = $"{{\"id\":\"{Id}\",\"version\":7,\"status\":{ApplicationStatus},\"documents\":[],\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":{commitments},\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{decision}}}";
             return new HttpResponseMessage(request.Method == HttpMethod.Post ? HttpStatusCode.Created : HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
