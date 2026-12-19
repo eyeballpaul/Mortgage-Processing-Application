@@ -365,6 +365,15 @@ Each database has a separate EF Core migration history:
 
 The session cache does not exist in the mortgage database. The Azure bootstrap job applies all four migrations with its admin identity during creation, a planned bootstrap, or a separate manual run; runtime identities have only the required data roles. It also copies historical simulation records from the mortgage database idempotently, failing on conflicting event IDs. Migration histories remain independent and are not copied.
 
+The mortgage migration `20261219210427_StaffActorDisplayNames` adds a nullable
+audit display-name column; it does not backfill names. Existing records remain
+readable after migration. As of 19 December 2026, the migration model and
+generated SQL were checked locally, but execution against SQL Server was not
+verified; the disposable-SQL integration test was skipped. Before deployment,
+test the migration and relevant integration tests against an authorized
+disposable SQL Server and review the rollout and rollback plan. Do not use a
+shared or live server for tests that create and delete databases.
+
 The original three migration histories were reset for a fresh deployment. Existing
 databases with previous histories cannot apply these initial migrations over
 their existing tables; the reset itself does not delete or update data.

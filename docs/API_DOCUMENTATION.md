@@ -66,6 +66,19 @@ for complete response and authorization details.
 | `GET /{id}/eligible-products` | List eligible products for an application |
 | `GET /products/{id}` | Read a product via Mortgage API |
 
+The customer and staff web apps display a formatted reference derived from
+the application GUID. The staff `search` parameter accepts that complete
+reference or a GUID; API path parameters still require GUIDs. In particular,
+the receipt response's `reference` is a GUID, which Customer Web formats for
+display. Neither form grants access.
+
+Application responses may include `createdByEmployeeName`, audit events may
+include `actorDisplayName`, and document reviews may include `verifiedByName`.
+These nullable values are snapshots of a validated staff access token's
+`name` claim when available; older records or tokens without that claim may
+not have them. The corresponding actor IDs remain authoritative for identity
+and authorization. See the [staff display guidance](components/apps/staff-web.md#document-review).
+
 Draft updates, deletion, decision generation, document upload and submission
 require `X-Expected-Version` with the current application version. On a
 conflict, reload the application before deciding whether to retry. Customer

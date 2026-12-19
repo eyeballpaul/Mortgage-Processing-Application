@@ -301,13 +301,21 @@ The aggregate requires matching saved terms before submission; a legacy draft wi
 
 Deleted and expired drafts leave a minimal tombstone and audit history. SQL marks the draft deleted and records the audit event in one version-checked transaction. API-hosted maintenance retries document deletion and periodically rechecks tombstones for uploads that finished after deletion; it also expires in-progress drafts after 30 days without activity. Submitted applications are excluded.
 
-Staff can look up retained audit history, including deleted drafts, using the full application ID. Upload content is retained when the storage or SQL outcome is ambiguous; only known pre-commit failures and concurrency conflicts are compensated immediately. There is no durable orphan reconciliation for active applications; operators must investigate the logged IDs as described in the README.
+Customer and staff screens show the same stable application reference, derived
+from the complete application GUID. Staff can search by that reference or the
+full GUID and use either to look up retained audit history, including deleted
+staff-created drafts. The reference identifies the application but does not
+grant access; API route IDs remain GUIDs. Upload content is retained when the
+storage or SQL outcome is ambiguous; only known pre-commit failures and
+concurrency conflicts are compensated immediately. There is no durable orphan
+reconciliation for active applications; operators must investigate the logged
+IDs as described in the README.
 
 The file persistence provider is for development only: unlike SQL, its audit and tombstone writes are not transactional across files.
 
 For both submission paths, SQL saves the status change, audit entry and one minimal outbox event in the same transaction. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic: failures are logged and can require manual recovery if another wake-up does not arrive. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. Existing submissions are not backfilled. File and in-memory providers do not create outbox events; notifications require SQL.
 
-Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums and their display names, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
+Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums, their display names and the shared application-reference formatter, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
 
 Products requests have a ten-second total timeout across retries. Eligibility requests have a ten-second timeout without automatic retries. Service timeouts count towards each per-handler circuit breaker; cancellation by the caller does not.
 
