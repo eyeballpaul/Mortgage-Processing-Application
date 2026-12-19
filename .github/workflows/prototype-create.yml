@@ -34,6 +34,8 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Prepare registry authentication
+        run: az account get-access-token --resource https://containerregistry.azure.net --output none
       - name: Create prototype
         env:
           AUTOMATED_DEPLOYMENT: 'true'
