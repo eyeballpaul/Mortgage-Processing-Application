@@ -13,6 +13,10 @@ namespace PD.Mortgages.Tests;
 
 public sealed class PrototypeMortgageSeedTests
 {
+    private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private const string CustomerId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private static readonly string CustomerAccount = $"account:{TenantId}:{CustomerId}";
+
     [Fact]
     public async Task SeedCreatesUsableDocumentsAndDoesNotOverwriteExistingApplications()
     {
@@ -80,13 +84,62 @@ public sealed class PrototypeMortgageSeedTests
         var repository = new InMemoryMortgageApplicationRepository();
         var storage = new InMemoryMortgageDocumentStorage();
         var token = TestContext.Current.CancellationToken;
-        var applicationId = Guid.Parse("30e5a152-d2a3-4f3c-9000-000000000002");
-        var documentId = Guid.Parse("30e5a152-d2a3-4f3c-8000-000000000002");
+        var applicationId = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000008");
+        var documentId = Guid.Parse("30e5a152-d2a3-4f3c-8100-000000000008");
         await storage.SaveAsync(applicationId, documentId, [1, 2, 3], token);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             PrototypeMortgageSeed.SeedAsync(repository, storage, new HashSet<Guid>(), token));
         Assert.Equal(new byte[] { 1, 2, 3 }, await storage.GetAsync(applicationId, documentId, token));
         Assert.Null(await repository.GetByIdAsync(applicationId, token));
+    }
+
+    [Fact]
+    public async Task ConfiguredCustomerSeedsCoverJourneyAndStayPrivate()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var storage = new InMemoryMortgageDocumentStorage();
+        var token = TestContext.Current.CancellationToken;
+        var owner = PrototypeMortgageSeed.CustomerAccountId(TenantId, CustomerId);
+        Assert.Equal(CustomerAccount, owner);
+        await PrototypeMortgageSeed.SeedAsync(repository, storage, new HashSet<Guid>(), owner, token);
+
+        var all = await repository.SearchAsync(null, null, 1, 100, token);
+        var customer = await repository.FindByOwnerAsync(CustomerAccount, token);
+        var staff = await repository.SearchStaffVisibleAsync(null, null, 1, 100, token);
+        Assert.Equal(23, all.TotalCount);
+        Assert.Equal(11, customer.Count);
+        Assert.Equal(4, customer.Count(application => application.Status == ApplicationStatus.Submitted));
+        Assert.DoesNotContain(staff.Applications, application =>
+            application.OwnerId == CustomerAccount && application.Status == ApplicationStatus.InProgress);
+        Assert.Equal(16, staff.TotalCount);
+        Assert.Empty(await repository.FindByOwnerAsync($"account:{TenantId}:cccccccc-cccc-cccc-cccc-cccccccccccc", token));
+        Assert.Contains(customer, application => application.PropertyValue is null);
+        Assert.Contains(customer, application => application.PropertyValue is not null && application.FirstName is null);
+        Assert.Contains(customer, application => application.FirstName is not null && application.AnnualIncome is null);
+        Assert.Contains(customer, application => application.AnnualIncome is not null && !application.ConsentsRecorded);
+        Assert.Contains(customer, application => application.ConsentsRecorded && application.DecisionInPrinciple is null);
+        Assert.Contains(customer, application => application.DecisionInPrinciple is not null && application.SelectedProductId is null);
+        Assert.Contains(customer, application => application.Status == ApplicationStatus.InProgress && application.SelectedProductId is not null);
+        Assert.Contains(customer, application => application.Status == ApplicationStatus.Submitted && application.Documents.Count == 0);
+        Assert.Contains(customer, application => application.Documents.Any(document => document.Review is null));
+        Assert.Contains(customer, application => application.Documents.Any(document => document.Review is { VerifiedBy: null }));
+        Assert.Contains(customer, application => application.Documents.Any(document => document.Review?.VerifiedBy == "fictional-prototype-seed"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PrototypeMortgageSeed.SeedAsync(repository, storage,
+            all.Applications.Select(application => application.Id).ToHashSet(),
+            $"account:{TenantId}:cccccccc-cccc-cccc-cccc-cccccccccccc", token));
+        Assert.Equal(11, (await repository.FindByOwnerAsync(CustomerAccount, token)).Count);
+    }
+
+    [Fact]
+    public void DemoCustomerConfigurationRequiresValidIdentifiers()
+    {
+        Assert.Null(PrototypeMortgageSeed.CustomerAccountId(null, null));
+        Assert.Null(PrototypeMortgageSeed.CustomerAccountId(TenantId, null));
+        Assert.Throws<InvalidOperationException>(() => PrototypeMortgageSeed.CustomerAccountId(null, CustomerId));
+        Assert.Throws<InvalidOperationException>(() => PrototypeMortgageSeed.CustomerAccountId(TenantId, "invalid"));
+        Assert.Throws<InvalidOperationException>(() => PrototypeMortgageSeed.CustomerAccountId(TenantId, " "));
+        Assert.Throws<InvalidOperationException>(() => PrototypeMortgageSeed.CustomerAccountId(TenantId, Guid.Empty.ToString()));
     }
 
     [SqlServerFact]
@@ -101,6 +154,20 @@ public sealed class PrototypeMortgageSeedTests
         try
         {
             await database.Database.MigrateAsync(TestContext.Current.CancellationToken);
+            var oldId = Guid.Parse("30e5a152-d2a3-4f3c-9000-000000000001");
+            database.Applications.Add(new MortgageApplicationRecord
+            {
+                Id = oldId, IdSearchText = oldId.ToString(), Status = ApplicationStatus.Submitted,
+                Version = 1, CreatedByEmployeeId = "fictional-prototype-seed",
+                FirstName = "Previous", SnapshotJson = "{}",
+                UpdatedAtUtc = DateTime.UtcNow, LastActivityAtUtc = DateTime.UtcNow
+            });
+            database.AuditEntries.Add(new MortgageApplicationAuditRecord
+            {
+                ApplicationId = oldId, ActorId = "test-staff", Action = "Previous edit", RecordedAtUtc = DateTime.UtcNow
+            });
+            await database.SaveChangesAsync(TestContext.Current.CancellationToken);
+            database.ChangeTracker.Clear();
             await using var services = new ServiceCollection()
                 .AddDbContext<MortgageDbContext>(builder => builder.UseSqlServer(connection))
                 .AddScoped<IMortgageApplicationRepository, SqlMortgageApplicationRepository>()
@@ -108,11 +175,16 @@ public sealed class PrototypeMortgageSeedTests
                 .BuildServiceProvider();
             await Task.WhenAll(PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken),
                 PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken));
-            Assert.Equal(12, await database.Applications.CountAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(12, await database.Applications.CountAsync(item => item.DeletedAtUtc == null, TestContext.Current.CancellationToken));
             Assert.Equal(0, await database.SubmissionOutbox.CountAsync(TestContext.Current.CancellationToken));
+            var retired = await database.Applications.AsNoTracking().SingleAsync(item => item.Id == oldId, TestContext.Current.CancellationToken);
+            Assert.NotNull(retired.DeletedAtUtc);
+            Assert.Null(retired.FirstName);
+            Assert.Equal("{}", retired.SnapshotJson);
+            Assert.Equal(2, await database.AuditEntries.CountAsync(item => item.ApplicationId == oldId, TestContext.Current.CancellationToken));
 
             var repository = new SqlMortgageApplicationRepository(database);
-            var draftId = Guid.Parse("30e5a152-d2a3-4f3c-9000-000000000002");
+            var draftId = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000002");
             var draft = await repository.GetByIdAsync(draftId, TestContext.Current.CancellationToken);
             Assert.NotNull(draft);
             Assert.True(await repository.TryDeleteDraftAsync(draftId, draft.Version,
@@ -120,7 +192,7 @@ public sealed class PrototypeMortgageSeedTests
                 null, TestContext.Current.CancellationToken));
             await PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken);
             Assert.Null(await repository.GetByIdAsync(draftId, TestContext.Current.CancellationToken));
-            Assert.Equal(12, await database.Applications.CountAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(13, await database.Applications.CountAsync(TestContext.Current.CancellationToken));
         }
         finally
         {

@@ -92,6 +92,9 @@ case "$*" in
             .parameters.customerIdentityInstance.value == "https://example.ciamlogin.com/" and
             .parameters.customerIdentityClientSecret.value == "customer-test-secret"' "$parameter_file" >/dev/null
         fi
+        if [[ "${TEST_EXPECT_DEMO_CUSTOMER:-false}" == true ]]; then
+          jq -e '.parameters.demoCustomerObjectId.value == "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"' "$parameter_file" >/dev/null
+        fi
         if [[ "${CREATE_IMMUTABLE_IMAGES:-false}" == true && ( "$*" == *"deployBootstrap=true"* || "$*" == *"deployApps=true"* ) ]]; then
           jq -e '.parameters.imageRefs.value as $refs |
             ({"database-bootstrap":"database-bootstrap","products-api":"products-api",
@@ -243,6 +246,11 @@ if CUSTOMER_IDENTITY_TENANT_ID=tenant bash "$root/infra/quickstart-deploy.sh" </
   exit 1
 fi
 grep -q 'Configure all four CUSTOMER_IDENTITY settings' "$test_dir/output"
+if PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID=invalid bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Invalid demo customer settings were accepted." >&2
+  exit 1
+fi
+grep -q 'Demo customer seeding requires valid' "$test_dir/output"
 
 # Reset the mocked Azure and Entra state before each independent quickstart case.
 # Set up or exercise the behavior covered by this regression test.
@@ -271,6 +279,12 @@ if grep -q 'customer-test-secret' "$TEST_LOG" "$test_dir/output"; then
   exit 1
 fi
 [[ "$(cat "$test_dir/mode")" == warm ]]
+reset_state
+printf '%s' "$inputs" | TEST_EXPECT_DEMO_CUSTOMER=true \
+  CUSTOMER_IDENTITY_TENANT_ID=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa CUSTOMER_IDENTITY_CLIENT_ID=customer-client \
+  CUSTOMER_IDENTITY_INSTANCE=https://example.ciamlogin.com/ CUSTOMER_IDENTITY_CLIENT_SECRET=customer-test-secret \
+  PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb \
+  bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
 reset_state
 if DEPLOYMENT_MODE=invalid bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
   echo "Invalid deployment mode was accepted." >&2

@@ -167,14 +167,18 @@ Aspire runs the .NET apps locally and the SQL servers and emulator in Docker. Fo
 
 The Mortgage API stores documents under `LocalApplicationData/PD.Mortgages`; the SQL Docker volume persists data across restarts. The APIs migrate the mortgage and product databases locally at startup, and the customer web app migrates the customer-session database. Aspire creates a fresh, process-scoped development credential for customer-to-API calls; it is accepted **only** by an API running in Development. Staff still need real Entra sign-in and a delegated API token.
 
-Local Aspire and the Azure prototype automatically seed 12 fictional mortgage
-applications with varied document and review states. PDFs are stored with normal
-documents, and seeded verification is explicitly attributed to the fictional
-seed actor; no AI analysis or notification is triggered. Existing records,
-including deleted-draft tombstones, are not overwritten or recreated. Seeding
-is enabled only by the prototype configuration, not the API defaults. Local
-SQL and document files persist independently; deleting a SQL volume does not
-delete local document files.
+Local Aspire and the Azure prototype seed 12 fictional staff applications and,
+optionally, 11 belonging to a configured customer test account. The examples
+cover saved journey stages, submissions and different document review states.
+See the [scenario and setup guide](docs/components/apps/mortgage-api.md#fictional-demo-applications).
+
+**Replacement:** the first startup of this version retires the previous 12
+seeded applications, including edits and uploaded documents on those examples.
+Audit entries are retained and document removal runs asynchronously. Other
+applications are unaffected. New examples are not overwritten on later starts,
+and deleted examples are not recreated. Seeding is enabled only by prototype
+configuration, not the API defaults. Local SQL and document files persist
+independently; deleting a SQL volume does not delete local document files.
 
 ### Local notification processing
 

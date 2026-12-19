@@ -144,8 +144,11 @@ if (builder.Configuration.GetValue<bool>("PrototypeDemo:SeedMortgages"))
 {
     if (!string.Equals(builder.Configuration["Persistence:Provider"], "SqlServer", StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("Prototype mortgage seeding requires SQL Server persistence.");
+    var demoCustomer = PrototypeMortgageSeed.CustomerAccountId(
+        builder.Configuration["PrototypeDemo:CustomerTenantId"],
+        builder.Configuration["PrototypeDemo:CustomerObjectId"]);
     app.Logger.LogInformation("Checking fictional prototype mortgage data.");
-    await PrototypeMortgageSeed.SeedSqlAsync(app.Services);
+    await PrototypeMortgageSeed.SeedSqlAsync(app.Services, demoCustomer);
     app.Logger.LogInformation("Fictional prototype mortgage data is ready.");
 }
 

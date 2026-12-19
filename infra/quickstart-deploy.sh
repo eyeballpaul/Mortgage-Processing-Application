@@ -68,6 +68,15 @@ if [[ "$identity_count" != 0 && "$identity_count" != 4 ]]; then
   echo "Configure all four CUSTOMER_IDENTITY settings, or leave all four unset." >&2
   exit 1
 fi
+if [[ -n "${PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID:-}" ]]; then
+  guid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+  if [[ ! "${CUSTOMER_IDENTITY_TENANT_ID:-}" =~ $guid || ! "$PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID" =~ $guid ||
+        "${CUSTOMER_IDENTITY_TENANT_ID:-}" == 00000000-0000-0000-0000-000000000000 ||
+        "$PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID" == 00000000-0000-0000-0000-000000000000 ]]; then
+    echo "Demo customer seeding requires valid non-empty customer tenant and object IDs." >&2
+    exit 1
+  fi
+fi
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
 if [[ "$automated" == true && -n "$setup_config" ]]; then
   # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
@@ -650,6 +659,7 @@ jq -n '{
     staffClientId: {value: env.staff_client_id},
     staffClientSecret: {value: env.staff_secret},
     customerIdentityTenantId: {value: (env.CUSTOMER_IDENTITY_TENANT_ID // "")},
+    demoCustomerObjectId: {value: (env.PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID // "")},
     customerIdentityClientId: {value: (env.CUSTOMER_IDENTITY_CLIENT_ID // "")},
     customerIdentityInstance: {value: (env.CUSTOMER_IDENTITY_INSTANCE // "")},
     customerIdentityClientSecret: {value: (env.CUSTOMER_IDENTITY_CLIENT_SECRET // "")},

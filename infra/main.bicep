@@ -99,6 +99,7 @@ param staffClientSecret string
 @description('Optional operator key for customer dependency checks; leave empty to disable them.')
 param operatorHealthKey string = ''
 param customerIdentityTenantId string = ''
+param demoCustomerObjectId string = ''
 param customerIdentityClientId string = ''
 param customerIdentityInstance string = ''
 @secure()
@@ -483,6 +484,8 @@ module mortgageApi './apps/mortgage-api.bicep' = if (deployApps) {
     appName: mortgageApiAppName
     // Passes entra application client ID identifying Mortgage API.
     mortgageApiClientId: mortgageApiClientId
+    customerIdentityTenantId: customerIdentityTenantId
+    demoCustomerObjectId: demoCustomerObjectId
     // Passes entra application client ID identifying the staff web app.
     staffClientId: staffClientId
     // Passes shared secret used to authenticate calls to Products API.

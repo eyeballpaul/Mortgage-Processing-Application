@@ -180,6 +180,11 @@ The customer tenant is separate from the staff workforce tenant. Follow
    uploads with fictional data. Without configuration, sign-in returns 503
    and submission is unavailable.
 
+For optional applications owned by a specific test account, configure that
+user's object ID as described in the
+[fictional demo application guide](mortgage-api.md#fictional-demo-applications).
+Those examples do not exercise registration or anonymous-draft linking.
+
 For local development set `CustomerIdentity:Enabled` to `true`, and supply
 `CustomerIdentity:Instance`, `TenantId`, `ClientId` and `ClientSecret` through
 environment variables or another secure configuration provider, not checked-in

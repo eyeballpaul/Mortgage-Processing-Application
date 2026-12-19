@@ -96,6 +96,7 @@ suffix to avoid overwriting a competing certificate.
 | `MORTGAGE_API_CLIENT_ID` | Mortgage API app registration → Application (client) ID |
 | `STAFF_CLIENT_ID` | Staff Web app registration → Application (client) ID |
 | `CUSTOMER_IDENTITY_TENANT_ID` | Optional as a group: customer external tenant → Directory (tenant) ID |
+| `PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID` | Optional: customer external tenant → Users → selected test user → Object ID (not the app client ID) |
 | `CUSTOMER_IDENTITY_CLIENT_ID` | Optional as a group: Customer Web registration → Application (client) ID |
 | `CUSTOMER_IDENTITY_INSTANCE` | Optional as a group: external tenant authority, for example `https://your-subdomain.ciamlogin.com/` |
 | `PROTOTYPE_DNS_ZONE` | Optional lowercase prototype subdomain for custom hostnames |
@@ -119,6 +120,10 @@ suffix to avoid overwriting a competing certificate.
    above. Supply all four settings or none. Without them the initial
    assessment remains available, but sign-in and submission are unavailable.
    See the [customer sign-in guide](../docs/components/apps/customer-web.md#configure-customer-sign-in).
+   To seed customer-owned examples, also set `PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID`
+   for a test user in that tenant. Review the
+   [replacement and account-change precautions](../docs/components/apps/mortgage-api.md#fictional-demo-applications)
+   before deploying.
    Optionally add a separate `OPERATOR_HEALTH_KEY`, generated with
    `openssl rand -hex 32`, to enable customer deep and dependency checks.
    Without it those checks are disabled. It is also stored as a secret in

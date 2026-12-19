@@ -58,6 +58,15 @@ if [[ "$STACK_TARGET" == mortgages-web ]]; then
     exit 1
   fi
 fi
+if [[ "$STACK_TARGET" == mortgage-api && -n "${PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID:-}" ]]; then
+  guid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+  if [[ ! "${CUSTOMER_IDENTITY_TENANT_ID:-}" =~ $guid || ! "$PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID" =~ $guid ||
+        "${CUSTOMER_IDENTITY_TENANT_ID:-}" == 00000000-0000-0000-0000-000000000000 ||
+        "$PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID" == 00000000-0000-0000-0000-000000000000 ]]; then
+    echo "Demo customer seeding requires valid non-empty customer tenant and object IDs." >&2
+    exit 1
+  fi
+fi
 
 # Fail before querying Azure if the telemetry protocol is unsupported.
 case "${OTLP_PROTOCOL:-grpc}" in
@@ -385,6 +394,7 @@ else
       eligibilityServiceApiKey:env.ELIGIBILITY_API_KEY,
       operatorHealthKey:(env.OPERATOR_HEALTH_KEY // ""),
       customerIdentityTenantId:(env.CUSTOMER_IDENTITY_TENANT_ID // ""),
+      demoCustomerObjectId:(env.PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID // ""),
       customerIdentityClientId:(env.CUSTOMER_IDENTITY_CLIENT_ID // ""),
       customerIdentityInstance:(env.CUSTOMER_IDENTITY_INSTANCE // ""),
       customerIdentityClientSecret:(env.CUSTOMER_IDENTITY_CLIENT_SECRET // ""),

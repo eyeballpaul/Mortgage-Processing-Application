@@ -41,6 +41,8 @@ param appName string
 param mortgageApiClientId string
 // Entra application client ID identifying the staff web app.
 param staffClientId string
+param customerIdentityTenantId string = ''
+param demoCustomerObjectId string = ''
 // These secure keys must match the corresponding downstream APIs.
 @secure()
 // Shared secret used to authenticate calls to Products API.
@@ -193,6 +195,8 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             // Use encrypted SQL with managed identity; bootstrap runs migrations.
             { /* Identifies the setting for the persistence provider. */ name: 'Persistence__Provider', /* Configures the persistence provider. */ value: 'SqlServer' }
             { name: 'PrototypeDemo__SeedMortgages', value: 'true' }
+            { name: 'PrototypeDemo__CustomerTenantId', value: customerIdentityTenantId }
+            { name: 'PrototypeDemo__CustomerObjectId', value: demoCustomerObjectId }
             { /* Identifies the setting for the automatic startup migrations. */ name: 'Persistence__RunMigrationsOnStartup', /* Configures the automatic startup migrations. */ value: 'false' }
             { /* Identifies the setting for the mortgages SQL connection. */ name: 'ConnectionStrings__mortgages', /* Configures the mortgages SQL connection. */ value: 'Server=tcp:${sqlServerFqdn},1433;Database=sqldb-mortgages;Authentication=Active Directory Managed Identity;User Id=${mortgagesIdentityClientId};Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;' }
             // Store uploaded documents in the private Blob container.

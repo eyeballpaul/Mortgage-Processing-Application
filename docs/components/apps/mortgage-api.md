@@ -31,14 +31,52 @@ coordinates Product and Eligibility services.
 6. Configure ten-second timeout and resilience policy for supporting APIs.
 7. Start HTTP middleware and controllers.
 
+### Fictional demo applications
+
 With `PrototypeDemo:SeedMortgages` enabled by Aspire or the prototype Azure
-template, the API seeds 12 fictional applications and matching PDFs before
-accepting requests. A SQL application lock serializes replicas; existing IDs
-(including tombstones) are left alone. A partial write is retried only when
-the stored PDF matches, and a conflicting PDF stops startup without overwriting
-it. Seed reviews and verification are simulated, and no AI calls or
-submission notifications are generated. The API default does not enable this
-prototype-only data.
+template, the API seeds these fictional examples before accepting requests:
+
+| Journey | Examples |
+| --- | --- |
+| Staff | 12: seven drafts at successive saved stages, one selected-product draft with a document, and four submissions |
+| Customer | Optional 11: seven drafts at successive saved stages and four submissions, owned by one configured test account |
+
+The stages run from an empty draft through property, applicant, finances,
+consent, decision and product selection. The four submitted cases in each
+journey have respectively no documents, an unclassified document, reviewed
+documents, and verified documents. Staff can also upload before submission.
+Customer drafts are private to the configured account; staff can see the
+submitted customer cases. Seed reviews and verification are simulated, and no
+AI calls or submission notifications are generated.
+
+To enable the customer examples, configure customer sign-in as described in
+the [customer guide](customer-web.md#configure-customer-sign-in). In Azure set
+the GitHub repository variable `PROTOTYPE_DEMO_CUSTOMER_OBJECT_ID` to the
+**user object ID** of the test user in the customer external tenant (Entra
+admin center, external tenant, Users, select the user, Object ID). This is not
+the app registration client ID or an email address. The existing
+`CUSTOMER_IDENTITY_TENANT_ID` must identify that same tenant. After changes
+reach `main` and CI succeeds, run **Deploy prototype changes**; the creation
+workflow also accepts the variable. Locally, set
+`PrototypeDemo__CustomerTenantId` and `PrototypeDemo__CustomerObjectId` in the
+environment running Aspire before starting it. Neither value is a password;
+never put credentials in configuration files or chat.
+
+**Replacement:** on first startup this version retires the previous 12 seeded
+applications, including any edits and documents on those examples. Their audit
+entries are retained, and document cleanup runs asynchronously. Unrelated
+applications are unaffected. New examples and deleted-example tombstones are
+not overwritten or recreated. If active customer examples already belong to a
+different account, startup fails instead of transferring ownership; restore
+the original configuration or deliberately reset the demo data before
+changing accounts. Removing the setting does not remove existing customer
+examples. Normal draft-retention rules still apply.
+
+A SQL application lock serializes replicas. A partial write is retried only
+when the stored PDF matches; a conflicting PDF stops startup without
+overwriting it. Anonymous sessions and actual Entra registration, sign-in or
+account-linking flows cannot be pre-seeded and must be tested separately. The
+API default does not enable this prototype-only data.
 
 The API does not wait for the publisher or worker before accepting requests.
 The worker and publisher are separate dependencies.

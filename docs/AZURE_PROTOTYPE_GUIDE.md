@@ -80,12 +80,17 @@ registration settings. When configured, it also removes the two prototype
 custom-domain callbacks. Older callbacks from previous deployments must be
 reviewed separately.
 
-The prototype Mortgage API seeds 12 fictional applications and associated
-PDFs on startup when their IDs are absent. It leaves existing applications and
-deleted-draft tombstones untouched. Seeded reviews and verification are
-simulated, and seeding does not invoke AI or enqueue notifications. SQL and
-Blob writes are not atomic; after a failure, startup retries matching partial
-documents but fails rather than overwriting conflicting content. The delete
+The prototype Mortgage API seeds 12 fictional staff applications and, when a
+test customer is configured, 11 customer applications. **The first startup of
+this version retires the previous 12 seeded examples, including edits and
+documents:** audit entries are retained and document cleanup is asynchronous.
+Unrelated applications are unaffected. New examples and tombstones are not
+overwritten or recreated. See the [scenario and account setup guide](components/apps/mortgage-api.md#fictional-demo-applications)
+for the scenarios and account-change precautions. Seeded reviews and
+verification are simulated; seeding does not invoke AI or enqueue
+notifications. SQL and Blob writes are not atomic; after a failure, startup
+retries matching partial documents but fails rather than overwriting
+conflicting content. The delete
 workflow deletes the prototype document storage account, including seeded and
 other document blobs, as well as the separate training storage account.
 Azure retention, soft deletion, backups, resources outside this group and
