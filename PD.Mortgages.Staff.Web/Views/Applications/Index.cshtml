@@ -83,7 +83,13 @@
                             </td>
                             <td><span class="staff-reference">@application.Id.ToString("N")[..8].ToUpperInvariant()</span></td>
                             <td>@(application.CreatedByEmployeeId ?? "Customer")</td>
-                            <td><span class="status-pill @(application.Status == ApplicationStatus.InProgress ? "status-progress" : "status-complete")">@application.Status.GetDisplayName()</span></td>
+                            <td>
+                                <span class="status-pill @(application.Status == ApplicationStatus.InProgress ? "status-progress" : "status-complete")">@application.Status.GetDisplayName()</span>
+                                @if (application.Status != ApplicationStatus.InProgress)
+                                {
+                                    <small class="d-block text-secondary">@application.Documents.Count document(s) received</small>
+                                }
+                            </td>
                             <td>@(application.PropertyValue.HasValue ? application.PropertyValue.Value.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) : "—")</td>
                             <td><time datetime="@application.UpdatedAtUtc.ToString("O")">@application.UpdatedAtUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm")</time></td>
                             <td><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@application.Id">View / edit</a></td>

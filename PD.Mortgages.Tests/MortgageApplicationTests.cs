@@ -140,6 +140,22 @@ public sealed class MortgageApplicationTests
     }
 
     [Fact]
+    public void OwnerTransferRequiresCurrentOwnerAndAdvancesVersion()
+    {
+        var application = new MortgageApplication();
+        application.AssignOwner("session-1");
+
+        Assert.Throws<UnauthorizedAccessException>(() => application.TransferOwner("session-2", "account-1"));
+        Assert.Equal("session-1", application.OwnerId);
+        Assert.Equal(0, application.Version);
+
+        application.TransferOwner("session-1", "account-1");
+        Assert.Equal("account-1", application.OwnerId);
+        Assert.Equal(1, application.Version);
+        Assert.Throws<UnauthorizedAccessException>(() => application.TransferOwner("session-1", "account-2"));
+    }
+
+    [Fact]
     public void EmployeeCreatedApplicationRequiresAndStoresEmployeeIdentity()
     {
         var application = MortgageApplication.CreateForEmployee("staff-1");
@@ -162,6 +178,7 @@ public sealed class MortgageApplicationTests
         application.Submit();
 
         Assert.Throws<InvalidOperationException>(() => application.UpdateQualification(400_000m, 40_000m));
+        Assert.Throws<InvalidOperationException>(() => application.TransferOwner("customer-1", "customer-2"));
     }
 
     [Fact]

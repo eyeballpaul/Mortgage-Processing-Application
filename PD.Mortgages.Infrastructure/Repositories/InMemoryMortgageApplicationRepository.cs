@@ -6,7 +6,7 @@ using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class InMemoryMortgageApplicationRepository : IMortgageApplicationRepository, IMortgageDraftLifecycle
+public sealed class InMemoryMortgageApplicationRepository : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private readonly ConcurrentDictionary<Guid, MortgageApplication> _applications = new();
     private readonly Dictionary<Guid, DateTime> _activity = new();
@@ -52,7 +52,16 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
         ApplicationStatus? status,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(search, status, page, pageSize, false, cancellationToken);
+
+    public Task<MortgageApplicationSearchResult> SearchStaffVisibleAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(search, status, page, pageSize, true, cancellationToken);
+
+    private Task<MortgageApplicationSearchResult> SearchCoreAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, bool staffVisibleOnly,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         page = Math.Max(1, page);
@@ -62,6 +71,7 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
         lock (_sync)
         {
             matches = _applications.Values
+            .Where(application => !staffVisibleOnly || application.Status != ApplicationStatus.InProgress || application.CreatedByEmployeeId != null)
             .Where(application => status is null || application.Status == status)
             .Where(application => string.IsNullOrEmpty(normalizedSearch) ||
                 application.Id.ToString("D").Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
@@ -82,6 +92,18 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
             page,
             pageSize);
         return Task.FromResult(result);
+    }
+
+    public Task<IReadOnlyList<MortgageApplication>> FindByOwnerAsync(string ownerId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_sync)
+        {
+            return Task.FromResult<IReadOnlyList<MortgageApplication>>(_applications.Values
+                .Where(application => string.Equals(application.OwnerId, ownerId, StringComparison.Ordinal))
+                .OrderByDescending(application => application.UpdatedAtUtc)
+                .Select(Copy).ToList());
+        }
     }
 
     public async Task AddAsync(MortgageApplication application, CancellationToken cancellationToken = default)

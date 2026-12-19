@@ -121,6 +121,13 @@ the review. Changing a review clears its verification. The checklist shows
 missing types; missing documents do not block submission. Verification records
 a staff review and does not establish authenticity.
 
+The [customer-account journey](customer-web.md#customer-account-journey)
+allows customer uploads after submission. Customer-started drafts are hidden
+from staff until submission; staff-created drafts remain visible. Missing
+identity, income and address documents do not block staff review. Deleted
+staff-created drafts retain searchable audit history; deleted customer drafts
+are not exposed through staff audit lookup.
+
 Select **Analyse** to suggest a type and supported values. This replaces the
 current review and clears its verification; save or verify corrections after
 checking the source document. The classifier was trained only on fictional

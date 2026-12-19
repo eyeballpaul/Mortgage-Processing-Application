@@ -126,20 +126,21 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         ownerHttp.DefaultRequestHeaders.Remove("X-Expected-Version");
 
-        var staffView = await staff.GetForStaffAsync(created.Id, TestContext.Current.CancellationToken);
-        Assert.Equal(created.Version, staffView.Version);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => staff.GetForStaffAsync(created.Id, TestContext.Current.CancellationToken));
         await owner.SaveQualificationAsync(created.Id, 300000, 30000, created.Version, TestContext.Current.CancellationToken);
         var updated = await owner.GetAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.True(updated.Version > created.Version);
+        var staffView = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        await staff.SaveQualificationAsync(staffView.Id, 300000, 30000, staffView.Version, TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<PD.Mortgages.Application.Services.MortgageConcurrencyException>(() =>
-            staff.SaveQualificationAsync(created.Id, 400000, 40000, staffView.Version, TestContext.Current.CancellationToken));
+            staff.SaveQualificationAsync(staffView.Id, 400000, 40000, staffView.Version, TestContext.Current.CancellationToken));
         ownerHttp.DefaultRequestHeaders.Add("X-Expected-Version", created.Version.ToString());
         using var stale = await ownerHttp.PutAsJsonAsync($"{root}/qualification", request, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         var problem = await stale.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(MortgageApiProblems.ConcurrencyConflict, problem!.Type);
         Assert.Equal(300000, (await owner.GetAsync(created.Id, TestContext.Current.CancellationToken)).PropertyValue);
-        var audit = await staff.GetAuditTrailForStaffAsync(created.Id, 1, 25, TestContext.Current.CancellationToken);
+        var audit = await staff.GetAuditTrailForStaffAsync(staffView.Id, 1, 25, TestContext.Current.CancellationToken);
         Assert.Single(audit.Events, entry => entry.Action == "Qualification updated");
     }
 
@@ -150,8 +151,8 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         using var staffHttp = factory.Staff();
         var owner = new MortgageApiClient(ownerHttp, new ExistingHeadersCredentials());
         var staff = new MortgageApiClient(staffHttp, new ExistingHeadersCredentials());
-        var application = await owner.CreateAsync(TestContext.Current.CancellationToken);
-        var documentId = await owner.AddDocumentAsync(application.Id, "document.pdf", "%PDF-1.7"u8.ToArray(),
+        var application = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        var documentId = await staff.AddDocumentAsync(application.Id, "document.pdf", "%PDF-1.7"u8.ToArray(),
             application.Version, TestContext.Current.CancellationToken);
         var url = $"/api/v1/mortgages/staff/{application.Id}/document-reviews";
         using var forbidden = await ownerHttp.GetAsync(url, TestContext.Current.CancellationToken);
@@ -197,14 +198,18 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Equal(HttpStatusCode.NoContent, (await ownerHttp.DeleteAsync(root, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ownerHttp.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
         using var staff = factory.Staff();
-        var audit = await new MortgageApiClient(staff, new ExistingHeadersCredentials()).GetAuditTrailForStaffAsync(created.Id, 1, 25, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await staff.GetAsync($"/api/v1/mortgages/staff/{created.Id}/audit", TestContext.Current.CancellationToken)).StatusCode);
+        var staffClient = new MortgageApiClient(staff, new ExistingHeadersCredentials());
+        var staffDraft = await staffClient.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        await staffClient.DeleteAsync(staffDraft.Id, staffDraft.Version, TestContext.Current.CancellationToken);
+        var audit = await staffClient.GetAuditTrailForStaffAsync(staffDraft.Id, 1, 25, TestContext.Current.CancellationToken);
         Assert.Contains(audit.Events, entry => entry.Action == "Draft deleted");
         Assert.Equal(HttpStatusCode.Forbidden, (await ownerHttp.GetAsync($"/api/v1/mortgages/staff/{created.Id}/audit", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await staff.GetAsync($"/api/v1/mortgages/staff/{Guid.NewGuid()}/audit", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
-    public async Task DraftIsSessionBoundAndOnlyStaffCanReadAfterSubmission()
+    public async Task DraftIsLinkedSubmittedAndVisibleOnlyToItsAccountAndStaff()
     {
         using var owner = factory.Customer(Guid.NewGuid());
         using var other = factory.Customer(Guid.NewGuid());
@@ -222,6 +227,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await staff.GetAsync($"/api/v1/mortgages/staff/{application.Id}", TestContext.Current.CancellationToken)).StatusCode);
         await SetCurrentVersion();
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"{root}/qualification", new SaveQualificationRequest(300000, 30000), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         await SetCurrentVersion();
@@ -245,6 +251,36 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Equal(wireApplication.SelectedProduct.InterestRate, mappedApplication.SelectedProduct!.InterestRate);
 
         await SetCurrentVersion();
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("bad.pdf", "not a pdf"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("valid.pdf", "%PDF-1.7"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        var submissionKey = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync($"{root}/customer-submission", new SubmitCustomerRequest(submissionKey), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        owner.DefaultRequestHeaders.Add("X-Mortgage-Account", $"account:{Guid.NewGuid():D}:{Guid.NewGuid():D}");
+        other.DefaultRequestHeaders.Add("X-Mortgage-Account", $"account:{Guid.NewGuid():D}:{Guid.NewGuid():D}");
+        var transfer = $"/api/v1/mortgages/customer/applications/{application.Id}/transfer";
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync(transfer, null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync(transfer, null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync(transfer, null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
+        var ownerApplications = await owner.GetFromJsonAsync<List<ApplicationResponse>>("/api/v1/mortgages/customer/applications", factory.JsonOptions, TestContext.Current.CancellationToken);
+        var otherApplications = await other.GetFromJsonAsync<List<ApplicationResponse>>("/api/v1/mortgages/customer/applications", factory.JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Contains(ownerApplications!, item => item.Id == application.Id);
+        Assert.DoesNotContain(otherApplications!, item => item.Id == application.Id);
+        await SetCurrentVersion();
+        var submissions = await Task.WhenAll(
+            owner.PostAsJsonAsync($"{root}/customer-submission", new SubmitCustomerRequest(submissionKey), cancellationToken: TestContext.Current.CancellationToken),
+            owner.PostAsJsonAsync($"{root}/customer-submission", new SubmitCustomerRequest(submissionKey), cancellationToken: TestContext.Current.CancellationToken));
+        using var submitted = submissions[0];
+        using var repeated = submissions[1];
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync(transfer, null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsync(transfer, null, TestContext.Current.CancellationToken)).StatusCode);
+        other.DefaultRequestHeaders.Add("X-Expected-Version", "0");
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("valid.pdf", "%PDF-1.7"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        var receipt = await repeated.Content.ReadFromJsonAsync<SubmissionReceiptDto>(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(application.Id, receipt!.Reference);
+        await SetCurrentVersion();
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("bad.pdf", "not a pdf"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         using var uploaded = await owner.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("../valid.pdf", "%PDF-1.7"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, uploaded.StatusCode);
@@ -263,16 +299,6 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         await SetCurrentVersion();
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync($"{root}/documents", new UploadDocumentRequest("extra.pdf", "%PDF-1.7"u8.ToArray()), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
-        var submissionKey = Guid.NewGuid();
-        var submissions = await Task.WhenAll(
-            owner.PostAsJsonAsync($"{root}/customer-submission", new SubmitCustomerRequest(submissionKey), cancellationToken: TestContext.Current.CancellationToken),
-            owner.PostAsJsonAsync($"{root}/customer-submission", new SubmitCustomerRequest(submissionKey), cancellationToken: TestContext.Current.CancellationToken));
-        using var submitted = submissions[0];
-        using var repeated = submissions[1];
-        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
-        var receipt = await repeated.Content.ReadFromJsonAsync<SubmissionReceiptDto>(cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(application.Id, receipt!.Reference);
         other.DefaultRequestHeaders.Add("X-Submission-Key", submissionKey.ToString("D"));
         Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"{root}/submission-receipt", TestContext.Current.CancellationToken)).StatusCode);
         owner.DefaultRequestHeaders.Add("X-Submission-Key", Guid.NewGuid().ToString("D"));
@@ -280,7 +306,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         owner.DefaultRequestHeaders.Remove("X-Submission-Key");
         owner.DefaultRequestHeaders.Add("X-Submission-Key", submissionKey.ToString("D"));
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"{root}/submission-receipt", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(root, TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync($"/api/v1/mortgages/staff/{application.Id}", TestContext.Current.CancellationToken)).StatusCode);
         var staffClient = new MortgageApiClient(staff, new ExistingHeadersCredentials());
         var documentReviews = await staffClient.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
@@ -292,7 +318,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.Contains(search.Applications, item => item.Id == application.Id && item.Status == ApplicationStatus.Submitted);
         var audit = await staff.GetFromJsonAsync<MortgageApplicationAuditPageDto>($"/api/v1/mortgages/staff/{application.Id}/audit?page=1&pageSize=25", factory.JsonOptions, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(audit);
-        Assert.Single(audit.Events, entry => entry.Action == "Application submitted" && entry.ActorId.StartsWith("session:", StringComparison.Ordinal));
+        Assert.Single(audit.Events, entry => entry.Action == "Application submitted" && entry.ActorId.StartsWith("account:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -408,9 +434,12 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => other.GetAsync(application.Id, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<HttpRequestException>(() => unauthenticated.GetAsync(application.Id, TestContext.Current.CancellationToken));
-        var documentId = await owner.AddDocumentAsync(application.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), application.Version, TestContext.Current.CancellationToken);
-        Assert.Equal("%PDF-1.7", Encoding.UTF8.GetString((await owner.GetDocumentAsync(application.Id, documentId, TestContext.Current.CancellationToken))!));
-        Assert.Null(await owner.GetDocumentAsync(application.Id, Guid.NewGuid(), TestContext.Current.CancellationToken));
+        using var staffHttp = factory.Staff();
+        var staff = new MortgageApiClient(staffHttp, new ExistingHeadersCredentials());
+        var staffDraft = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        var documentId = await staff.AddDocumentAsync(staffDraft.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), staffDraft.Version, TestContext.Current.CancellationToken);
+        Assert.Equal("%PDF-1.7", Encoding.UTF8.GetString((await staff.GetDocumentAsync(staffDraft.Id, documentId, TestContext.Current.CancellationToken))!));
+        Assert.Null(await staff.GetDocumentAsync(staffDraft.Id, Guid.NewGuid(), TestContext.Current.CancellationToken));
         Assert.Null(await owner.GetProductAsync("missing-product", TestContext.Current.CancellationToken));
         Assert.Null(await owner.GetSubmissionReceiptAsync(application.Id, Guid.NewGuid(), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<KeyNotFoundException>(() => owner.GetDocumentAsync(Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken));

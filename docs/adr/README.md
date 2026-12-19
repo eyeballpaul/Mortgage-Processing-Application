@@ -37,7 +37,7 @@ existing records, so established references remain stable.
 | [ADR-0007](0007-document-and-session-persistence.md) | Use private Blob documents and a separate customer-session database | Documented prototype choice |
 | [ADR-0008](0008-transactional-outbox.md) | Commit notification events in the mortgage transaction and publish through an outbox | Documented prototype choice |
 | [ADR-0009](0009-notification-worker-at-least-once.md) | Process notifications asynchronously with retry and deduplication | Documented prototype choice |
-| [ADR-0010](0010-identities-and-authentication.md) | Use Entra ID and managed identities with least-privilege application roles | Documented prototype choice |
+| [ADR-0010](0010-identities-and-authentication.md) | Use Entra ID and managed identities with least-privilege application roles | Amended for customer identity by ADR-0022 |
 | [ADR-0011](0011-security-controls.md) | Apply defense-in-depth controls appropriate to the prototype | Documented prototype choice |
 | [ADR-0012](0012-azure-container-apps-and-bicep.md) | Deploy Container Apps and Azure data services from Bicep | Documented prototype choice |
 | [ADR-0013](0013-cold-and-warm-deployment-modes.md) | Support cost-optimized cold and capacity-optimized warm deployment modes | Documented prototype choice |
@@ -49,6 +49,7 @@ existing records, so established references remain stable.
 | [ADR-0019](0019-staff-mediated-document-analysis.md) | Use staff-mediated document analysis suggestions | Documented prototype choice |
 | [ADR-0020](0020-prototype-custom-domains.md) | Delegate a prototype DNS subdomain and use managed certificates | Superseded for DNS hosting by ADR-0021 |
 | [ADR-0021](0021-cloudflare-prototype-dns.md) | Manage prototype public DNS in Cloudflare | Documented prototype choice |
+| [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; external tenant validation pending |
 
 ## Primary source documents
 

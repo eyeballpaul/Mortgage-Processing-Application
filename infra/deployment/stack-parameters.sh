@@ -47,6 +47,17 @@ if [[ ( "$STACK_TARGET" == mortgages-web || "$STACK_TARGET" == staff-web ) && -n
   echo "OPERATOR_HEALTH_KEY must be 32 random bytes encoded as hexadecimal." >&2
   exit 1
 fi
+if [[ "$STACK_TARGET" == mortgages-web ]]; then
+  identity_count=0
+  for value in "${CUSTOMER_IDENTITY_TENANT_ID:-}" "${CUSTOMER_IDENTITY_CLIENT_ID:-}" \
+    "${CUSTOMER_IDENTITY_INSTANCE:-}" "${CUSTOMER_IDENTITY_CLIENT_SECRET:-}"; do
+    [[ -z "$value" ]] || ((identity_count+=1))
+  done
+  if [[ "$identity_count" != 0 && "$identity_count" != 4 ]]; then
+    echo "Configure all four CUSTOMER_IDENTITY settings, or leave all four unset." >&2
+    exit 1
+  fi
+fi
 
 # Fail before querying Azure if the telemetry protocol is unsupported.
 case "${OTLP_PROTOCOL:-grpc}" in
@@ -373,6 +384,10 @@ else
       staffClientSecret:env.STAFF_CLIENT_SECRET, productServiceApiKey:env.PRODUCTS_API_KEY,
       eligibilityServiceApiKey:env.ELIGIBILITY_API_KEY,
       operatorHealthKey:(env.OPERATOR_HEALTH_KEY // ""),
+      customerIdentityTenantId:(env.CUSTOMER_IDENTITY_TENANT_ID // ""),
+      customerIdentityClientId:(env.CUSTOMER_IDENTITY_CLIENT_ID // ""),
+      customerIdentityInstance:(env.CUSTOMER_IDENTITY_INSTANCE // ""),
+      customerIdentityClientSecret:(env.CUSTOMER_IDENTITY_CLIENT_SECRET // ""),
       notificationsMode:env.NOTIFICATIONS_MODE,
       resendKeyVaultSecretUri:env.RESEND_VAULT_SECRET_URI,
       resendFrom:env.RESEND_FROM, resendRecipient:env.RESEND_RECIPIENT,

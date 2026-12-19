@@ -13,7 +13,7 @@ public sealed class MortgageDocumentReviewServiceTests
     public async Task StaffReviewIsSavedAndAuditedWithoutRecordingValues()
     {
         var repository = new InMemoryMortgageApplicationRepository();
-        var application = new MortgageApplication();
+        var application = MortgageApplication.CreateForEmployee("staff-1");
         var documentId = Guid.NewGuid();
         application.AddDocument(documentId, "document.pdf", 100);
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
@@ -35,7 +35,7 @@ public sealed class MortgageDocumentReviewServiceTests
     public async Task NonStaffAndStaleUpdatesAreRejected()
     {
         var repository = new InMemoryMortgageApplicationRepository();
-        var application = new MortgageApplication();
+        var application = MortgageApplication.CreateForEmployee("staff-1");
         var documentId = Guid.NewGuid();
         application.AddDocument(documentId, "document.pdf", 100);
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
@@ -55,7 +55,7 @@ public sealed class MortgageDocumentReviewServiceTests
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var storage = new InMemoryMortgageDocumentStorage();
-        var application = new MortgageApplication();
+        var application = MortgageApplication.CreateForEmployee("staff-1");
         var documentId = Guid.NewGuid();
         application.AddDocument(documentId, "document.png", 100);
         application.SetDocumentReview(documentId, MortgageDocumentType.ProofOfAddress, new Dictionary<string, string>());

@@ -18,6 +18,7 @@ public sealed class MortgageDocumentAnalysisService(
             throw new UnauthorizedAccessException("An authenticated staff member is required.");
         var application = await repository.GetByIdAsync(applicationId, cancellationToken)
             ?? throw new KeyNotFoundException("The application was not found.");
+        StaffApplicationAccess.EnsureVisible(application);
         if (application.Status == ApplicationStatus.InProgress &&
             !await draftLifecycle.TouchActivityAsync(application.Id, cancellationToken))
             throw new MortgageConcurrencyException();

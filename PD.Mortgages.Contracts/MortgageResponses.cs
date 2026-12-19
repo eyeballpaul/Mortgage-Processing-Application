@@ -5,7 +5,11 @@ public enum DecisionOutcomeContract { CreditCheckNotSelected, WithinIndicativeRa
 
 public sealed record DecisionResponse(DecisionOutcomeContract Outcome, decimal RequestedLoanAmount,
     decimal? IndicativeMaximumBorrowing, DateTime AssessedAtUtc);
-public sealed record DocumentResponse(Guid Id, string FileName, long SizeInBytes, DateTime UploadedAtUtc);
+public sealed record DocumentResponse(Guid Id, string FileName, long SizeInBytes, DateTime UploadedAtUtc)
+{
+    public DocumentTypeContract? ClassifiedType { get; init; }
+    public bool IsVerified { get; init; }
+}
 public sealed record ProductResponse(string Id, string Name, decimal InterestRate, decimal Fee, decimal Aprc,
     int FixedTermYears, int MaximumLoanToValue, string CatalogVersion);
 public sealed record ReceiptResponse(Guid Reference, DateTimeOffset SubmittedAt);

@@ -108,7 +108,11 @@ public static class MortgageContractMapper
         value.DecisionInPrinciple is { } decision ? new DecisionResponse(ToContract(decision.Outcome),
             decision.RequestedLoanAmount, decision.IndicativeMaximumBorrowing, decision.AssessedAtUtc) : null,
         value.SelectedProductId, value.Documents.Select(document => new DocumentResponse(document.Id, document.FileName,
-            document.SizeInBytes, document.UploadedAtUtc)).ToList(), value.CreatedByEmployeeId, value.Version,
+            document.SizeInBytes, document.UploadedAtUtc)
+        {
+            ClassifiedType = document.ClassifiedType is { } type ? ToContract(type) : null,
+            IsVerified = document.IsVerified
+        }).ToList(), value.CreatedByEmployeeId, value.Version,
         value.SelectedProduct is { } product ? ToContract(product) : null);
 
     public static MortgageApplicationDto ToApplication(ApplicationResponse value) => new(
@@ -119,7 +123,11 @@ public static class MortgageContractMapper
         value.DecisionInPrinciple is { } decision ? new DecisionInPrincipleDto(ToApplication(decision.Outcome),
             decision.RequestedLoanAmount, decision.IndicativeMaximumBorrowing, decision.AssessedAtUtc) : null,
         value.SelectedProductId, value.Documents.Select(document => new MortgageDocumentDto(document.Id, document.FileName,
-            document.SizeInBytes, document.UploadedAtUtc)).ToList(), value.CreatedByEmployeeId, value.Version,
+            document.SizeInBytes, document.UploadedAtUtc)
+        {
+            ClassifiedType = document.ClassifiedType is { } type ? ToApplication(type) : null,
+            IsVerified = document.IsVerified
+        }).ToList(), value.CreatedByEmployeeId, value.Version,
         value.SelectedProduct is { } product ? ToApplication(product) : null);
 
     public static ApplicationPageResponse ToContract(MortgageApplicationSearchPageDto value) => new(

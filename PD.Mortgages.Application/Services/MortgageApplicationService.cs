@@ -56,6 +56,7 @@ public sealed class MortgageApplicationService(
         EnsureStaff();
         var application = await applicationRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new KeyNotFoundException($"Mortgage application '{id}' was not found.");
+        StaffApplicationAccess.EnsureVisible(application);
         await TouchDraftAsync(application, cancellationToken);
         return Map(application);
     }
@@ -64,14 +65,20 @@ public sealed class MortgageApplicationService(
     {
         EnsureStaff();
         var application = await applicationRepository.GetByIdAsync(id, cancellationToken);
-        if (application is not null)
+        if (application is null)
         {
+            var latest = await auditRepository.GetPageAsync(id, 1, 1, cancellationToken);
+            var earliest = await auditRepository.GetPageAsync(id, latest.TotalPages, 1, cancellationToken);
+            if (earliest.Events.SingleOrDefault()?.Action != "Application created by staff")
+                throw new KeyNotFoundException($"Mortgage application '{id}' was not found.");
+        }
+        else
+        {
+            StaffApplicationAccess.EnsureVisible(application);
             await TouchDraftAsync(application, cancellationToken);
             await MigrateLegacyAuditAsync(application, cancellationToken);
         }
         var result = await auditRepository.GetPageAsync(id, page, pageSize, cancellationToken);
-        if (application is null && result.TotalCount == 0)
-            throw new KeyNotFoundException($"Mortgage application '{id}' was not found.");
         return new MortgageApplicationAuditPageDto(
             result.Events.Select(entry => new MortgageApplicationAuditEntryDto(entry.RecordedAtUtc, entry.ActorId, entry.Action)).ToList(),
             result.TotalCount, result.Page, result.PageSize, result.TotalPages);
@@ -87,7 +94,9 @@ public sealed class MortgageApplicationService(
         EnsureStaff();
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var results = await applicationRepository.SearchAsync(search?.Trim(), status, page, pageSize, cancellationToken);
+        if (applicationRepository is not IMortgageCustomerAccountsRepository accounts)
+            throw new InvalidOperationException("The application store does not support staff visibility filtering.");
+        var results = await accounts.SearchStaffVisibleAsync(search?.Trim(), status, page, pageSize, cancellationToken);
         return new MortgageApplicationSearchPageDto(
             results.Applications.Select(Map).ToList(),
             results.TotalCount,
@@ -190,6 +199,8 @@ public sealed class MortgageApplicationService(
         {
             var application = await FindAsync(id, cancellationToken);
             CheckVersion(application, expectedVersion);
+            if (!applicationActor.IsStaff && application.Status is not (ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation))
+                throw new InvalidOperationException("Customer documents can only be uploaded after submission.");
             await using var stream = new MemoryStream(contents, writable: false);
             var validation = await documentValidator.ValidateAsync(fileName, contents.LongLength, stream,
                 application.Documents.Count, application.Documents.Sum(document => document.SizeInBytes), cancellationToken);
@@ -204,7 +215,7 @@ public sealed class MortgageApplicationService(
             if (applicationActor.IsStaff)
                 application.AddStaffDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
             else
-                application.AddDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
+                application.AddSubmittedCustomerDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
             application.RecordAudit(GetActorId(), "Document uploaded");
             persistenceAttempted = true;
             await PersistMutationAsync(application, cancellationToken);
@@ -253,6 +264,9 @@ public sealed class MortgageApplicationService(
 
     public async Task<SubmissionReceiptDto> SubmitCustomerAsync(Guid id, long expectedVersion, Guid submissionKey, CancellationToken cancellationToken = default)
     {
+        if (applicationActor is not ICustomerAccountActor { IsAuthenticated: true, IsStaff: false, AccountId: not null } account ||
+            !string.Equals(applicationActor.SubjectId, account.AccountId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("Customer sign-in is required before submission.");
         if (submissionKey == Guid.Empty) throw new ArgumentException("A valid submission key is required.", nameof(submissionKey));
         var application = await FindCustomerSubmissionAsync(id, cancellationToken);
         var receipt = GetReceipt(application, submissionKey);
@@ -378,13 +392,16 @@ public sealed class MortgageApplicationService(
         if (applicationActor.IsStaff)
         {
             EnsureStaff();
+            StaffApplicationAccess.EnsureVisible(application);
             await TouchDraftAsync(application, cancellationToken);
             return application;
         }
 
         if (string.IsNullOrWhiteSpace(applicationActor.SubjectId) ||
             !string.Equals(application.OwnerId, applicationActor.SubjectId, StringComparison.Ordinal) ||
-            application.Status != ApplicationStatus.InProgress)
+            (application.Status != ApplicationStatus.InProgress &&
+                (applicationActor is not ICustomerAccountActor { IsAuthenticated: true, AccountId: not null } account ||
+                 !string.Equals(applicationActor.SubjectId, account.AccountId, StringComparison.Ordinal))))
         {
             throw new UnauthorizedAccessException("The application is not available in this session.");
         }
@@ -425,7 +442,7 @@ public sealed class MortgageApplicationService(
         throw new UnauthorizedAccessException("An active customer session is required to create an application.");
     }
 
-    private static MortgageApplicationDto Map(MortgageApplication application) => new(
+    internal static MortgageApplicationDto Map(MortgageApplication application) => new(
         application.Id,
         application.CreatedAtUtc,
         application.UpdatedAtUtc,
@@ -454,7 +471,11 @@ public sealed class MortgageApplicationService(
                 document.Id,
                 document.FileName,
                 document.SizeInBytes,
-                document.UploadedAtUtc))
+                document.UploadedAtUtc)
+            {
+                ClassifiedType = document.Review?.Type,
+                IsVerified = document.Review?.VerifiedAtUtc is not null
+            })
             .ToList(),
         application.CreatedByEmployeeId,
         application.Version,

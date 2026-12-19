@@ -161,15 +161,17 @@ public sealed class StaffApplicationServiceTests
     }
 
     [Fact]
-    public async Task StaffCanReadCustomerDraft()
+    public async Task StaffCannotReadOrSearchCustomerDraft()
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var customerService = CreateService(repository, new TestApplicationActor("session-1", false, false));
         var application = await customerService.CreateAsync(TestContext.Current.CancellationToken);
         var staffService = CreateService(repository, new TestApplicationActor("staff-42", true, true));
 
-        Assert.Equal(application.Id, (await staffService.GetForStaffAsync(application.Id, TestContext.Current.CancellationToken)).Id);
-        Assert.Equal(application.Id, (await staffService.GetAsync(application.Id, TestContext.Current.CancellationToken)).Id);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => staffService.GetForStaffAsync(application.Id, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => staffService.GetAsync(application.Id, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => staffService.GetAuditTrailForStaffAsync(application.Id, 1, 25, TestContext.Current.CancellationToken));
+        Assert.Empty((await staffService.SearchForStaffAsync(null, null, 1, 25, TestContext.Current.CancellationToken)).Applications);
     }
 
     private static MortgageApplicationService CreateService(InMemoryMortgageApplicationRepository repository, IApplicationActor actor) =>

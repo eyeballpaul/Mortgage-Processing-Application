@@ -137,6 +137,20 @@ public sealed class MortgageApplication
         OwnerId = ownerId;
     }
 
+    public void TransferOwner(string currentOwnerId, string newOwnerId)
+    {
+        EnsureEditable();
+        if (string.IsNullOrWhiteSpace(currentOwnerId) || string.IsNullOrWhiteSpace(newOwnerId))
+            throw new ArgumentException("Both application owners are required.");
+        if (!string.Equals(OwnerId, currentOwnerId, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("The application is not available to this owner.");
+        if (string.Equals(currentOwnerId, newOwnerId, StringComparison.Ordinal))
+            throw new ArgumentException("The new owner must be different.", nameof(newOwnerId));
+
+        OwnerId = newOwnerId;
+        Touch();
+    }
+
     public void UpdateApplicant(string firstName, string lastName, string email, string phoneNumber)
     {
         EnsureEditable();
@@ -257,6 +271,13 @@ public sealed class MortgageApplication
 
     public void AddStaffDocument(Guid documentId, string fileName, long sizeInBytes)
     {
+        AddDocumentCore(documentId, fileName, sizeInBytes);
+    }
+
+    public void AddSubmittedCustomerDocument(Guid documentId, string fileName, long sizeInBytes)
+    {
+        if (Status is not (ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation))
+            throw new InvalidOperationException("Documents can be added after submission.");
         AddDocumentCore(documentId, fileName, sizeInBytes);
     }
 

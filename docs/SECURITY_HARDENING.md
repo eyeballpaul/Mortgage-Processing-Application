@@ -9,9 +9,12 @@ real customer data. Report vulnerabilities through the
 - Customer and staff web apps have public HTTPS ingress; APIs have internal
   app-level ingress in the same Container Apps environment. This is not
   workload or subnet isolation between apps.
-- Customers are anonymous and drafts are associated with a server-side session
-  actor. Staff sign in through Entra and require the configured staff role;
-  Mortgage API validates caller and delegated identity claims.
+- Customer drafts start with a server-side session actor and may be explicitly
+  linked to a separate Entra External ID account. Sign-in is required before
+  submission; the API accepts account assertions only from the authorized
+  customer web workload. Live External ID validation remains outstanding.
+  Staff sign in through Entra and require the configured staff role; Mortgage
+  API validates caller and delegated identity claims.
 - SQL and Blob use private endpoints and managed identities. Service Bus
   Basic and the registry remain public endpoints with identity-based access.
   Products and Eligibility additionally use separate service keys.

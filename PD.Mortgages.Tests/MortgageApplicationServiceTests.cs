@@ -16,6 +16,52 @@ namespace PD.Mortgages.Tests;
 public sealed class MortgageApplicationServiceTests
 {
     [Fact]
+    public async Task AccountOwnershipTransferIsAuditedAndRetryable()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = new MortgageApplication();
+        application.AssignOwner("session-1");
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var service = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+            new AccountActor("session-1", "account-1", true));
+
+        await service.TransferAsync(application.Id, application.Version, TestContext.Current.CancellationToken);
+        await service.TransferAsync(application.Id, application.Version, TestContext.Current.CancellationToken);
+
+        var saved = await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.Equal("account-1", saved!.OwnerId);
+        Assert.Equal(1, saved.Version);
+        var audit = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
+        Assert.Equal("Draft linked to customer account", Assert.Single(audit.Events).Action);
+    }
+
+    [Fact]
+    public async Task AccountOwnershipTransferRejectsWrongSessionAndStaleVersion()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = new MortgageApplication();
+        application.AssignOwner("session-1");
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var wrongSession = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+            new AccountActor("session-2", "account-1", true));
+        var owner = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+            new AccountActor("session-1", "account-1", true));
+        var unauthenticated = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+            new AccountActor("session-1", "account-1", false));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => wrongSession.TransferAsync(application.Id, 0, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => unauthenticated.TransferAsync(application.Id, 0, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() => owner.TransferAsync(application.Id, 1, TestContext.Current.CancellationToken));
+        Assert.Equal("session-1", (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!.OwnerId);
+    }
+
+    private sealed record AccountActor(string? SessionId, string? AccountId, bool IsAuthenticated) : ICustomerAccountActor
+    {
+        public string? SubjectId => AccountId;
+        public bool IsStaff => false;
+    }
+
+    [Fact]
     public async Task SelectedProductSnapshotDoesNotChangeWhenCatalogChanges()
     {
         var repository = new InMemoryMortgageApplicationRepository();
@@ -38,8 +84,8 @@ public sealed class MortgageApplicationServiceTests
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var storage = new PausingDocumentStorage();
-        var service = CreateService(repository, storage: storage);
-        var application = await service.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(repository, new StaffApplicationActor(), storage: storage);
+        var application = await service.CreateForStaffAsync(TestContext.Current.CancellationToken);
         var upload = service.AddDocumentAsync(application.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), application.Version, TestContext.Current.CancellationToken);
         await storage.Stored.Task;
         await service.SaveQualificationAsync(application.Id, 300_000m, 30_000m, application.Version, TestContext.Current.CancellationToken);
@@ -55,11 +101,11 @@ public sealed class MortgageApplicationServiceTests
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var storage = new InMemoryMortgageDocumentStorage();
-        var application = await CreateService(repository, storage: storage).CreateAsync(TestContext.Current.CancellationToken);
+        var application = await CreateService(repository, new StaffApplicationActor(), storage: storage).CreateForStaffAsync(TestContext.Current.CancellationToken);
         var service = new MortgageApplicationService(
             new CommitResponseLostRepository(repository), repository.AuditRepository,
             new MockProductCatalogClient(new LocalProductCatalogFallback()), new TestEligibilityClient(), storage,
-            new TestApplicationActor(), Options.Create(new MortgageWorkflowOptions()),
+            new StaffApplicationActor(), Options.Create(new MortgageWorkflowOptions()),
             new DocumentUploadValidator(), repository, NullLogger<MortgageApplicationService>.Instance);
 
         await Assert.ThrowsAsync<IOException>(() =>
@@ -74,8 +120,8 @@ public sealed class MortgageApplicationServiceTests
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var storage = new UploadResponseLostStorage();
-        var service = CreateService(repository, storage: storage);
-        var application = await service.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(repository, new StaffApplicationActor(), storage: storage);
+        var application = await service.CreateForStaffAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<IOException>(() =>
             service.AddDocumentAsync(application.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), application.Version, TestContext.Current.CancellationToken));
@@ -184,7 +230,11 @@ public sealed class MortgageApplicationServiceTests
         var storage = new InMemoryMortgageDocumentStorage();
         var service = CreateService(repository, storage: storage);
         var application = await service.CreateAsync(TestContext.Current.CancellationToken);
-        var documentId = await service.AddDocumentAsync(application.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), application.Version, TestContext.Current.CancellationToken);
+        var documentId = Guid.NewGuid();
+        var legacy = (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!;
+        legacy.AddDocument(documentId, "test.pdf", 8);
+        await repository.UpdateAsync(legacy, TestContext.Current.CancellationToken);
+        await storage.SaveAsync(application.Id, documentId, "%PDF-1.7"u8.ToArray(), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<MortgageConcurrencyException>(() => service.DeleteAsync(application.Id, application.Version, TestContext.Current.CancellationToken));
         Assert.NotNull(await storage.GetAsync(application.Id, documentId, TestContext.Current.CancellationToken));
@@ -229,7 +279,7 @@ public sealed class MortgageApplicationServiceTests
     }
 
     [Fact]
-    public async Task SubmittedApplicationIsNotAvailableToTheCustomerSession()
+    public async Task SubmittedApplicationIsAvailableOnlyToItsAccount()
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var service = CreateService(repository);
@@ -244,8 +294,10 @@ public sealed class MortgageApplicationServiceTests
         await service.SelectProductAsync(application.Id, products[0].Id, (await service.GetAsync(application.Id, TestContext.Current.CancellationToken)).Version, TestContext.Current.CancellationToken);
         await service.SubmitCustomerAsync(application.Id, (await service.GetAsync(application.Id, TestContext.Current.CancellationToken)).Version, Guid.NewGuid(), TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAsync(application.Id, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.DeleteAsync(application.Id, application.Version, TestContext.Current.CancellationToken));
+        Assert.Equal(ApplicationStatus.Submitted, (await service.GetAsync(application.Id, TestContext.Current.CancellationToken)).Status);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateService(repository, new OtherApplicationActor()).GetAsync(application.Id, TestContext.Current.CancellationToken));
+        var currentVersion = (await service.GetAsync(application.Id, TestContext.Current.CancellationToken)).Version;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(application.Id, currentVersion, TestContext.Current.CancellationToken));
         var staff = CreateService(repository, new StaffApplicationActor());
         var submitted = await staff.GetForStaffAsync(application.Id, TestContext.Current.CancellationToken);
         Assert.Equal(ApplicationStatus.Submitted, submitted.Status);
@@ -388,10 +440,12 @@ public sealed class MortgageApplicationServiceTests
             inner.DeleteAllAsync(applicationId, cancellationToken);
     }
 
-    private sealed class TestApplicationActor : IApplicationActor
+    private sealed class TestApplicationActor : ICustomerAccountActor
     {
         public string? SubjectId => "customer-1";
-        public bool IsAuthenticated => false;
+        public string? SessionId => "session-1";
+        public string? AccountId => "customer-1";
+        public bool IsAuthenticated => true;
         public bool IsStaff => false;
     }
 

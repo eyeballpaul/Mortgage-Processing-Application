@@ -11,12 +11,56 @@ using PD.Mortgages.Web.Configuration;
 using PD.Mortgages.Web.Health;
 using PD.Shared.Middleware;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Identity.Web;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.ConfigureSerilog("customer-web");
 builder.Services.AddOptionalTracing(builder.Environment, "customer-web");
 
 builder.Services.AddControllersWithViews();
+var customerIdentityEnabled = builder.Configuration.GetValue<bool>("CustomerIdentity:Enabled");
+if (customerIdentityEnabled &&
+    (!Guid.TryParse(builder.Configuration["CustomerIdentity:TenantId"], out var customerTenant) || customerTenant == Guid.Empty ||
+     !Guid.TryParse(builder.Configuration["CustomerIdentity:ClientId"], out var customerClient) || customerClient == Guid.Empty ||
+     string.IsNullOrWhiteSpace(builder.Configuration["CustomerIdentity:ClientSecret"]) ||
+     !Uri.TryCreate(builder.Configuration["CustomerIdentity:Instance"], UriKind.Absolute, out var customerAuthority) ||
+     customerAuthority.Scheme != Uri.UriSchemeHttps))
+    throw new InvalidOperationException("CustomerIdentity requires a valid HTTPS instance, tenant ID, client ID and client secret.");
+
+if (customerIdentityEnabled)
+{
+    builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
+        .AddMicrosoftIdentityWebApp(builder.Configuration.GetSection("CustomerIdentity"));
+    builder.Services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+    {
+        options.ResponseType = OpenIdConnectResponseType.Code;
+        options.MapInboundClaims = false;
+        options.SaveTokens = false;
+    });
+}
+else
+{
+    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+}
+builder.Services.Configure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
+{
+    options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+});
+builder.Services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+{
+    options.Cookie.Name = "__Host-PDMortgages.Customer";
+    options.Cookie.Path = "/";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.LoginPath = "/account/login";
+});
+builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     PrototypeRequestRateLimiting.Configure(options);
@@ -124,6 +168,7 @@ app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), bran
     branch.UseSession();
     branch.UseMiddleware<ReliableSessionMiddleware>();
 });
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(

@@ -7,7 +7,7 @@ using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext) : IMortgageApplicationRepository, IMortgageDraftLifecycle
+public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext) : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -29,11 +29,23 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         ApplicationStatus? status,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await SearchCoreAsync(search, status, page, pageSize, false, cancellationToken);
+
+    public Task<MortgageApplicationSearchResult> SearchStaffVisibleAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(search, status, page, pageSize, true, cancellationToken);
+
+    private async Task<MortgageApplicationSearchResult> SearchCoreAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, bool staffVisibleOnly,
+        CancellationToken cancellationToken)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var applications = dbContext.Applications.AsNoTracking().Where(application => application.DeletedAtUtc == null);
+        if (staffVisibleOnly)
+            applications = applications.Where(application =>
+                application.Status != ApplicationStatus.InProgress || application.CreatedByEmployeeId != null);
 
         if (status is not null)
         {
@@ -65,6 +77,19 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
             totalCount,
             page,
             pageSize);
+    }
+
+    public async Task<IReadOnlyList<MortgageApplication>> FindByOwnerAsync(string ownerId, CancellationToken cancellationToken = default)
+    {
+        var records = await dbContext.Applications
+            .FromSql($"SELECT * FROM dbo.MortgageApplications WHERE JSON_VALUE(SnapshotJson, '$.ownerId') = {ownerId}")
+            .AsNoTracking()
+            .Where(application => application.DeletedAtUtc == null)
+            .OrderByDescending(application => application.UpdatedAtUtc)
+            .ToListAsync(cancellationToken);
+        return records.Select(ToDomain)
+            .Where(application => string.Equals(application.OwnerId, ownerId, StringComparison.Ordinal))
+            .ToList();
     }
 
     public async Task AddAsync(MortgageApplication application, CancellationToken cancellationToken = default)

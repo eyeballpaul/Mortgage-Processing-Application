@@ -1,7 +1,7 @@
 @model ReviewViewModel
 @{
     ViewData["Title"] = "Review your application";
-    ViewData["WizardStep"] = 8;
+    ViewData["WizardStep"] = 7;
     var application = Model.Application;
     var decisionLabel = application.DecisionInPrinciple?.Outcome switch
     {
@@ -12,7 +12,7 @@
     };
 }
 <div class="wide-card">
-    <p class="eyebrow">Step 8 · Final check</p>
+    <p class="eyebrow">Step 7 · Final check</p>
     <h1>Review your application</h1>
     <p class="text-secondary">Check the details below before you send your application to our team.</p>
     <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
@@ -71,8 +71,8 @@
             }
         </section>
         <section class="review-section">
-            <div class="review-heading"><h2>Documents</h2><a asp-action="Documents">Manage</a></div>
-            <p class="mb-0">@(application.Documents.Count == 0 ? "No documents added." : $"{application.Documents.Count} document(s) added.")</p>
+            <div class="review-heading"><h2>Documents</h2></div>
+            <p class="mb-0">You can upload supporting documents after submitting.</p>
         </section>
     </div>
     <div class="notice-box mt-4">
@@ -80,7 +80,7 @@
         <p class="mb-0">Submitting gives our team permission to review your information. This demo does not send your application to a lender, credit agency or third party.</p>
     </div>
     <div class="form-actions mt-4">
-        <a class="btn btn-outline-secondary btn-lg" asp-action="Documents">Back</a>
+        <a class="btn btn-outline-secondary btn-lg" asp-action="Products">Back</a>
         <form asp-action="Submit" method="post">
             @await Html.PartialAsync("_ExpectedVersion")
             <button type="submit" class="btn btn-primary btn-lg">Submit application <span aria-hidden="true">→</span></button>

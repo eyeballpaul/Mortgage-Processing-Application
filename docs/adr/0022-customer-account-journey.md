@@ -1,0 +1,31 @@
+# ADR-0022: Customer accounts and application ownership
+
+- **Status:** Prototype implementation; external tenant validation pending
+- **Relevant areas:** Customer journey, identity, privacy
+
+## Decision
+
+Allow anonymous assessment, illustrative DIP and product selection. Require
+sign-in with a separate Microsoft Entra External ID customer tenant before
+review and explicit submission. An antiforgery-protected confirmation links
+the browser's draft to the signed-in account; sign-in alone does not submit.
+Use validated tenant and object IDs, not email, as the durable owner identity.
+The trusted customer web workload asserts that identity to the internal API.
+
+Allow the account owner to reopen a submitted application and upload documents.
+Show missing identity, income and address evidence without blocking submission
+or staff review. Hide customer-started drafts from staff, while preserving
+access to staff-created drafts.
+
+## Consequences
+
+Session loss can lose an unlinked anonymous draft. Account linking uses
+optimistic concurrency and records an audit event. Account isolation and
+staff visibility are enforced by the API, not just the UI. A tenant, user
+flow and application registration must be configured separately; without
+them the account and submission journey is unavailable.
+
+The identity authority, claims and deployment require a live tenant test.
+This prototype is not approved for real customer data: MFA and recovery,
+privacy and retention controls, abuse prevention and malware scanning need
+separate production design and validation.

@@ -1,6 +1,6 @@
 # ADR-0010: Use Entra ID and Managed Identities with Scoped Authorization
 
-- **Status:** Documented prototype choice
+- **Status:** Amended by ADR-0022 for customer identity
 - **Recorded:** 2026-12-13
 - **Relevant areas:** Identity, security and platform engineering
 
@@ -8,7 +8,7 @@
 
 The application has three identity categories:
 
-- anonymous customers who own drafts through server-side sessions;
+- customers who can begin with a server-side session and link an account;
 - staff users who sign in through Microsoft Entra ID;
 - applications and jobs that access APIs, SQL, Blob, Service Bus and Key Vault.
 
@@ -19,8 +19,9 @@ identity and must avoid secrets embedded in source or images.
 
 Use Microsoft Entra ID for staff and workload authentication:
 
-- customer applications are identified by a server-generated session actor and
-  a managed identity carrying the `MortgageCustomer` application role;
+- customer applications use a server-generated session actor or a linked
+  customer account, asserted by a managed identity carrying the
+  `MortgageCustomer` application role;
 - staff use delegated Entra sign-in and must have the delegated
   `Mortgage.Staff` scope and `MortgageStaff` API role;
 - the Mortgage API validates issuer, audience, caller client ID, tenant, user
@@ -37,8 +38,8 @@ Worker optionally references a secret from Key Vault.
 ## Rationale
 
 Delegated staff identity provides attributable sign-in and role checks.
-Customer actors are session-bound rather than browser-supplied, and the customer
-web app authenticates to the API with its managed identity. These separate
+Customer actors are derived server-side rather than supplied directly by the
+browser, and the customer web app authenticates to the API with its managed identity. These separate
 models ensure that the staff web app cannot simply assign itself a staff role
 and that browsers do not receive API credentials.
 
@@ -87,4 +88,10 @@ used for supported data-plane access.
 The prototype does not provide phishing-resistant MFA, managed-device policy,
 Conditional Access or a production break-glass process. These are required
 before bank use and are described in the production roadmap.
+
+## Customer accounts
+
+Customer identity and draft ownership are amended by
+[ADR-0022](0022-customer-account-journey.md). Staff and workload identity
+decisions above remain in place.
 

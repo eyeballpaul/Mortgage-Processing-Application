@@ -5,6 +5,7 @@ using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Web.Models;
 using PD.Mortgages.Web.Services;
+using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Web.Controllers;
 
@@ -92,7 +93,9 @@ public sealed class WizardController(
         }
 
         wizardSession.SetStep(step);
-        TempData["Notice"] = "You can continue this draft in the same browser while your session is active.";
+        if (User.Identity?.IsAuthenticated != true)
+            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Resume)) });
+        TempData["Notice"] = "Your application is saved to your account.";
         return RedirectToStep(Math.Clamp(step, 1, 8));
     }
 
@@ -295,17 +298,18 @@ public sealed class WizardController(
 
         await applicationService.SelectProductAsync(application.Id, model.SelectedProductId!, RequireVersion(expectedVersion), cancellationToken);
         SetStep(7);
-        return RedirectToAction(nameof(Documents));
+        return RedirectToAction(nameof(Review));
     }
 
     [HttpGet("documents")]
     public async Task<IActionResult> Documents(CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true)
+            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Documents)) });
         var application = await GetCurrentApplicationAsync(cancellationToken);
         if (application is null) return RedirectToAction("Index", "Home");
-        var prerequisiteRedirect = RedirectIfPrerequisitesMissing(application, 7);
-        if (prerequisiteRedirect is not null) return prerequisiteRedirect;
-        SetStep(7);
+        if (application.Status == ApplicationStatus.InProgress) return RedirectToAction(nameof(Review));
+        SetStep(8);
         return View(application);
     }
 
@@ -314,10 +318,10 @@ public sealed class WizardController(
     [RequestSizeLimit(DocumentUploadLimits.MaximumFileBytes + 1024)]
     public async Task<IActionResult> Documents(IFormFile? document, long? expectedVersion, CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true) return Forbid();
         var application = await GetCurrentApplicationAsync(cancellationToken);
         if (application is null) return RedirectToAction("Index", "Home");
-        var prerequisiteRedirect = RedirectIfPrerequisitesMissing(application, 7);
-        if (prerequisiteRedirect is not null) return prerequisiteRedirect;
+        if (application.Status == ApplicationStatus.InProgress) return RedirectToAction(nameof(Review));
 
         using var contentStream = document?.OpenReadStream();
         var validation = await documentUploadValidator.ValidateAsync(
@@ -335,17 +339,18 @@ public sealed class WizardController(
         {
             await applicationService.AddDocumentAsync(application.Id, validation.SafeFileName!, validation.Contents!, RequireVersion(expectedVersion), cancellationToken);
             TempData["Notice"] = $"{validation.SafeFileName} was added to your application.";
-            SetStep(7);
+            SetStep(8);
             return RedirectToAction(nameof(Documents));
         }
 
-        SetStep(7);
+        SetStep(8);
         return View(application);
     }
 
     [HttpGet("documents/{documentId:guid}")]
     public async Task<IActionResult> DownloadDocument(Guid documentId, CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true) return Forbid();
         var application = await GetCurrentApplicationAsync(cancellationToken);
         if (application is null) return RedirectToAction("Index", "Home");
         var metadata = application.Documents.SingleOrDefault(document => document.Id == documentId);
@@ -364,11 +369,14 @@ public sealed class WizardController(
     [HttpGet("review")]
     public async Task<IActionResult> Review(CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true)
+            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Review)) });
         var application = await GetCurrentApplicationAsync(cancellationToken);
         if (application is null) return RedirectToAction("Index", "Home");
-        var prerequisiteRedirect = RedirectIfPrerequisitesMissing(application, 8);
+        if (application.Status != ApplicationStatus.InProgress) return RedirectToAction(nameof(Documents));
+        var prerequisiteRedirect = RedirectIfPrerequisitesMissing(application, 7);
         if (prerequisiteRedirect is not null) return prerequisiteRedirect;
-        SetStep(8);
+        SetStep(7);
         wizardSession.GetOrCreateSubmissionKey();
         return ReviewView(application);
     }
@@ -377,6 +385,7 @@ public sealed class WizardController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Submit(long? expectedVersion, CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated != true) return Forbid();
         if (CurrentApplicationId() is not Guid applicationId) return RedirectToAction("Index", "Home");
         var version = RequireVersion(expectedVersion);
         var submissionKey = wizardSession.GetOrCreateSubmissionKey();
@@ -441,6 +450,10 @@ public sealed class WizardController(
                 : application.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return application;
         }
+        catch (UnauthorizedAccessException) when (User.Identity?.IsAuthenticated == true)
+        {
+            return null;
+        }
         catch (Exception exception) when (exception is KeyNotFoundException or UnauthorizedAccessException)
         {
             if (wizardSession.PendingSubmissionKey is Guid key &&
@@ -497,11 +510,6 @@ public sealed class WizardController(
             return RedirectToStep(6);
         }
 
-        if (requestedStep == 8 && wizardSession.CurrentStep < 7)
-        {
-            return RedirectToStep(7);
-        }
-
         return null;
     }
 
@@ -512,8 +520,8 @@ public sealed class WizardController(
         4 => RedirectToAction(nameof(Connections)),
         5 => RedirectToAction(nameof(DecisionInPrinciple)),
         6 => RedirectToAction(nameof(Products)),
-        7 => RedirectToAction(nameof(Documents)),
-        8 => RedirectToAction(nameof(Review)),
+        7 => RedirectToAction(nameof(Review)),
+        8 => RedirectToAction(nameof(Documents)),
         _ => RedirectToAction(nameof(Qualification))
     };
 

@@ -1,0 +1,11 @@
+@{
+    ViewData["Title"] = "Save your application";
+}
+<div class="form-card">
+    <h1>Save this application to your account</h1>
+    <p>Link the application in this browser to the account you just signed in with. This does not submit it.</p>
+    <form asp-action="LinkDraft" method="post">
+        <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+        <button class="btn btn-primary" type="submit">Save to my account</button>
+    </form>
+</div>

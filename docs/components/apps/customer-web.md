@@ -4,7 +4,7 @@
 
 The customer MVC application provides the fictional customer mortgage journey:
 draft creation, wizard review, document upload and submission. It owns the
-browser session actor and submission receipt for recovery.
+browser session actor, customer sign-in and submission receipt for recovery.
 
 - Azure app: `ca-pd-mortgage-customer-web`
 - Local Aspire name: `mortgages-web`
@@ -43,7 +43,8 @@ browser session actor and submission receipt for recovery.
 - Mortgage API
 - `sqldb-customer-sessions` Azure SQL database
 - Customer Data Protection Blob container
-- Microsoft Entra only for API workload identity, not customer account sign-in
+- Microsoft Entra External ID for customer sign-in, and managed identity for
+  API workload identity
 
 ## Startup
 
@@ -82,21 +83,129 @@ deployment rather than relying on an estimated startup time.
 
 ## Authentication
 
-Customers are anonymous. A random server-side session actor owns drafts.
-The customer app obtains a managed identity token and calls the Mortgage API
-with the `MortgageCustomer` application role.
+Customers may start anonymously; a random server-side session actor owns the
+draft until the customer explicitly links it to their signed-in account.
+The customer app uses a separate Entra External ID tenant and calls the
+Mortgage API using its managed identity and `MortgageCustomer` application
+role. Only the trusted customer web workload can assert the account identity.
 
 Development uses a process-scoped customer credential. It is rejected outside
 Development. Browser-supplied identity or role headers are not accepted.
 
 ## Authorization
 
-- Customer session owns its draft and document operations
-- Submitted applications cannot be reopened through customer routes
+- The anonymous session owns its draft; after explicit linking, the account owns it
+- Customers can reopen their submitted applications and upload documents
 - Submission is idempotent for the same owner, attempt key and application version
 - A 24-hour receipt exposes only a reference and submission time
 - Five application starts per observed IP per ten minutes per replica
 - Ten dependency checks per observed IP per minute per replica
+
+## Customer-account journey
+
+**Prototype implementation; not approved for real customer data.** The
+wizard collects plans, applicant details, finances, credit-check choice, an
+illustrative DIP and product selection before account sign-in, review and
+submission. Document upload follows submission. The demo DIP is not a
+lender-issued decision or a real credit check.
+
+The journey is:
+
+1. Let a customer start the initial assessment, see the illustrative DIP and
+   choose a product without registering. Offer sign-in or registration sooner
+   for anyone who wants to save and return on another device. Explain that an
+   anonymous draft depends on the current browser session and can be lost.
+2. Before progressing to submission, require sign-in or registration with a
+   separate Microsoft Entra External ID customer tenant using email and
+   password. Staff continue using the existing workforce tenant. Link a draft
+   only after verifying control of its active session and the authenticated
+   account; matching an email address alone is not proof of ownership.
+3. Show a review page and require an explicit submit action. Registering or
+   signing in must not itself submit the application.
+4. After submission, allow the signed-in customer to upload documents, return
+   later and see their application and document status. Define which documents
+   are required and when the application is ready for staff review. Show
+   missing identity, income and address document types; do not block
+   submission or staff review while documents are missing. Customer edits to
+   submitted financial details should remain restricted.
+
+Customer-started drafts are hidden from staff until submission. Staff-created
+drafts remain available to staff. A separate customer tenant has not yet been
+created or tested.
+
+The API uses durable account
+ownership using a stable validated issuer and subject, atomic draft transfer,
+cross-account isolation for all application and document operations, and a
+safe retry path. Preserve the distinction between an application being
+submitted and its documents being complete. Existing anonymous data is not
+required to be migrated for the prototype reset.
+
+## Configure customer sign-in
+
+The customer tenant is separate from the staff workforce tenant. Follow
+[Microsoft's External ID web-app sample](https://learn.microsoft.com/en-us/samples/azure-samples/ms-identity-ciam-dotnet-tutorial/ms-identity-ciam-dotnet-tutorial-1-sign-in-aspnet-core-mvc/):
+
+1. In the Entra admin center, create an **external** tenant and switch to it.
+   Record its directory (tenant) ID and tenant subdomain.
+2. Register a single-tenant web application for the customer site. Record its
+   application (client) ID. Add the exact public customer URL followed by
+   `/signin-oidc` as a **Web** redirect URI; add
+   `https://localhost:7136/signin-oidc` for local testing if needed. Configure
+   the front-channel logout URL as the corresponding `/signout-oidc` URL.
+3. Create a sign-up/sign-in user flow using email with password and associate
+   the application with it. Create a client secret and record its expiry.
+   Keep its value out of source control and logs.
+4. In GitHub repository **Settings → Secrets and variables → Actions**, set
+   variables `CUSTOMER_IDENTITY_TENANT_ID`, `CUSTOMER_IDENTITY_CLIENT_ID` and
+   `CUSTOMER_IDENTITY_INSTANCE` (for example
+   `https://your-subdomain.ciamlogin.com/`). Set the secret
+   `CUSTOMER_IDENTITY_CLIENT_SECRET`. Supply all four or none.
+5. After the changes are on `main`, run **Deploy prototype changes** to
+   reconcile application configuration as well as images. An image-only
+   release does not configure these settings. Confirm the workflow succeeds,
+   then test registration, linking, submission, sign-out, sign-in again and
+   uploads with fictional data. Without configuration, sign-in returns 503
+   and submission is unavailable.
+
+For local development set `CustomerIdentity:Enabled` to `true`, and supply
+`CustomerIdentity:Instance`, `TenantId`, `ClientId` and `ClientSecret` via
+user secrets or environment variables, not checked-in settings. The instance
+is the external tenant's `ciamlogin.com` URL. Rotate the secret before it
+expires: create a replacement in Entra, update the GitHub secret, reconcile
+the app, verify sign-in, then revoke the old secret. For production use,
+replace prototype client secrets with an appropriate stronger credential.
+
+The External ID authority, redirect/logout configuration and claim mapping
+have not yet been tested with a real tenant or Azure deployment.
+
+Before real customer data is used, assess MFA, account recovery and abuse
+prevention; data minimisation and retention; document malware scanning; privacy
+notices; and the need for a data protection impact assessment. An email sign-in
+alone does not verify a customer's real-world identity. The illustrative
+decision and prototype document analysis are not suitable for real lending.
+
+### Public lender examples
+
+Checked on 19 December 2026; these public pages describe different journeys,
+not a universal standard. They do not establish every step or authentication
+control, and none of the journeys was completed for this comparison.
+
+- [Santander](https://www.santander.co.uk/personal/mortgages/get-a-decision-in-principle)
+  offers an online decision in principle and says an emailed application
+  reference can be used to continue or start a full application.
+- [Nationwide](https://www.nationwide.co.uk/mortgages/decision-in-principle)
+  says customers receive a Mortgage Hub link after the decision and log in
+  there to continue.
+- [Lloyds](https://www.lloydsbank.com/mortgages/agreement-in-principle.html)
+  offers an online agreement in principle and a login to resume a started
+  journey. Its guidance does not establish exactly when registration occurs.
+- [HSBC](https://www.hsbc.co.uk/mortgages/how-to-apply/) says online full
+  applicants need the username and password set up when getting their decision
+  in principle; the exact point within that process is not specified.
+- [NatWest](https://www.natwest.com/mortgages/applying-for-a-mortgage/application-help.html)
+  describes sign-in for access and continuation, as well as a registration
+  email for a joint applicant. Its guidance does not establish the main
+  applicant's exact registration point.
 
 ## Health and observability
 

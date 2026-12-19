@@ -47,6 +47,15 @@ fi
 automated="${AUTOMATED_DEPLOYMENT:-false}"
 # Capture the validated setup config for subsequent prototype deployment and prerequisite checks steps.
 setup_config="${PROTOTYPE_SETUP_CONFIG:-}"
+identity_count=0
+for value in "${CUSTOMER_IDENTITY_TENANT_ID:-}" "${CUSTOMER_IDENTITY_CLIENT_ID:-}" \
+  "${CUSTOMER_IDENTITY_INSTANCE:-}" "${CUSTOMER_IDENTITY_CLIENT_SECRET:-}"; do
+  [[ -z "$value" ]] || ((identity_count+=1))
+done
+if [[ "$identity_count" != 0 && "$identity_count" != 4 ]]; then
+  echo "Configure all four CUSTOMER_IDENTITY settings, or leave all four unset." >&2
+  exit 1
+fi
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
 if [[ "$automated" == true && -n "$setup_config" ]]; then
   # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
@@ -628,6 +637,10 @@ jq -n '{
     mortgageApiClientId: {value: env.api_client_id},
     staffClientId: {value: env.staff_client_id},
     staffClientSecret: {value: env.staff_secret},
+    customerIdentityTenantId: {value: (env.CUSTOMER_IDENTITY_TENANT_ID // "")},
+    customerIdentityClientId: {value: (env.CUSTOMER_IDENTITY_CLIENT_ID // "")},
+    customerIdentityInstance: {value: (env.CUSTOMER_IDENTITY_INSTANCE // "")},
+    customerIdentityClientSecret: {value: (env.CUSTOMER_IDENTITY_CLIENT_SECRET // "")},
     pipelinePrincipalId: {value: env.principal_id},
     pipelinePrincipalType: {value: env.principal_type},
     productServiceApiKey: {value: env.products_key},

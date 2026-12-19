@@ -83,6 +83,12 @@ case "$*" in
           .parameters.productServiceApiKey.value == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and
           .parameters.deploymentMode.value == (env.DEPLOYMENT_MODE // "cold")' \
           "$parameter_file" > /dev/null
+        if [[ "${TEST_EXPECT_CUSTOMER:-false}" == true ]]; then
+          jq -e '.parameters.customerIdentityTenantId.value == "tenant" and
+            .parameters.customerIdentityClientId.value == "customer-client" and
+            .parameters.customerIdentityInstance.value == "https://example.ciamlogin.com/" and
+            .parameters.customerIdentityClientSecret.value == "customer-test-secret"' "$parameter_file" >/dev/null
+        fi
         if [[ "$*" == *"deployApps=true"* && "${TEST_WEB_DOMAIN:-false}" == true ]]; then
           jq -e '.parameters.staffCustomDomains.value == [{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}] and .parameters.customerCustomDomains.value == []' "$parameter_file" >/dev/null
         fi
@@ -212,6 +218,11 @@ MOCK
 chmod +x "$test_dir/az" "$test_dir/gh" "$test_dir/curl" "$test_dir/sleep" "$test_dir/python3"
 # Configure the test inputs or expected state for the scenario under test.
 export PATH="$test_dir:$PATH" TEST_LOG="$test_dir/log" TEST_STATE="$test_dir"
+if CUSTOMER_IDENTITY_TENANT_ID=tenant bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then
+  echo "Partial customer identity settings were accepted." >&2
+  exit 1
+fi
+grep -q 'Configure all four CUSTOMER_IDENTITY settings' "$test_dir/output"
 
 # Reset the mocked Azure and Entra state before each independent quickstart case.
 # Set up or exercise the behavior covered by this regression test.
@@ -231,7 +242,14 @@ reset_state
 inputs=$'test-rg\nregistryname\nsql-server\nstorageaccount\napi-client\nstaff-client\nstaff-secret\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nn\nyes\n'
 # Both settings reach every deployment phase, and invalid settings fail before Azure calls.
 reset_state
-printf '%s' "$inputs" | DEPLOYMENT_MODE=warm bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
+printf '%s' "$inputs" | DEPLOYMENT_MODE=warm TEST_EXPECT_CUSTOMER=true \
+  CUSTOMER_IDENTITY_TENANT_ID=tenant CUSTOMER_IDENTITY_CLIENT_ID=customer-client \
+  CUSTOMER_IDENTITY_INSTANCE=https://example.ciamlogin.com/ CUSTOMER_IDENTITY_CLIENT_SECRET=customer-test-secret \
+  bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output"
+if grep -q 'customer-test-secret' "$TEST_LOG" "$test_dir/output"; then
+  echo "Customer identity secret appeared in command logs." >&2
+  exit 1
+fi
 [[ "$(cat "$test_dir/mode")" == warm ]]
 reset_state
 if DEPLOYMENT_MODE=invalid bash "$root/infra/quickstart-deploy.sh" </dev/null > "$test_dir/output" 2>&1; then

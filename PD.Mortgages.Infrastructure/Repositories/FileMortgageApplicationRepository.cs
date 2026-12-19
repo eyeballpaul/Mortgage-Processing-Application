@@ -7,7 +7,7 @@ using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepository, IMortgageDraftLifecycle
+public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -36,7 +36,16 @@ public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepo
         ApplicationStatus? status,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await SearchCoreAsync(search, status, page, pageSize, false, cancellationToken);
+
+    public Task<MortgageApplicationSearchResult> SearchStaffVisibleAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(search, status, page, pageSize, true, cancellationToken);
+
+    private async Task<MortgageApplicationSearchResult> SearchCoreAsync(
+        string? search, ApplicationStatus? status, int page, int pageSize, bool staffVisibleOnly,
+        CancellationToken cancellationToken)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -57,7 +66,8 @@ public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepo
                 }
 
                 var application = snapshot.ToDomain();
-                if ((status is null || application.Status == status) &&
+                if ((!staffVisibleOnly || application.Status != ApplicationStatus.InProgress || application.CreatedByEmployeeId != null) &&
+                    (status is null || application.Status == status) &&
                     (string.IsNullOrEmpty(normalizedSearch) ||
                      application.Id.ToString("D").Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
                      (application.CreatedByEmployeeId?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false) ||
@@ -66,6 +76,7 @@ public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepo
                 {
                     applications.Add(application);
                 }
+
             }
 
             applications = applications
@@ -80,6 +91,30 @@ public sealed class FileMortgageApplicationRepository : IMortgageApplicationRepo
                 totalCount,
                 page,
                 pageSize);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<MortgageApplication>> FindByOwnerAsync(string ownerId, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await using var repositoryLock = await AcquireRepositoryLockAsync(cancellationToken);
+            var applications = new List<MortgageApplication>();
+            foreach (var path in Directory.EnumerateFiles(_rootPath, "*.json"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await using var stream = File.OpenRead(path);
+                var snapshot = await JsonSerializer.DeserializeAsync<MortgageApplicationSnapshot>(stream, JsonOptions, cancellationToken)
+                    ?? throw new InvalidDataException("An application record could not be read.");
+                if (string.Equals(snapshot.OwnerId, ownerId, StringComparison.Ordinal))
+                    applications.Add(snapshot.ToDomain());
+            }
+            return applications.OrderByDescending(application => application.UpdatedAtUtc).ToList();
         }
         finally
         {

@@ -365,6 +365,28 @@ public sealed class SubmissionNotificationTests
     }
 
     [SqlServerFact]
+    public async Task CustomerAccountListingIsIsolatedAndStaffSearchHidesCustomerDrafts()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        var repository = new SqlMortgageApplicationRepository(db);
+        var customer = new MortgageApplication();
+        customer.AssignOwner("account:one");
+        var other = new MortgageApplication();
+        other.AssignOwner("account:other");
+        var staff = MortgageApplication.CreateForEmployee("staff");
+        await repository.AddAsync(customer);
+        await repository.AddAsync(other);
+        await repository.AddAsync(staff);
+
+        Assert.Equal(customer.Id, Assert.Single(await repository.FindByOwnerAsync("account:one")).Id);
+        Assert.Empty(await repository.FindByOwnerAsync("ACCOUNT:ONE"));
+        var visible = await repository.SearchStaffVisibleAsync(null, null, 1, 25);
+        Assert.Contains(visible.Applications, application => application.Id == staff.Id);
+        Assert.DoesNotContain(visible.Applications, application => application.Id == customer.Id || application.Id == other.Id);
+    }
+
+    [SqlServerFact]
     public async Task CustomerAndStaffSubmissionPathsCreateOneOutboxEventEach()
     {
         await using var database = await TestDatabase.CreateAsync();
@@ -703,10 +725,12 @@ public sealed class SubmissionNotificationTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private sealed class TestActor(bool isStaff) : IApplicationActor
+    private sealed class TestActor(bool isStaff) : ICustomerAccountActor
     {
         public string SubjectId => isStaff ? "staff" : "customer";
-        public bool IsAuthenticated => isStaff;
+        public string? SessionId => null;
+        public string? AccountId => isStaff ? null : "customer";
+        public bool IsAuthenticated => true;
         public bool IsStaff => isStaff;
     }
 

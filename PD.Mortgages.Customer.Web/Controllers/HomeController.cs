@@ -25,6 +25,10 @@ public sealed class HomeController(IMortgageApplicationService applicationServic
                 }
                 await applicationService.GetAsync(id, cancellationToken);
             }
+            catch (UnauthorizedAccessException) when (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Link", "Account", new { returnUrl = Url.Action("Resume", "Wizard") });
+            }
             catch (Exception exception) when (exception is KeyNotFoundException or UnauthorizedAccessException)
             {
                 wizardSession.Clear();

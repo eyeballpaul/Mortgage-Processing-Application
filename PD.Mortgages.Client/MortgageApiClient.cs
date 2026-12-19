@@ -11,13 +11,20 @@ using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Client;
 
-public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService, IMortgageDocumentAnalysisService
+public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService, IMortgageDocumentAnalysisService, ICustomerAccountService
 {
     private const string Root = "api/v1/mortgages";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
     };
+
+    public Task TransferAsync(Guid applicationId, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, $"{Root}/customer/applications/{applicationId}/transfer", null, cancellationToken);
+
+    public async Task<IReadOnlyList<MortgageApplicationDto>> ListAsync(CancellationToken cancellationToken = default) =>
+        (await SendAsync<List<ApplicationResponse>>(HttpMethod.Get, $"{Root}/customer/applications", null, cancellationToken))
+            .Select(MortgageContractMapper.ToApplication).ToList();
 
     public async Task<MortgageApplicationDto> CreateAsync(CancellationToken cancellationToken = default) =>
         MortgageContractMapper.ToApplication(await SendAsync<ApplicationResponse>(HttpMethod.Post, Root, null, cancellationToken));

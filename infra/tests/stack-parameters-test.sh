@@ -62,6 +62,8 @@ case "$*" in
         select(.name == $name) | .properties.template' "$TEST_REAL_TEMPLATES"
     elif [[ "$*" == *"infra/foundation.bicep"* ]]; then
       echo '{"parameters":{"location":{"type":"string"},"containerRegistryName":{"type":"string"},"containerAppEnvironmentName":{"type":"string"},"sqlServerName":{"type":"string"},"documentStorageAccountName":{"type":"string"},"pipelinePrincipalId":{"type":"string"},"pipelinePrincipalType":{"type":"string"},"createSqlServer":{"type":"bool"},"deployAlerts":{"type":"bool"},"alertEmail":{"type":"string","defaultValue":""}}}'
+    elif [[ "$*" == *"infra/apps/mortgages-web.bicep"* ]]; then
+      echo '{"parameters":{"environmentId":{"type":"string"},"operatorHealthKey":{"type":"secureString","defaultValue":""},"customerIdentityTenantId":{"type":"string","defaultValue":""},"customerIdentityClientId":{"type":"string","defaultValue":""},"customerIdentityInstance":{"type":"string","defaultValue":""},"customerIdentityClientSecret":{"type":"secureString","defaultValue":""}}}'
     else
       echo '{"parameters":{"name":{"type":"string"},"location":{"type":"string"},"environmentId":{"type":"string"},"environmentName":{"type":"string"},"pullIdentityId":{"type":"string"},"registryServer":{"type":"string"},"imageTag":{"type":"string"},"imageRef":{"type":"string","defaultValue":""},"customDomains":{"type":"array","defaultValue":[]},"deploymentMode":{"type":"string","defaultValue":"cold"},"tags":{"type":"object"},"otlpEndpoint":{"type":"string"},"otlpProtocol":{"type":"string"},"eligibilityServiceApiKey":{"type":"secureString"},"customerWebFqdn":{"type":"string","defaultValue":""},"operatorHealthKey":{"type":"secureString","defaultValue":""},"notificationsMode":{"type":"string","defaultValue":"simulation"},"resendKeyVaultSecretUri":{"type":"string","defaultValue":""},"resendFrom":{"type":"string","defaultValue":""},"resendRecipient":{"type":"secureString","defaultValue":""},"resendDailyLimit":{"type":"int","defaultValue":10}}}'
     fi ;;
@@ -181,6 +183,24 @@ fi
 # Configure the test inputs or expected state for the scenario under test.
 STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
   bash infra/deployment/stack-parameters.sh > "$dir/output"
+if CUSTOMER_IDENTITY_TENANT_ID=tenant STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output" 2>&1; then
+  echo "Partial customer identity settings were accepted." >&2
+  exit 1
+fi
+grep -q 'Configure all four CUSTOMER_IDENTITY settings' "$dir/output"
+CUSTOMER_IDENTITY_TENANT_ID=tenant CUSTOMER_IDENTITY_CLIENT_ID=client \
+  CUSTOMER_IDENTITY_INSTANCE=https://example.ciamlogin.com/ CUSTOMER_IDENTITY_CLIENT_SECRET=customer-test-secret \
+  STACK_TARGET=mortgages-web STACK_IMAGE=test.azurecr.io/mortgages-web:latest \
+  bash infra/deployment/stack-parameters.sh > "$dir/output"
+jq -e '.parameters.customerIdentityTenantId.value == "tenant" and
+  .parameters.customerIdentityClientId.value == "client" and
+  .parameters.customerIdentityInstance.value == "https://example.ciamlogin.com/" and
+  .parameters.customerIdentityClientSecret.value == "customer-test-secret"' "$STACK_PARAMETERS" >/dev/null
+if grep -q 'customer-test-secret' "$TEST_LOG" "$dir/output"; then
+  echo "Customer identity secret appeared in command logs." >&2
+  exit 1
+fi
 # Verify the resulting state and ensure this regression scenario behaves as expected.
 jq -e '.parameters.environmentId.value == "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/cae-pd-mortgage-prototype"' "$STACK_PARAMETERS" >/dev/null
 OPERATOR_HEALTH_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \

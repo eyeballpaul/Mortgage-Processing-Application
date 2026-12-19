@@ -24,6 +24,7 @@ public static class MortgagePersistenceRegistration
                 ?? throw new InvalidOperationException("ConnectionStrings:mortgages is required when Persistence:Provider is SqlServer.");
             services.AddDbContext<MortgageDbContext>(dbOptions => dbOptions.UseSqlServer(connectionString));
             services.AddScoped<IMortgageApplicationRepository, SqlMortgageApplicationRepository>();
+            services.AddScoped<IMortgageCustomerAccountsRepository, SqlMortgageApplicationRepository>();
             services.AddScoped<IMortgageDraftLifecycle, SqlMortgageApplicationRepository>();
             services.AddScoped<IMortgageApplicationAuditRepository, SqlMortgageApplicationAuditRepository>();
             return;
@@ -33,6 +34,7 @@ public static class MortgagePersistenceRegistration
         {
             services.AddSingleton<FileMortgageApplicationRepository>();
             services.AddSingleton<IMortgageApplicationRepository>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
+            services.AddSingleton<IMortgageCustomerAccountsRepository>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
             services.AddSingleton<IMortgageDraftLifecycle>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
             services.AddSingleton<IMortgageApplicationAuditRepository, FileMortgageApplicationAuditRepository>();
             return;
@@ -42,6 +44,7 @@ public static class MortgagePersistenceRegistration
         {
             services.AddSingleton<InMemoryMortgageApplicationRepository>();
             services.AddSingleton<IMortgageApplicationRepository>(provider => provider.GetRequiredService<InMemoryMortgageApplicationRepository>());
+            services.AddSingleton<IMortgageCustomerAccountsRepository>(provider => provider.GetRequiredService<InMemoryMortgageApplicationRepository>());
             services.AddSingleton<IMortgageDraftLifecycle>(provider => provider.GetRequiredService<InMemoryMortgageApplicationRepository>());
             services.AddSingleton<IMortgageApplicationAuditRepository, InMemoryMortgageApplicationAuditRepository>();
             return;

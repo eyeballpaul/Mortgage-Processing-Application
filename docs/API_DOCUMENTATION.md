@@ -15,7 +15,9 @@ There is no general `data` response envelope.
 
 - **Mortgage API:** `MortgageCaller` authorizes the customer workload or a
   delegated staff caller. Staff-only actions also require `MortgageStaff`.
-  The customer web app supplies a server-side session actor. Azure uses Entra
+  The customer web app supplies a server-side session actor and, after
+  sign-in, a validated account actor. The API trusts these only from the
+  authorized customer workload, never directly from a browser. Azure uses Entra
   tokens and the configured roles; Development can use a development-only
   customer credential. See [identity and secrets](components/infrastructure/identity-and-secrets.md).
 - **Products API:** `/api` requests require `X-Product-Service-Key` when the
@@ -39,6 +41,8 @@ for complete response and authorization details.
 | `POST /` | Create an empty customer draft; returns `201` and the application |
 | `POST /staff` | Create a staff draft; staff only |
 | `GET /{id}` | Read an owned application |
+| `GET /customer/applications` | List applications owned by the authenticated customer account |
+| `POST /customer/applications/{id}/transfer` | Link the current session's draft to the authenticated customer account |
 | `GET /staff/{id}` | Read as staff |
 | `GET /staff` | Staff search; accepts `search`, `status`, `page`, `pageSize` |
 | `GET /staff/{id}/audit` | Staff audit history; accepts `page`, `pageSize` |
@@ -65,8 +69,10 @@ for complete response and authorization details.
 Draft updates, deletion, decision generation, document upload and submission
 require `X-Expected-Version` with the current application version. On a
 conflict, reload the application before deciding whether to retry. Customer
-submission retries use the same session-bound submission key and application
-version. A receipt can be recovered for 24 hours within that session. An
+submission retries use the same account, submission key and application
+version. A receipt can be recovered for 24 hours by that account. Customer
+uploads are allowed only after submission, and staff cannot see customer drafts.
+An
 uncertain upload or submission needs investigation rather than blind replay.
 Document review endpoints also require `X-Expected-Version`; analysis is
 staff-only, can consume the F0 analysis allowance and returns `204` when the

@@ -30,6 +30,11 @@ param appName string
 param mortgageApiClientId string
 @secure()
 param operatorHealthKey string = ''
+param customerIdentityTenantId string = ''
+param customerIdentityClientId string = ''
+param customerIdentityInstance string = ''
+@secure()
+param customerIdentityClientSecret string = ''
 // Optional distributed tracing settings.
 // Optional endpoint receiving OpenTelemetry exports.
 param otlpEndpoint string
@@ -71,6 +76,7 @@ param location string
 param deploymentMode string = 'cold'
 param enableHealthChecks bool = true
 param enableLivenessChecks bool = true
+var customerIdentityEnabled = !empty(customerIdentityTenantId) && !empty(customerIdentityClientId) && !empty(customerIdentityInstance) && !empty(customerIdentityClientSecret)
 
 // Expose the customer web app publicly over HTTPS while retaining a private
 // connection to SQL, Blob and the internal Mortgage API.
@@ -110,12 +116,17 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
 		  identity: pullIdentityId
 		}
 	  ]
-      secrets: empty(operatorHealthKey) ? [] : [
+      secrets: concat(empty(operatorHealthKey) ? [] : [
         {
           name: 'operator-health-key'
           value: operatorHealthKey
         }
-      ]
+      ], customerIdentityEnabled ? [
+        {
+          name: 'customer-identity-client-secret'
+          value: customerIdentityClientSecret
+        }
+      ] : [])
 	  // Configures HTTP access to the application.
 	  ingress: {
         customDomains: customDomains
@@ -200,7 +211,13 @@ resource mortgagesWeb 'Microsoft.App/containerApps@2026-07-01' = {
               name: 'HealthChecks__OperatorKey'
               secretRef: 'operator-health-key'
             }
-          ])
+          ], customerIdentityEnabled ? [
+            { name: 'CustomerIdentity__Enabled', value: 'true' }
+            { name: 'CustomerIdentity__Instance', value: customerIdentityInstance }
+            { name: 'CustomerIdentity__TenantId', value: customerIdentityTenantId }
+            { name: 'CustomerIdentity__ClientId', value: customerIdentityClientId }
+            { name: 'CustomerIdentity__ClientSecret', secretRef: 'customer-identity-client-secret' }
+          ] : [])
 		  // Allocates compute resources to the container.
 		  resources: {
 			// Allocates CPU cores to the container.

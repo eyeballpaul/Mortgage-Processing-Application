@@ -98,6 +98,11 @@ param staffClientSecret string
 @secure()
 @description('Optional operator key for customer dependency checks; leave empty to disable them.')
 param operatorHealthKey string = ''
+param customerIdentityTenantId string = ''
+param customerIdentityClientId string = ''
+param customerIdentityInstance string = ''
+@secure()
+param customerIdentityClientSecret string = ''
 
 @allowed(['simulation', 'resend'])
 param notificationsMode string = 'simulation'
@@ -579,6 +584,10 @@ module mortgagesWeb './apps/mortgages-web.bicep' = if (deployApps) {
     // Passes entra application client ID identifying Mortgage API.
     mortgageApiClientId: mortgageApiClientId
     operatorHealthKey: operatorHealthKey
+    customerIdentityTenantId: customerIdentityTenantId
+    customerIdentityClientId: customerIdentityClientId
+    customerIdentityInstance: customerIdentityInstance
+    customerIdentityClientSecret: customerIdentityClientSecret
     // Passes optional endpoint receiving OpenTelemetry exports.
     otlpEndpoint: otlpEndpoint
     // Passes transport protocol used for OpenTelemetry exports.

@@ -37,6 +37,15 @@
                     <a asp-controller="Wizard" asp-action="Resume">Continue application</a>
                 }
                 <a asp-controller="Home" asp-action="Index" asp-fragment="help">Help</a>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-controller="Account" asp-action="Applications">Your applications</a>
+                    <form asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-outline-primary btn-sm" type="submit">Sign out</button></form>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login">Sign in / register</a>
+                }
                 @if (hasApplication && isApplicationArea)
                 {
                     <form asp-controller="Wizard" asp-action="SaveProgress" method="post" class="save-form">

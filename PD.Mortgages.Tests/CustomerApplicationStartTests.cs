@@ -2,6 +2,9 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -10,7 +13,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using PD.Mortgages.Application.Services;
+using PD.Mortgages.Application.Models;
 using PD.Mortgages.Client;
 using PD.Mortgages.Web.Controllers;
 
@@ -19,6 +25,117 @@ namespace PD.Mortgages.Tests;
 public sealed class CustomerApplicationStartTests
 {
     private const string OperatorKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string CustomerTenant = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+    private static void ConfigureCustomerAuthentication(IServiceCollection services)
+    {
+        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, CustomerTestAuthenticationHandler>("CustomerTest", _ => { });
+        services.PostConfigure<AuthenticationOptions>(options =>
+        {
+            options.DefaultAuthenticateScheme = "CustomerTest";
+            options.DefaultChallengeScheme = "CustomerTest";
+        });
+    }
+
+    private sealed class CustomerTestAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("tid", CustomerTenant), new Claim("oid", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")], Scheme.Name));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+        }
+    }
+
+    [Fact]
+    public async Task LinkingRequiresConfirmationAndDoesNotSubmit()
+    {
+        var transport = new LostSubmissionHandler();
+        var accounts = new TestAccounts();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
+                }));
+            builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+                services.AddSingleton<ICustomerAccountService>(accounts);
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var home = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(home, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+
+        var link = await client.GetStringAsync("/account/link?returnUrl=%2Fapplication%2Freview", TestContext.Current.CancellationToken);
+        Assert.Contains("does not submit", link);
+        Assert.Empty(accounts.Linked);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/account/link", null, TestContext.Current.CancellationToken)).StatusCode);
+        token = Regex.Match(link, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync("/account/link", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("returnUrl", "/application/review")]), TestContext.Current.CancellationToken);
+        Assert.Equal("/application/review", response.Headers.Location?.OriginalString);
+        Assert.Equal(transport.Id, Assert.Single(accounts.Linked));
+        Assert.Equal(0, transport.SubmissionAttempts);
+
+        using var logout = await client.PostAsync("/account/logout", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        Assert.Contains("signing out will lose it", await logout.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private sealed class TestAccounts : ICustomerAccountService
+    {
+        public List<Guid> Linked { get; } = [];
+        public Task TransferAsync(Guid applicationId, CancellationToken cancellationToken = default)
+        {
+            Linked.Add(applicationId);
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<MortgageApplicationDto>> ListAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MortgageApplicationDto>>([]);
+    }
+
+    [Fact]
+    public async Task SignedInCustomerDoesNotLoseUnlinkedDraftOnHomeOrWizardNavigation()
+    {
+        var transport = new CreateApplicationHandler();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
+                }));
+            builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var home = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(home, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        transport.ReadStatus = HttpStatusCode.Forbidden;
+
+        using var wizard = await client.GetAsync("/application/qualification", TestContext.Current.CancellationToken);
+        Assert.Equal("/", wizard.Headers.Location?.OriginalString);
+        using var response = await client.GetAsync("/", TestContext.Current.CancellationToken);
+        Assert.StartsWith("/account/link", response.Headers.Location?.OriginalString);
+        Assert.Contains("does not submit", await client.GetStringAsync("/account/link", TestContext.Current.CancellationToken));
+    }
 
     private static HttpClient CreateSessionTestClient(WebApplicationFactory<WizardController> factory, bool useKestrel)
     {
@@ -255,17 +372,21 @@ public sealed class CustomerApplicationStartTests
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789"
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
                 }));
             builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
                 services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
-                    .ConfigurePrimaryHttpMessageHandler(() => transport));
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
         });
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var token = Regex.Match(await client.GetStringAsync("/", TestContext.Current.CancellationToken), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var start = await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
         using var documents = await client.GetAsync("/application/documents", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, documents.StatusCode);
+        Assert.Equal("/application/review", documents.Headers.Location?.OriginalString);
         var review = await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken);
         token = Regex.Match(review, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var first = await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
@@ -288,17 +409,21 @@ public sealed class CustomerApplicationStartTests
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789"
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
                 }));
             builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
                 services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
-                    .ConfigurePrimaryHttpMessageHandler(() => transport));
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
         });
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var token = Regex.Match(await client.GetStringAsync("/", TestContext.Current.CancellationToken), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var start = await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
         using var documents = await client.GetAsync("/application/documents", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, documents.StatusCode);
+        Assert.Equal("/application/review", documents.Headers.Location?.OriginalString);
         var review = await client.GetStringAsync("/application/review", TestContext.Current.CancellationToken);
         token = Regex.Match(review, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         using var submit = await client.PostAsync("/application/submit", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("expectedVersion", "7")]), TestContext.Current.CancellationToken);
@@ -321,11 +446,15 @@ public sealed class CustomerApplicationStartTests
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789"
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
                 }));
             builder.ConfigureServices(services =>
+            {
+                ConfigureCustomerAuthentication(services);
                 services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
-                    .ConfigurePrimaryHttpMessageHandler(() => transport));
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
         });
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var token = Regex.Match(await client.GetStringAsync("/", TestContext.Current.CancellationToken), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
@@ -417,7 +546,7 @@ public sealed class CustomerApplicationStartTests
         using var start = await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
         using var save = await client.PostAsync("/application/save-progress", new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("step", "3")]), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Redirect, save.StatusCode);
-        Assert.Equal("/application/finances", save.Headers.Location?.OriginalString);
+        Assert.Equal("/account/login?returnUrl=%2Fapplication%2Fresume", save.Headers.Location?.OriginalString);
         Assert.Equal(1, transport.ReadCount);
     }
 
