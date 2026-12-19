@@ -49,6 +49,28 @@ public sealed class CustomerApplicationStartTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CustomerNavigationPlacesHelpBeforeSignInOrOut(bool signedIn)
+    {
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            if (signedIn)
+                builder.ConfigureServices(ConfigureCustomerAuthentication);
+        });
+        using var client = factory.CreateClient();
+        var page = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var navigation = Regex.Match(page, "<nav\\b[^>]*\\bclass=\"header-nav\"[^>]*>[\\s\\S]*?</nav>").Value;
+        Assert.NotEmpty(navigation);
+
+        if (signedIn)
+            Assert.Matches("Your applications[\\s\\S]*Help[\\s\\S]*Sign out", navigation);
+        else
+            Assert.Matches("Help[\\s\\S]*Sign in / register", navigation);
+    }
+
     private sealed class MappedCustomerTestAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
