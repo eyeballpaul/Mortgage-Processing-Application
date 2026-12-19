@@ -232,9 +232,9 @@ while IFS= read -r stack_name; do
       (.resources |
         (if $target == "database-bootstrap" then
           length == 1 and
-          (.[0].id | ascii_downcase) as $id |
+          ((.[0].id | ascii_downcase) as $id |
             $id == ($group + "/providers/Microsoft.App/jobs/mortgage-demo-env-bootstrap" | ascii_downcase) or
-            $id == ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-db-bootstrap" | ascii_downcase)
+            $id == ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-db-bootstrap" | ascii_downcase))
          elif $target == "outbox-publisher" then
           (map(.id | ascii_downcase) | sort) as $ids |
             $ids == [($group + "/providers/Microsoft.App/containerApps/outbox-publisher" | ascii_downcase)] or
@@ -244,12 +244,12 @@ while IFS= read -r stack_name; do
                       ($group + "/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery" | ascii_downcase)] | sort)
          else
           length == 1 and
-          ({"products-api":"ca-pd-mortgage-products-api", "eligibility-api":"ca-pd-mortgage-eligibility-api",
+          (({"products-api":"ca-pd-mortgage-products-api", "eligibility-api":"ca-pd-mortgage-eligibility-api",
             "mortgage-api":"ca-pd-mortgage-api", "notifications-worker":"ca-pd-mortgage-notifications",
             "mortgages-web":"ca-pd-mortgage-customer-web", "staff-web":"ca-pd-mortgage-staff-web"}[$target]) as $mapped |
           (.[0].id | ascii_downcase) as $id |
           $id == ($group + "/providers/Microsoft.App/containerApps/" + $target | ascii_downcase) or
-          ($mapped != null and $id == ($group + "/providers/Microsoft.App/containerApps/" + $mapped | ascii_downcase))
+          ($mapped != null and $id == ($group + "/providers/Microsoft.App/containerApps/" + $mapped | ascii_downcase)))
          end))
      end)
   ' <<< "$stack" >/dev/null; then

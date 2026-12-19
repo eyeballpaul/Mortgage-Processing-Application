@@ -87,11 +87,11 @@ if [[ "$exists" == true ]]; then
     .tags["pd-owner"] == "mortgage-prototype" and .tags["pd-target"] == $target and
     (.resources | type == "array" and
       all(.[]; .status == "managed" and (.id | type == "string")) and
-      (map(.id | ascii_downcase) | sort) as $ids |
-      ($ids == [($resource | ascii_downcase)] or
-       ($target == "outbox-publisher" and
-        ($ids == [($legacy | ascii_downcase)] or
-         $ids == ([($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort)))))
+      ((map(.id | ascii_downcase) | sort) as $ids |
+       ($ids == [($resource | ascii_downcase)] or
+        ($target == "outbox-publisher" and
+         ($ids == [($legacy | ascii_downcase)] or
+          $ids == ([($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort))))))
   ' <<< "$current" >/dev/null; then
     echo "Stack $stack has an unexpected owner or managed resource; no stack changes were made." >&2
     # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.
