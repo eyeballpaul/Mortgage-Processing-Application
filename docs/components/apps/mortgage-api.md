@@ -71,22 +71,27 @@ degradation from downstream outages.
 
 ## Authentication
 
-- Customer: server-generated session actor or Development credential
 - Staff: Entra bearer JWT
 - Customer workload: managed identity with `MortgageCustomer` application role
+- Development customer workload: development-only credential
 - Products: `X-Product-Service-Key`
 - Eligibility: `X-Eligibility-Service-Key`
 - Wake-up queue: managed identity sender
 
-The API validates customer role and client ID, plus staff issuer, audience,
-calling client ID, scope, role and tenant/object IDs.
+The API validates the customer workload's role and client ID, plus staff
+issuer, audience, calling client ID, scope, role and tenant/object IDs. The
+trusted customer workload asserts the server-generated session actor or the
+signed-in account derived from validated customer tenant and object IDs.
 
 ## Authorization
 
 - `MortgageCaller`: customer or staff
 - `MortgageStaff`: elevated staff operations
-- Customer can only access drafts it owns
-- Submitted customer applications are blocked from reopening
+- Customers can access only applications owned by their session or account;
+  submitted applications require the authenticated account owner
+- Account owners can reopen submitted applications and upload documents;
+  customer uploads are not permitted before submission
+- Customer-started drafts are hidden from staff until submission
 - Audit entries use validated actor and identity claims
 - Document uploads validate type and size
 - Document review and verification require staff access; edits clear verification
