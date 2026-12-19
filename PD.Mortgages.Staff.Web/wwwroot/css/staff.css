@@ -11,11 +11,21 @@
 .staff-link-section { margin-top: 1rem; padding: 1.2rem; border: 1px solid #e5eaf0; border-radius: 10px; background: #f8fafc; }
 .staff-link-warning { padding: .8rem 1rem; border-left: 4px solid #8a5a00; background: #fff9e9; color: #694500; }
 .staff-link-section code { overflow-wrap: anywhere; }
-.staff-wizard-progress { display: flex; justify-content: space-between; gap: .35rem; margin: 0 0 1.25rem; padding: 0; overflow-x: auto; }
-.staff-wizard-progress > span { display: flex; align-items: center; gap: .4rem; min-width: max-content; color: #657185; font-size: .78rem; }
-.staff-wizard-progress > span.active { color: #034b8c; font-weight: 750; }
-.staff-wizard-progress > span.complete { color: #28714b; }
-.staff-step-number { display: inline-grid; width: 1.65rem; height: 1.65rem; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; }
+.staff-wizard-progress { margin: 0 0 1.25rem; }
+.staff-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; padding: 0; list-style: none; }
+.staff-stages li, .staff-substeps li { display: flex; align-items: center; gap: .4rem; color: #657185; font-size: .85rem; }
+.staff-stages li.active, .staff-substeps li.active { color: #034b8c; font-weight: 700; }
+.staff-stages li.complete, .staff-substeps li.complete { color: #28714b; }
+.staff-stages small { display: block; color: #596579; font-size: .72rem; font-weight: 400; }
+.staff-step-number, .staff-substep-number { display: inline-grid; width: 1.65rem; height: 1.65rem; flex: 0 0 1.65rem; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; }
+.staff-stages li.active .staff-step-number, .staff-substeps li.active .staff-substep-number { background: #034b8c; color: white; border-color: #034b8c; }
+.staff-stages li.complete .staff-step-number, .staff-substeps li.complete .staff-substep-number { background: #28714b; color: white; border-color: #28714b; }
+.staff-subflow { margin-top: .9rem; }
+.staff-subflow-heading { margin: 0 0 .4rem; color: #43536a; font-size: .78rem; font-weight: 700; }
+.staff-substeps { display: flex; flex-wrap: wrap; gap: .45rem 1.25rem; margin: 0; padding: 0; list-style: none; }
+.staff-substeps li { font-size: .8rem; }
+.staff-substep-number { width: 1.25rem; height: 1.25rem; flex-basis: 1.25rem; font-size: .65rem; }
+.staff-progress-hint { margin: .7rem 0 0; color: #596579; font-size: .8rem; }
 .staff-upload-form { margin-top: 1.25rem; padding: 1rem; border-radius: 10px; background: #f5f7fa; }
 .staff-table th { color: #43536a; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .staff-table td { min-width: 100px; }
@@ -54,7 +64,7 @@
     .staff-search-form .staff-search-field { grid-column: 1 / -1; }
     .staff-table-heading { align-items: flex-start; flex-direction: column; }
     .staff-pagination { align-items: flex-start; flex-direction: column; }
-    .staff-wizard-progress { justify-content: flex-start; }
+    .staff-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
     .staff-search-form { grid-template-columns: 1fr; }

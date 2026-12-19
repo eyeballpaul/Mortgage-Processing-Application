@@ -351,16 +351,7 @@ public sealed class ApplicationWizardController(
         return ModelState.IsValid;
     }
 
-    private static int GetFirstIncompleteStep(MortgageApplicationDto application)
-    {
-        if (application.PropertyValue is null || application.Deposit is null) return 1;
-        if (string.IsNullOrWhiteSpace(application.FirstName) || string.IsNullOrWhiteSpace(application.LastName) ||
-            string.IsNullOrWhiteSpace(application.Email) || string.IsNullOrWhiteSpace(application.PhoneNumber)) return 2;
-        if (application.AnnualIncome is null || application.MonthlyCommitments is null || application.EmploymentType is null) return 3;
-        if (!application.ConsentsRecorded) return 4;
-        if (application.DecisionInPrinciple is null) return 5;
-        if (application.SelectedProductId is null) return 6;
-        return 8;
-    }
+    private static int GetFirstIncompleteStep(MortgageApplicationDto application) =>
+        StaffWizardProgress.FromApplication(application).FirstIncompleteStep;
 
 }

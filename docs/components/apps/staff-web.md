@@ -83,6 +83,19 @@ The staff app requires:
 
 The API also validates issuer, audience, calling client ID and tenant/object IDs.
 
+## Staff application journey
+
+The staff wizard groups its eight steps into **Details**, **Assessment &
+mortgage**, **Documents** and **Review & submit**, with the current group's
+steps shown beneath. Progress reflects saved application data, including
+recorded consent choices; navigation to later steps still requires the
+preceding information. Completed sections can be reopened, but leaving a page
+using a progress link does not save edits on that page.
+
+Documents are optional before submission. The progress display shows the
+number added, not whether documents were reviewed or deliberately skipped.
+Review and submission remain separate from the customer sign-in journey.
+
 ## Administration
 
 The **Admin** page requires both `MortgageStaff` and `MortgageAdmin` roles on

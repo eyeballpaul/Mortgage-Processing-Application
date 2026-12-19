@@ -213,6 +213,101 @@ public sealed class StaffConcurrencyWebTests
     }
 
     [Fact]
+    public async Task FreshStaffDraftShowsGroupedProgressWithoutForwardLinks()
+    {
+        var transport = new ConflictHandler { FreshDraft = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient();
+
+        var page = await client.GetStringAsync($"/applications/{transport.Id}/step/1", TestContext.Current.CancellationToken);
+        var progress = ProgressNavigation(page);
+
+        Assert.Contains("Details steps", progress);
+        Assert.Contains("Assessment &amp; mortgage", progress);
+        Assert.Contains("Optional", progress);
+        Assert.Contains("none added", progress);
+        Assert.DoesNotContain("completed", progress);
+        Assert.DoesNotContain($"href=\"/applications/{transport.Id}/step/", progress);
+        Assert.Contains("does not save changes", progress);
+    }
+
+    [Fact]
+    public async Task InvalidatedStaffDataKeepsForwardNavigationLocked()
+    {
+        var transport = new ConflictHandler { MissingCommitments = true, DecisionAvailable = true };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var blocked = await client.GetAsync($"/applications/{transport.Id}/step/8", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, blocked.StatusCode);
+        Assert.EndsWith("/step/3", blocked.Headers.Location!.OriginalString);
+        var page = await client.GetStringAsync(blocked.Headers.Location, TestContext.Current.CancellationToken);
+        var progress = ProgressNavigation(page);
+
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/1\"", progress);
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/2\"", progress);
+        Assert.DoesNotContain($"href=\"/applications/{transport.Id}/step/4\"", progress);
+        Assert.DoesNotContain($"href=\"/applications/{transport.Id}/step/5\"", progress);
+    }
+
+    [Fact]
+    public async Task MissingDecisionDoesNotMarkAnOldMortgageSelectionComplete()
+    {
+        var transport = new ConflictHandler();
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var page = await client.GetStringAsync($"/applications/{transport.Id}/step/5", TestContext.Current.CancellationToken);
+        var progress = ProgressNavigation(page);
+        var substeps = progress[progress.IndexOf("<ol class=\"staff-substeps\"", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("class=\"complete\"", substeps);
+        Assert.DoesNotContain($"href=\"/applications/{transport.Id}/step/6\"", substeps);
+
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync($"/applications/{transport.Id}/step/8",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token), new("ExpectedVersion", "7")]),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.EndsWith("/step/5", response.Headers.Location!.OriginalString);
+        Assert.Null(transport.Version);
+    }
+
+    [Theory]
+    [InlineData(false, "none added")]
+    [InlineData(true, "3 added")]
+    public async Task ReviewShowsSavedStagesAndHonestOptionalDocumentStatus(bool includeDocuments, string documentStatus)
+    {
+        var transport = new ConflictHandler { DecisionAvailable = true, IncludeDocuments = includeDocuments };
+        using var factory = CreateFactory(transport);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var page = await client.GetStringAsync($"/applications/{transport.Id}/step/8", TestContext.Current.CancellationToken);
+        var progress = ProgressNavigation(page);
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/1\"", progress);
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/5\"", progress);
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/7\"", progress);
+        Assert.Contains(documentStatus, progress);
+        Assert.Contains("Review &amp; submit steps", progress);
+        Assert.Contains(">Submit</span>", progress);
+        Assert.DoesNotMatch(@"Documents</a>\s*<span class=""visually-hidden""> \(completed\)", progress);
+
+        var details = ProgressNavigation(await client.GetStringAsync($"/applications/{transport.Id}/step/1", TestContext.Current.CancellationToken));
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/4\"", details);
+        Assert.Contains($"href=\"/applications/{transport.Id}/step/5\"", details);
+        using var assessment = await client.GetAsync($"/applications/{transport.Id}/step/5", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, assessment.StatusCode);
+    }
+
+    private static string ProgressNavigation(string page)
+    {
+        var start = page.IndexOf("<nav class=\"staff-wizard-progress\"", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = page.IndexOf("</nav>", start, StringComparison.Ordinal);
+        Assert.True(end >= 0);
+        return page[start..end];
+    }
+
+    [Fact]
     public async Task StaffFormCarriesVersionAndReportsConflict()
     {
         var transport = new ConflictHandler();
@@ -319,6 +414,9 @@ public sealed class StaffConcurrencyWebTests
         public bool IncludeDocuments { get; init; }
         public bool RejectAnalysis { get; init; }
         public bool AcceptDocumentReview { get; init; }
+        public bool FreshDraft { get; init; }
+        public bool MissingCommitments { get; init; }
+        public bool DecisionAvailable { get; init; }
         public int CreationCount { get; private set; }
         public int ProductLookupCount { get; private set; }
 
@@ -377,9 +475,16 @@ public sealed class StaffConcurrencyWebTests
                     new { id = UnreviewedDocumentId, fileName = "income.pdf", sizeInBytes = 100, uploadedAtUtc = "2026-01-01T00:00:00Z" }
                 })
                 : "[]";
+            var decision = DecisionAvailable
+                ? "{\"outcome\":0,\"requestedLoanAmount\":270000,\"assessedAtUtc\":\"2026-01-01T00:00:00Z\"}"
+                : "null";
+            var commitments = MissingCommitments ? "null" : "1000";
+            var application = FreshDraft
+                ? $"{{\"id\":\"{Id}\",\"version\":7,\"status\":0,\"documents\":[]}}"
+                : $"{{\"id\":\"{Id}\",\"version\":7,\"status\":{(Submitted ? 1 : 0)},\"documents\":{documents},\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":{commitments},\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"decisionInPrinciple\":{decision},\"selectedProduct\":{{\"id\":\"fixed-2\",\"name\":\"Historic fixed\",\"interestRate\":4.25,\"fee\":999,\"aprc\":5,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"original\"}}}}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent($"{{\"id\":\"{Id}\",\"version\":7,\"status\":{(Submitted ? 1 : 0)},\"documents\":{documents},\"propertyValue\":300000,\"deposit\":30000,\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"email\":\"jane@example.com\",\"phoneNumber\":\"07123456789\",\"annualIncome\":100000,\"monthlyCommitments\":1000,\"employmentType\":0,\"consentsRecorded\":true,\"selectedProductId\":\"fixed-2\",\"selectedProduct\":{{\"id\":\"fixed-2\",\"name\":\"Historic fixed\",\"interestRate\":4.25,\"fee\":999,\"aprc\":5,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"original\"}}}}", Encoding.UTF8, "application/json")
+                Content = new StringContent(application, Encoding.UTF8, "application/json")
             });
         }
     }

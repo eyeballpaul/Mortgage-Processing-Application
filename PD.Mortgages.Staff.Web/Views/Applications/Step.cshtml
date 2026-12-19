@@ -5,6 +5,17 @@
     ViewData["Title"] = titles[Model.Step - 1] + " · Application";
     var application = Model.Application;
     var loanAmount = (application.PropertyValue ?? 0) - (application.Deposit ?? 0);
+    var progress = StaffWizardProgress.FromApplication(application);
+    var stage = Model.Step <= 4 ? 1 : Model.Step <= 6 ? 2 : Model.Step == 7 ? 3 : 4;
+    var stageTitles = new[] { "Details", "Assessment & mortgage", "Documents", "Review & submit" };
+    var stageTargets = new[] { 1, 5, 7, 8 };
+    var substeps = stage switch
+    {
+        1 => new[] { (1, "Property"), (2, "Applicant"), (3, "Finances"), (4, "Consent") },
+        2 => new[] { (5, "Decision"), (6, "Mortgage") },
+        3 => new[] { (7, "Documents (optional)") },
+        _ => new[] { (8, "Review"), (9, "Submit") }
+    };
 }
 <div class="section-topline">
     <div>
@@ -17,14 +28,62 @@
         <a class="btn btn-outline-secondary" asp-controller="Applications" asp-action="Index">Back to applications</a>
     </div>
 </div>
-<div class="staff-wizard-progress" aria-label="Application steps">
-    @for (var index = 0; index < titles.Length; index++)
-    {
-        <span class="@(index + 1 == Model.Step ? "active" : index + 1 < Model.Step ? "complete" : "")">
-            <span class="staff-step-number">@(index + 1)</span>@titles[index]
-        </span>
-    }
-</div>
+<nav class="staff-wizard-progress" aria-label="Application progress">
+    <ol class="staff-stages">
+        @for (var index = 0; index < stageTitles.Length; index++)
+        {
+            var number = index + 1;
+            var active = number == stage;
+            var complete = number switch
+            {
+                1 => progress.FirstIncompleteStep > 4,
+                2 => progress.FirstIncompleteStep > 6,
+                _ => false
+            };
+            var canOpen = !active && (complete || number == 3 && progress.FirstIncompleteStep == 8);
+            <li class="@(active ? "active" : complete ? "complete" : "")" aria-current="@(active ? "step" : null)">
+                <span class="staff-step-number" aria-hidden="true">@(complete && !active ? "✓" : number.ToString())</span>
+                <span>
+                    @if (canOpen)
+                    {
+                        <a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="@stageTargets[index]">@stageTitles[index]</a>
+                    }
+                    else
+                    {
+                        @stageTitles[index]
+                    }
+                    @if (complete && !active) { <span class="visually-hidden"> (completed)</span> }
+                    @if (number == 3) { <small>Optional · @(application.Documents.Count == 0 ? "none added" : $"{application.Documents.Count} added")</small> }
+                </span>
+            </li>
+        }
+    </ol>
+    <div class="staff-subflow">
+        <p class="staff-subflow-heading">@stageTitles[stage - 1] steps</p>
+        <ol class="staff-substeps" aria-label="@stageTitles[stage - 1] steps">
+            @for (var index = 0; index < substeps.Length; index++)
+            {
+                var (target, label) = substeps[index];
+                var active = target == Model.Step;
+                var complete = progress.IsComplete(target);
+                var canOpen = !active && complete && target <= progress.FirstIncompleteStep;
+                <li class="@(active ? "active" : complete ? "complete" : "")" aria-current="@(active ? "step" : null)">
+                    <span class="staff-substep-number" aria-hidden="true">@(complete && !active ? "✓" : (index + 1).ToString())</span>
+                    @if (canOpen)
+                    {
+                        <a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="@target">@label</a>
+                    }
+                    else
+                    {
+                        <span>@label</span>
+                    }
+                    @if (complete && !active) { <span class="visually-hidden"> (completed)</span> }
+                </li>
+            }
+        </ol>
+    </div>
+    <p class="staff-progress-hint">Opening another step does not save changes on this page.</p>
+</nav>
 <div class="wide-card staff-editor-card">
     @if (TempData["UploadError"] is string uploadError)
     {
@@ -151,7 +210,7 @@
                 }
                 else
                 {
-                    <p>No documents added.</p>
+                    <p>No documents added. Documents are optional and do not block submission.</p>
                 }
             </section>
         }
@@ -165,7 +224,7 @@
                     <section class="review-section"><div class="review-heading"><h3>Property and finances</h3><a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="1">Change</a></div><dl class="review-list"><dt>Property value</dt><dd>@application.PropertyValue?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd><dt>Deposit</dt><dd>@application.Deposit?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd><dt>Annual income</dt><dd>@application.AnnualIncome?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd><dt>Monthly commitments</dt><dd>@application.MonthlyCommitments?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd><dt>Employment</dt><dd>@(application.EmploymentType is { } employmentType ? employmentType.GetDisplayName() : "")</dd></dl></section>
                     <section class="review-section"><div class="review-heading"><h3>Decision in Principle</h3><a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="5">View</a></div><p>@(application.DecisionInPrinciple is { } decision ? decision.Outcome.GetDisplayName() : "Not assessed") · requested loan @application.DecisionInPrinciple?.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</p></section>
                     <section class="review-section"><div class="review-heading"><h3>Mortgage product</h3><a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="6">Change</a></div><p>@(Model.SelectedProduct?.Name ?? application.SelectedProductId ?? "No product selected")</p></section>
-                    <section class="review-section"><div class="review-heading"><h3>Documents</h3><a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="7">Manage</a></div><p>@(application.Documents.Count == 0 ? "No documents added." : $"{application.Documents.Count} document(s) added.")</p></section>
+                    <section class="review-section"><div class="review-heading"><h3>Documents (optional)</h3><a asp-action="Step" asp-route-id="@Model.Id" asp-route-step="7">Manage</a></div><p>@(application.Documents.Count == 0 ? "No documents added." : $"{application.Documents.Count} document(s) added.")</p></section>
                 </div>
                 <h3 class="staff-audit-heading">Audit history</h3>
                 <a asp-controller="Applications" asp-action="AuditTrail" asp-route-id="@Model.Id">View audit history</a>
