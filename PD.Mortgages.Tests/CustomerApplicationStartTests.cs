@@ -71,6 +71,56 @@ public sealed class CustomerApplicationStartTests
             Assert.Matches("Help[\\s\\S]*Sign in / register", navigation);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChoosingMortgageExplainsSignInOnlyForAnonymousCustomers(bool signedIn)
+    {
+        var transport = new LostSubmissionHandler();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
+                }));
+            builder.ConfigureServices(services =>
+            {
+                if (signedIn) ConfigureCustomerAuthentication(services);
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var start = await client.PostAsync("/application/start",
+            new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        using var selection = await client.PostAsync("/application/products", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("expectedVersion", "7"), new("SelectedProductId", "fixed-2")
+        ]), TestContext.Current.CancellationToken);
+        Assert.Equal("/application/review", selection.Headers.Location?.OriginalString);
+
+        using var response = await client.GetAsync("/application/review", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        if (signedIn)
+        {
+            Assert.Contains("Review your application", page);
+            Assert.DoesNotContain("Your mortgage choice is ready", page);
+        }
+        else
+        {
+            Assert.Contains("Your mortgage choice is ready", page);
+            Assert.Contains("You are not submitting your application yet", page);
+            Assert.Contains("/account/login?returnUrl=%2Fapplication%2Freview", page);
+            Assert.Contains("Back to mortgages", page);
+            Assert.Equal(0, transport.SubmissionAttempts);
+        }
+    }
+
     private sealed class MappedCustomerTestAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
@@ -823,6 +873,13 @@ public sealed class CustomerApplicationStartTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/eligible-products", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[{\"id\":\"fixed-2\",\"name\":\"Fixed\",\"interestRate\":4,\"fee\":0,\"aprc\":4,\"fixedTermYears\":2,\"maximumLoanToValue\":90,\"catalogVersion\":\"test\"}]", Encoding.UTF8, "application/json")
+                };
+            if (path.EndsWith("/product", StringComparison.Ordinal) && request.Method == HttpMethod.Put)
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
             if (path.EndsWith("/consents", StringComparison.Ordinal))
             {
                 ConsentRequest = await request.Content!.ReadAsStringAsync(cancellationToken);

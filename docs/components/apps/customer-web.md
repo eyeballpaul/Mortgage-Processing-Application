@@ -106,8 +106,9 @@ Development. Browser-supplied identity or role headers are not accepted.
 **Prototype implementation; not approved for real customer data.** The
 wizard collects plans, applicant details, finances, credit-check choice, an
 illustrative DIP and product selection before account sign-in, review and
-submission. Document upload follows submission. The demo DIP is not a
-lender-issued decision or a real credit check.
+submission. An explanation after product selection describes sign-in, linking
+the draft and the separate submission step. Document upload follows submission.
+The demo DIP is not a lender-issued decision or a real credit check.
 
 The journey is:
 
@@ -177,8 +178,8 @@ replace prototype client secrets with an appropriate stronger credential.
 
 Customer account identity uses the validated tenant and object IDs, accepting
 both standard and Microsoft-mapped claim names. Registration and sign-in have
-been exercised against an external tenant; linking, sign-out and the complete
-customer journey still require live validation.
+and linking a draft have been exercised against an external tenant; sign-out
+and the complete customer journey still require live validation.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy

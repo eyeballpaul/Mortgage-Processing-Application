@@ -369,14 +369,17 @@ public sealed class WizardController(
     [HttpGet("review")]
     public async Task<IActionResult> Review(CancellationToken cancellationToken)
     {
-        if (User.Identity?.IsAuthenticated != true)
-            return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Review)) });
         var application = await GetCurrentApplicationAsync(cancellationToken);
         if (application is null) return RedirectToAction("Index", "Home");
-        if (application.Status != ApplicationStatus.InProgress) return RedirectToAction(nameof(Documents));
+        if (application.Status != ApplicationStatus.InProgress)
+            return User.Identity?.IsAuthenticated == true
+                ? RedirectToAction(nameof(Documents))
+                : RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Review)) });
         var prerequisiteRedirect = RedirectIfPrerequisitesMissing(application, 7);
         if (prerequisiteRedirect is not null) return prerequisiteRedirect;
         SetStep(7);
+        if (User.Identity?.IsAuthenticated != true)
+            return View("SignInToContinue");
         wizardSession.GetOrCreateSubmissionKey();
         return ReviewView(application);
     }
