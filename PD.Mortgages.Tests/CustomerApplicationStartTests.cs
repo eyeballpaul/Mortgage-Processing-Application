@@ -49,6 +49,104 @@ public sealed class CustomerApplicationStartTests
         }
     }
 
+    private sealed class MappedCustomerTestAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!Request.Headers.ContainsKey("X-Test-Sign-In"))
+                return Task.FromResult(AuthenticateResult.NoResult());
+
+            var tenant = Request.Headers["X-Test-Sign-In"] == "wrong-tenant"
+                ? "cccccccc-cccc-cccc-cccc-cccccccccccc"
+                : CustomerTenant;
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim("http://schemas.microsoft.com/identity/claims/tenantid", tenant),
+                    new Claim("http://schemas.microsoft.com/identity/claims/objectidentifier", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+                ], Scheme.Name));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MappedIdentityClaimsMustMatchCustomerTenantToLinkDraft(bool validTenant)
+    {
+        var transport = new LinkDraftHandler();
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["MortgageApi:DevelopmentKey"] = "test-development-key-01234567890123456789",
+                    ["CustomerIdentity:TenantId"] = CustomerTenant
+                }));
+            builder.ConfigureServices(services =>
+            {
+                services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, MappedCustomerTestAuthenticationHandler>("MappedCustomerTest", _ => { });
+                services.PostConfigure<AuthenticationOptions>(options =>
+                {
+                    options.DefaultAuthenticateScheme = "MappedCustomerTest";
+                    options.DefaultChallengeScheme = "MappedCustomerTest";
+                });
+                services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+                services.AddHttpClient<ICustomerAccountService, MortgageApiClient>()
+                    .ConfigurePrimaryHttpMessageHandler(() => transport);
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var home = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var token = Regex.Match(home, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var start = await client.PostAsync("/application/start", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+
+        client.DefaultRequestHeaders.Add("X-Test-Sign-In", validTenant ? "true" : "wrong-tenant");
+        var link = await client.GetStringAsync("/account/link?returnUrl=%2Fapplication%2Freview", TestContext.Current.CancellationToken);
+        token = Regex.Match(link, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var response = await client.PostAsync("/account/link", new FormUrlEncodedContent([
+            new("__RequestVerificationToken", token), new("returnUrl", "/application/review")]), TestContext.Current.CancellationToken);
+
+        if (validTenant)
+        {
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/application/review", response.Headers.Location?.OriginalString);
+            Assert.Equal($"account:{CustomerTenant}:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", transport.Account);
+            Assert.Equal(transport.Id, transport.LinkedId);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Null(transport.Account);
+            Assert.Null(transport.LinkedId);
+        }
+    }
+
+    private sealed class LinkDraftHandler : HttpMessageHandler
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public Guid? LinkedId { get; private set; }
+        public string? Account { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/transfer", StringComparison.Ordinal))
+            {
+                Account = request.Headers.GetValues("X-Mortgage-Account").Single();
+                LinkedId = Guid.Parse(request.RequestUri.Segments[^2].TrimEnd('/'));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent($"{{\"id\":\"{Id}\",\"documents\":[]}}", Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
     [Fact]
     public async Task LinkingRequiresConfirmationAndDoesNotSubmit()
     {

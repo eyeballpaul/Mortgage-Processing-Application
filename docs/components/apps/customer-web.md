@@ -175,8 +175,10 @@ expires: create a replacement in Entra, update the GitHub secret, reconcile
 the app, verify sign-in, then revoke the old secret. For production use,
 replace prototype client secrets with an appropriate stronger credential.
 
-The External ID authority, redirect/logout configuration and claim mapping
-have not yet been tested with a real tenant or Azure deployment.
+Customer account identity uses the validated tenant and object IDs, accepting
+both standard and Microsoft-mapped claim names. Registration and sign-in have
+been exercised against an external tenant; linking, sign-out and the complete
+customer journey still require live validation.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy

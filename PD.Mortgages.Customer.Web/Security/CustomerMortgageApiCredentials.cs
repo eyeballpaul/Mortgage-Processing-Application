@@ -31,8 +31,12 @@ public sealed class CustomerMortgageApiCredentials(
         var user = accessor.HttpContext?.User;
         if (user?.Identity?.IsAuthenticated == true)
         {
-            if (!Guid.TryParse(user.FindFirstValue("tid"), out var tenantId) || tenantId == Guid.Empty ||
-                !Guid.TryParse(user.FindFirstValue("oid"), out var objectId) || objectId == Guid.Empty ||
+            var tenantClaim = user.FindFirstValue("tid") ??
+                user.FindFirstValue("http://schemas.microsoft.com/identity/claims/tenantid");
+            var objectClaim = user.FindFirstValue("oid") ??
+                user.FindFirstValue("http://schemas.microsoft.com/identity/claims/objectidentifier");
+            if (!Guid.TryParse(tenantClaim, out var tenantId) || tenantId == Guid.Empty ||
+                !Guid.TryParse(objectClaim, out var objectId) || objectId == Guid.Empty ||
                 !Guid.TryParse(configuration["CustomerIdentity:TenantId"], out var configuredTenant) ||
                 tenantId != configuredTenant)
                 throw new UnauthorizedAccessException("The customer identity is not valid for this tenant.");
