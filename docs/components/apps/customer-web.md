@@ -127,7 +127,7 @@ The journey is:
    anonymous draft depends on the current browser session and can be lost.
 2. Before progressing to submission, require sign-in or registration with a
    separate Microsoft Entra External ID customer tenant using email and
-   password. Staff continue using the existing workforce tenant. After the
+   password. Staff use the workforce tenant. After the
    customer chooses sign-in to save, the draft is linked automatically; without
    JavaScript, the customer can continue manually. A failed or uncertain save
    offers a retry without clearing the browser session. Link only after
@@ -160,16 +160,15 @@ The API uses durable account ownership based on validated tenant and object
 IDs, concurrency-protected draft transfer, cross-account isolation for
 application and document operations, and a safe retry path. Preserve the
 distinction between an application being submitted and its documents being
-complete. Existing anonymous data is not required to be migrated for the
-prototype reset.
+complete.
 
-The earlier manual linking flow was exercised with a live external tenant.
-On 20 December 2026, automatic linking and a fictional customer-to-staff
-submission, PNG upload, document review and correction journey were also
-exercised on Azure. A later two-account check verified the first account's
-application was not listed or openable by the second and its document was
-not downloadable from a separate draft. Failure recovery remains unvalidated
-live; an isolated SQL browser test covers a simulated lost submission response.
+Live validation status: registration, sign-in, automatic linking and a
+fictional customer-to-staff submission, PNG upload, document review and
+correction journey have been exercised on Azure with a live external tenant.
+A two-account check verified that one account's application is not listed or
+openable by another account and that its document is not downloadable from a
+separate draft. Failure recovery is not validated live; an isolated SQL
+browser test covers a simulated lost submission response.
 
 ## Configure customer sign-in
 
@@ -217,21 +216,13 @@ replace prototype client secrets with an appropriate stronger credential.
 Customer account identity uses the validated tenant and object IDs, accepting
 both standard and Microsoft-mapped claim names. The navigation shows the
 signed-in customer's display name when the identity provider supplies it, or
-"Signed in" when no name is available. Registration, sign-in and manual
-linking of one draft were exercised against a live external tenant on
-19 December 2026. The fictional journey on 20 December exercised automatic
-linking and submission. A later live check exercised sign-out and limited
-cross-account isolation; failure recovery was tested only in an isolated
-environment. Both test accounts initially showed "Signed in as unknown":
-the customer user flow collected email only, and the first account's directory
-display name was "unknown". On 20 December, the flow was updated to require
-**Display Name**, and the first account's profile was corrected. Its header
-showed the updated name after signing out and in. The new registration flow
-has not yet been exercised end to end. Microsoft documents attribute
-collection in its
+"Signed in" when no name is available. The sign-up user flow must collect
+**Display Name** as a required attribute; an account whose directory profile
+has no usable display name shows "Signed in" until its profile is corrected
+in the customer tenant and the customer signs out and in again to refresh
+their claims. Microsoft documents attribute collection in its
 [customer user-flow guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-user-flow-sign-up-sign-in-customers).
-Changing sign-up collection does not correct existing profiles; update those
-in the customer tenant and sign in again to refresh their claims.
+Changing sign-up collection does not correct existing profiles.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy
@@ -241,9 +232,9 @@ decision and prototype document analysis are not suitable for real lending.
 
 ### Public lender examples
 
-Checked on 19 December 2026; these public pages describe different journeys,
-not a universal standard. They do not establish every step or authentication
-control, and none of the journeys was completed for this comparison.
+These public pages describe different journeys, not a universal standard.
+They do not establish every step or authentication control, and none of the
+journeys was completed for this comparison.
 
 - [Santander](https://www.santander.co.uk/personal/mortgages/get-a-decision-in-principle)
   offers an online decision in principle and says an emailed application

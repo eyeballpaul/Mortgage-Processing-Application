@@ -26,7 +26,7 @@ prototype trade-offs and production alternatives.
 ## Illustrative cold and warm estimate
 
 The following is a **partial estimate, not a quote or spending cap**. It uses
-public pay-as-you-go prices checked on 15 December 2026 for **UK South**, in
+public pay-as-you-go prices for **UK South**, in
 **USD before tax**, and a 30-day month. UK South is an example: the deployment
 uses the resource group's region, which may be different. Subscription
 agreements, currency conversion, regional prices and offers can change the
@@ -46,8 +46,8 @@ Assumptions:
   free-compute exhaustion, which can make it unavailable until the allowance
   resets. Eligibility and actual usage must be verified.
 - The registry stays within its included 10 GB of storage. Two private
-  endpoints and two private DNS zones remain deployed. Cloudflare DNS, any
-  legacy Azure public DNS zone, alerts and notification provider are not included.
+  endpoints and two private DNS zones remain deployed. Cloudflare DNS, alerts
+  and the notification provider are not included.
 - The Container Apps free grant is fully available to this example and is
   shared across the subscription. Other workloads or job executions can use
   it first.

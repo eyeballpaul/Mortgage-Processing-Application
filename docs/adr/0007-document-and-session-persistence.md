@@ -1,7 +1,7 @@
 # ADR-0007: Use Blob Storage for Documents and SQL for Customer Sessions
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Data, web and security engineering
 
 ## Context

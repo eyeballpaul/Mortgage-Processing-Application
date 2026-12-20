@@ -112,7 +112,8 @@ here does not change the customer's sign-in identity.
 
 Property and financial changes require staff to run a fresh indicative
 assessment and product check, review the result and explicitly confirm it.
-The original submission decision and product terms remain historical. Changed
+The original submission decision and product terms are preserved as recorded
+at submission. Changed
 or unavailable product terms, a result outside the indicative range, and a
 decision without a credit check require follow-up; confirmation does not mean
 approval. The prototype flags follow-up but has no separate resolution
@@ -122,15 +123,16 @@ workflow or automatic customer notification.
 
 The **Admin** page requires both `MortgageStaff` and `MortgageAdmin` roles on
 the Staff Web enterprise application, plus the usual tenant and object claims.
-The Mortgage API still requires its own `MortgageStaff` assignment. Existing
-staff access and the staff `/health/deep` endpoint are unchanged.
+The Mortgage API separately requires its own `MortgageStaff` assignment.
+Ordinary staff access and the staff `/health/deep` endpoint do not require
+the admin role.
 
-For an existing registration, an Entra administrator must create an enabled
-Staff Web app role with display name `Mortgage Admin`, value `MortgageAdmin`
-and allowed member types **Users/Groups**. New bootstrap registrations include
-the role, but do not assign it automatically. In **Enterprise applications →
+An Entra administrator must ensure the Staff Web registration has an enabled
+app role with display name `Mortgage Admin`, value `MortgageAdmin` and allowed
+member types **Users/Groups**. Scripted bootstrap registrations include the
+role, but do not assign it automatically. In **Enterprise applications →
 Staff Web → Users and groups**, assign `MortgageAdmin` to each intended
-administrator in addition to their existing `MortgageStaff` assignment. Have
+administrator in addition to their `MortgageStaff` assignment. Have
 them sign out and back in to refresh their claims. Admin page access does not
 grant Azure portal or GitHub permissions.
 
@@ -169,14 +171,14 @@ ambiguous short prefix. Staff can search or find retained audit history using
 the reference or the full original ID. References identify records; they do
 not grant access.
 
-New staff activity records the display name from the validated API access
-token when its `name` claim is present, alongside the unchanged actor ID.
-Creator and verifier names are snapshots from the time of the action. Older
-records without a name show the current user's name when their identity
+Staff activity records the display name from the validated API access
+token when its `name` claim is present, alongside the actor ID.
+Creator and verifier names are snapshots from the time of the action. Records
+without a name show the current user's name when their identity
 matches, otherwise “Staff member unavailable”; demo, system and customer
 activity is labelled accordingly. Audit history retains the technical actor ID
-under its details. No directory lookup or new directory permissions are used,
-and missing names cannot be recovered automatically.
+under its details. No directory lookup or additional directory permissions are
+used, and missing names cannot be recovered automatically.
 
 Select **Analyse** to suggest a type and supported values. This replaces the
 current review and clears its verification; save or verify corrections after

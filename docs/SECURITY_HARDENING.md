@@ -12,12 +12,10 @@ real customer data. Report vulnerabilities through the
 - Customer drafts start with a server-side session actor and may be explicitly
   linked to a separate Entra External ID account. Sign-in is required before
   submission; the API accepts account assertions only from the authorized
-  customer web workload. A fictional live journey exercised sign-in,
-  automatic linking, submission, a PNG upload, staff review and correction on
-  20 December 2026. A later check with a second customer tested application
-  and document isolation; failure recovery was tested only in an isolated
-  environment. See [ADR-0022](adr/0022-customer-account-journey.md) for the
-  scope and outstanding checks.
+  customer web workload. Account and document isolation and failure recovery
+  are covered by the isolated SQL browser tests, not by live Azure runs. See
+  [ADR-0021](adr/0021-customer-account-journey.md) for the scope and
+  outstanding checks.
   Staff sign in through Entra and require the configured staff role; Mortgage
   API validates caller and delegated identity claims.
 - SQL and Blob use private endpoints and managed identities. Service Bus

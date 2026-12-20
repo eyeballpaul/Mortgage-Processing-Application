@@ -86,9 +86,8 @@ The worker identity itself has only queue-scoped receive access. The exact
 scale-to-zero behavior, including the permissions and isolation, has **not
 yet been tested in Azure**.
 
-An earlier API-hosted publisher was observed in Azure; this event-driven
-publisher and worker have not been validated there. Health checks do not test
-the flow.
+The event-driven publisher and worker require live validation in Azure.
+Health checks do not test the flow.
 
 ### Check a submission notification
 
@@ -108,42 +107,11 @@ the flow.
    logs for scaler authentication errors. Do not treat an empty live stream
    by itself as proof that processing failed or succeeded.
 
-### Legacy notification publisher on an existing deployment
-
-This procedure is only for an already-running split-layout prototype whose
-API-hosted notification publisher must be replaced while retaining that
-deployment. It is not required after deleting the prototype resources: a clean
-creation action deploys the separate publisher, worker and permissions
-from scratch. Do not use this procedure to move apps from an older
-single-environment layout.
-
-An older deployment can still have the outbox publisher hosted inside
-`mortgage-api` and may have sender access assigned to that API identity. The
-updated reconciliation deploys the separate event-driven app and assigns the
-publisher permission to send to the notification queue. The API identity also
-needs sender access to the separate wake-up queue. Existing SQL leases
-coordinate publishers during transition. This
-stack migration has not been validated live; verify the role assignments in
-Azure before and after it. Quickstart refuses to proceed if it detects the
-legacy scheduled publisher job; use the one-button reconciliation workflow for
-that migration. The reviewed app-plan workflow only releases images and cannot
-perform this infrastructure cutover.
-
-1. Complete the updated [one-time setup](azure-on-demand-setup.md#one-time-setup),
-   including the outbox-publisher identity and restricted role condition.
-2. Run [Everyday changes: one button](AZURE_PROTOTYPE_GUIDE.md#everyday-changes-one-button)
-   from `main`. Review the deployment plan; database bootstrap runs before the
-   apps, including the event-driven publisher, are updated.
-3. Submit fictional customer and staff applications and follow
-   [Check a submission notification](#check-a-submission-notification).
-   Check publisher replica logs, Service Bus active/dead-letter counts and the
-   notification database. Confirm the worker scales back to zero in Azure.
-
 Subsequent pushes run checks but do not build images or change the queue,
 permissions, database or running apps. Use the
 [release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype)
 for deliberate updates. A successful submission can precede publishing, because
-the event-driven outbox publisher runs later. File and in-memory providers do not create outbox
+the event-driven outbox publisher runs later. The in-memory provider does not create outbox
 events. Aspire enables the publisher and worker with its
 [local emulator](../README.md#local-notification-processing) by default in
 Development; it does not connect to the Azure queue.
@@ -151,11 +119,10 @@ Development; it does not connect to the Azure queue.
 ### One-time GitHub deployment permission
 
 Follow [one-time setup](azure-on-demand-setup.md#2-allow-the-deployment-identity-to-manage-azure-resources).
-It preserves the existing group-scoped condition and adds Data Sender and Data
-Receiver for the publisher, Data Receiver for the worker and Data Owner for the
-scaler. The existing condition must also permit Data Sender for the Mortgage API
-identity, as in the standard deployment permission setup. Re-run the notification
-permission setup with an Azure role administrator before deploying this change.
+The group-scoped condition permits Data Sender and Data Receiver for the
+publisher, Data Receiver for the worker, Data Owner for the scaler and Data
+Sender for the Mortgage API identity. An Azure role administrator runs the
+notification permission setup once.
 Contributor and any other role assignments remain powerful; inspect them
 separately. No new Entra app registration, client secret or Service Bus key
 is needed. Register `Microsoft.ServiceBus` if required by the subscription.
@@ -204,8 +171,7 @@ internet path; there is no dedicated egress firewall. The worker has no inbound
 HTTP endpoint. This integration, its Key Vault reference, SQL migration and
 scale-from-zero behavior have **not been validated in Azure or with Resend**.
 
-1. Commit and push these deployment changes to `main` before running setup or
-   using the delete workflow: older versions delete the vault. Complete
+1. Complete
    [first-time prototype setup](azure-setup-from-scratch.md) and
    [one-time workflow setup](azure-on-demand-setup.md), initially using
    simulation. Create a Resend account, enable MFA and create a **sending-only**
@@ -551,8 +517,8 @@ release procedure, see the
    with the target commit, including project references and linked files.
    Unknown baselines are selected conservatively. **Deploy prototype changes**
    reconciles the shared stack, builds needed images and runs bootstrap when
-   needed before updating apps. The older reviewed-plan and individual release
-   workflows remain optional; their artifacts come from a manually started
+   needed before updating apps. The reviewed-plan and individual release
+   workflows are optional; their artifacts come from a manually started
    full build. The operator must review schema compatibility.
 
 The customer project directory is `PD.Mortgages.Customer.Web`, while its Azure
@@ -569,11 +535,9 @@ separate from an Azure budget.
 - `AADSTS700213` means Azure found no matching federated credential. Check the
   issuer, audience and exact subject shown by the login step against the
   credential on the app identified by `AZURE_CLIENT_ID`. This repository uses
-  the immutable subject above, not the older name-only subject.
-- If deployment reports a legacy consumer or a missing `notifications-worker`,
-  follow the [legacy notification procedure](#legacy-notification-publisher-on-an-existing-deployment)
-  only if you are retaining an already-running split-layout prototype. A clean
-  creation deploys the worker from scratch.
+  the immutable subject above, not a name-only subject.
+- If deployment reports a missing `notifications-worker`, run a clean
+  creation; it deploys the worker and its permissions from scratch.
 - After correcting the configuration, inspect any partial update before retrying.
   Run a fresh preview if infrastructure changed since review. Readiness checks
   do not replace testing staff sign-in and a full journey with fictional data.

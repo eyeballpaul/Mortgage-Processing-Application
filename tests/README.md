@@ -40,23 +40,20 @@ removes the containers. Running it with `--with-servicebus --with-browser`
 accepts the SQL Server and Service Bus emulator licenses linked in the README.
 Do not target shared or live databases.
 
-The former standalone contract, database, security and deployment-smoke
-projects were removed on 20 December 2026: they were placeholders that were
-never run by CI and overstated coverage. CI now runs
-[`check-solution-membership.sh`](check-solution-membership.sh), which fails
-when a project file exists outside the solution unless it is listed there as
-a deliberate exception; the browser project is the only exception.
+CI runs [`check-solution-membership.sh`](check-solution-membership.sh), which
+fails when a project file exists outside the solution unless it is listed
+there as a deliberate exception; the browser project is the only exception.
 
-Existing solution tests do cover selected authorization, API, domain and SQL
-migration behavior. The disposable SQL migration fixture includes a legacy
-application snapshot and a customer-owned corrected submission with documents,
-audit and outbox data; it checks that these remain usable after the staff
-display-name migration.
+The solution tests cover authorization, API, domain, messaging and SQL
+persistence behaviour. The disposable SQL fixture seeds the fictional
+applications through the SQL repository, including a customer-owned corrected
+submission with documents and audit entries, and checks that they round-trip
+through the current schema.
 
 ## Load tests
 
 The [k6 warm-mode script](performance/warm-mode-load-test.js) is illustrative
-and must be updated for current routes, authentication and measured
+and must be adapted to the deployed routes, authentication and measured
 objectives before use. Its `error_rate` threshold of `0.1` means 10%, despite
 the comment describing 0.1%. Its thresholds are not agreed service objectives.
 There is no validated cold-start benchmark in this repository.

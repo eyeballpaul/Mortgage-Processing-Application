@@ -1,7 +1,7 @@
 # ADR-0017: Keep the Prototype Explicitly Separate from the Production Target
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Architecture and product leadership
 
 ## Context

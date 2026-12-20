@@ -38,7 +38,7 @@ The prototype has not validated Azure scale behavior or live Resend delivery.
 ## Processing
 
 Simulation mode records one notification row per event and completes the queue
-message. Existing submissions are not backfilled.
+message. Only submissions that produce an outbox event are notified.
 
 Resend mode:
 

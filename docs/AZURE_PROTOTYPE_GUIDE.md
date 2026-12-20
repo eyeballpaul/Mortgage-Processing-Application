@@ -53,10 +53,8 @@ stop and check rather than guessing if a step looks different.
 The **Create prototype - cold**, **Create prototype - warm** and **Delete
 prototype resources** workflows are an
 alternative to running the interactive quickstart. They require the one-time
-setup linked above. Earlier versions of creation and deletion were tested
-against live Azure; deletion required a retry because a DNS link was still
-being removed. The updated worker and link deletion ordering have mock tests
-but have not yet been tested live.
+setup linked above. Creation, deletion and the worker and DNS-link deletion
+ordering have mock tests; live validation in Azure is required.
 
 The delete workflow removes recognized prototype resources and their data,
 including SQL databases, blobs, the Service Bus queue, images, and the Log
@@ -65,8 +63,7 @@ name can be reused. It retains the resource group, nine managed identities,
 group-scoped permissions and, if configured, the tagged Resend vault and its
 key. It also retains the Document Intelligence F0 account and its classifier;
 the separate fictional-training storage account is deleted. An optional owned
-Cloudflare records are removed before the apps. A legacy Azure public DNS zone,
-if still present, is retained and billed until separately removed. See the
+Cloudflare records are removed before the apps. See the
 [public DNS runbook](components/infrastructure/public-dns.md).
 If it finds an unrecognized resource or a resource
 without the expected prototype tags, it stops **before deleting resources** and
@@ -77,15 +74,13 @@ private DNS virtual network links within recognized zones before deleting the
 VNet and DNS zones, including links not created by the prototype. It removes the
 current deployed staff app's two callback URIs while preserving other staff
 registration settings. When configured, it also removes the two prototype
-custom-domain callbacks. Older callbacks from previous deployments must be
+custom-domain callbacks. Any other callbacks on the registration must be
 reviewed separately.
 
 The prototype Mortgage API seeds 17 fictional staff applications and, when a
-test customer is configured, 16 customer applications. **The first startup of
-this version retires the previous 12 seeded examples, including edits and
-documents:** audit entries are retained and document cleanup is asynchronous.
-Unrelated applications are unaffected. New examples and tombstones are not
-overwritten or recreated. See the [scenario and account setup guide](components/apps/mortgage-api.md#fictional-demo-applications)
+test customer is configured, 16 customer applications. Seeding is idempotent:
+examples and tombstones are not overwritten or recreated, and unrelated
+applications are unaffected. See the [scenario and account setup guide](components/apps/mortgage-api.md#fictional-demo-applications)
 for the scenarios and account-change precautions. Seeded reviews and
 verification are simulated; seeding does not invoke AI or enqueue
 notifications. SQL and Blob writes are not atomic; after a failure, startup
@@ -151,11 +146,10 @@ flow, supported fields, limitations and production requirements.
 
 1. If you have already run **Delete prototype resources**, proceed directly:
    the workflow retains the resource group and identities, and either creation
-   action deploys the current single-environment layout from scratch. If
-   an earlier two-environment deployment or failed attempt remains, back up
-   anything needed and run **Delete prototype resources** before creating this
-   layout. Do not try to move existing apps between environments in place;
-   deletion permanently removes SQL, Blob, queue, image and log data.
+   action deploys the single-environment layout from scratch. If a failed
+   attempt remains, back up anything needed and run **Delete prototype
+   resources** before creating again; deletion permanently removes SQL, Blob,
+   queue, image and log data.
 2. Complete the [repository secret setup](azure-on-demand-setup.md#5-store-github-repository-variables-and-secrets),
    including `DEPLOYMENT_FINGERPRINT_KEY`.
 3. Make sure the workflow and script changes you intend to use have been
@@ -195,8 +189,7 @@ Resend vault and its key remain.
    [troubleshooting](#workflow-troubleshooting); do not assume cleanup succeeded.
 3. In Azure Portal, open **Resource groups → your group → Resources** and
    check for unexpected resources. The nine named managed identities,
-   Document Intelligence account, configured Resend vault and any legacy
-   Azure public DNS zone are retained. The workflow also checks the separate
+   Document Intelligence account and configured Resend vault are retained. The workflow also checks the separate
    deployment-stack inventory; these stacks may not appear in the resource
    list. Check for additional resources and costs elsewhere in the subscription.
 4. Open **Cost Management + Billing → Cost analysis** at the subscription
@@ -217,9 +210,8 @@ Resend vault and its key remain.
    link, inspect it and its costs. The workflow deliberately stops; do not
    delete unrelated resources just to make it pass.
    If creation reports an unexpected deployment-stack owner or managed
-   resource after an older cleanup, inspect the stack and its managed resource
-   before taking action. Older cleanup runs could leave deployment stacks
-   behind even when they reported success. Do not delete a stack with
+   resource, inspect the stack and its managed resource before taking
+   action. Do not delete a stack with
    `deleteResources` merely to bypass this check.
 4. If Azure reports a conflict or operation in progress, check **Resource
    group → Activity log** for the failed operation's error code and message.
@@ -239,8 +231,7 @@ Resend vault and its key remain.
    newer retry implementation.
 5. For `MaxNumberOfRegionalEnvironmentsInSubExceeded`, Azure has reached the
    regional managed-environment limit. This layout needs one environment, so
-   first remove any leftover prototype environments from failed or earlier
-   two-environment deployments. The Container Apps list can omit failed
+   first remove any leftover prototype environments from failed attempts. The Container Apps list can omit failed
    environment resources; inspect the underlying Azure resources:
 
    ```bash
@@ -253,7 +244,7 @@ Resend vault and its key remain.
    Use **Delete prototype resources** to clean up confirmed prototype
    resources; it retains the resource group and identities. Remove only
    confirmed prototype resources; do not delete environments belonging to
-   other workloads. Verify that no earlier prototype environment remains
+   other workloads. Verify that no leftover prototype environment remains
    before retrying the selected creation action. A limit of one is sufficient for this prototype if
    no other environment must remain in the region. If other workloads need
    environments there too, request a total limit that includes those
@@ -274,9 +265,8 @@ resources are gone. Readiness does not test sign-in, uploads or a full submissio
 
 ## Release changes to an existing prototype
 
-Earlier creation and reconciliation runs succeeded in Azure. The newer
-immutable-creation and targeted-build changes still require live validation.
-Use fictional data, review backups and costs, and test the complete journey
+Immutable creation and targeted builds require live validation. Use
+fictional data, review backups and costs, and test the complete journey
 before an interview. A push runs checks but does not build images, deploy apps,
 apply infrastructure or migrate databases.
 
@@ -375,7 +365,7 @@ directory alone.
 
 ### Advanced alternative: reviewed app-image deployment
 
-The following older workflows remain available for fine-grained control.
+The following workflows are available for fine-grained control.
 They are **not** the one-button infrastructure reconciliation described
 above. First manually run **Build, test and security checks → Run workflow →
 main** to produce their plan and image artifacts.
@@ -504,8 +494,7 @@ Never put secrets in the template or preview output.
 
 ### 3. Review database migrations
 
-1. Review all four database migrations and historical notification-copy
-   behaviour in the selected bootstrap commit. Back up data you need.
+1. Review all four database migrations in the selected bootstrap commit. Back up data you need.
    Use expand-and-contract: the new schema must support both currently running
    and planned app versions. Neither tests nor the workflow prove this.
 2. The application plan reports whether bootstrap inputs have changed or its
@@ -533,8 +522,8 @@ you need to apply changes to existing managed infrastructure.
 
 1. Review the plan, the proposed order and compatibility of the apps,
    configuration, database and infrastructure. Complete any necessary
-   infrastructure work first. A clean deployment already creates the
-   separate notification publisher and worker; no legacy cutover is needed.
+   infrastructure work first. A clean deployment creates the separate
+   notification publisher and worker.
 2. In GitHub select **Actions → Deploy reviewed application plan → Run
    workflow**. Choose `main`, enter the build run ID, tick the review
    confirmation and select **Run workflow**.

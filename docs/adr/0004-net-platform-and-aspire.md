@@ -1,7 +1,7 @@
 # ADR-0004: Use .NET, ASP.NET Core and .NET Aspire
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Application and platform engineering
 
 ## Context
@@ -21,12 +21,12 @@ the prototype's goals.
 
 Use the following platform:
 
-- The repository-pinned .NET SDK for application code.
+- .NET 11 (`net11.0`, pinned in `Directory.Build.props`) for application code.
 - ASP.NET Core MVC for the customer and staff web applications.
 - ASP.NET Core APIs for Mortgage, Products and Eligibility services.
 - EF Core for SQL-backed persistence and migrations.
 - .NET Aspire for local orchestration, service discovery and dashboard access.
-- Docker or container images for local and Azure runtime packaging.
+- Container images for local and Azure runtime packaging.
 
 The repository is organized as an `.slnx` solution. Each deployable or domain
 project has a separate project file and remains independently buildable.
@@ -77,7 +77,7 @@ operational cost.
 ### A different application platform
 
 Node.js or Java could implement the same behavior, but would create less
-consistency with the repository's existing C#, EF Core and Azure deployment
+consistency with the repository's C#, EF Core and Azure deployment
 investments.
 
 ## Implementation notes
@@ -86,4 +86,3 @@ investments.
 - [`PD.AppHost`](../../PD.AppHost/) coordinates the local runtime.
 - The local SQL container and Service Bus emulator are documented in
   [`architecture.md`](../architecture.md).
-

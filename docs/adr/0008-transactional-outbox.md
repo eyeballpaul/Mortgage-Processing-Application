@@ -1,7 +1,7 @@
 # ADR-0008: Use a Transactional SQL Outbox for Notification Events
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Application and messaging engineering
 
 ## Context
@@ -44,7 +44,7 @@ at the time of submission.
 Separate wake-up and queue messages allow Azure Container Apps to scale the
 publisher from zero while preserving durable SQL state. The scheduled job
 provides a separate recovery trigger for lost wake-ups and expired leases.
-Its Azure execution still needs live validation.
+Its Azure execution requires live validation.
 
 ## Consequences
 
@@ -79,15 +79,6 @@ transaction complexity without an operational benefit for this prototype.
 More suitable for some production designs, but not required by the current
 prototype. Production must assess whether the hourly scheduled reconciliation
 meets its delivery objectives.
-
-## Change history
-
-- **2026-12-20:** Replaced the submission-only `dbo.SubmissionOutbox` table
-  (one row per application) with the generic `dbo.MortgageOutbox` table.
-  Migration `20261220213527_GenericMortgageOutbox` renames the table, relaxes
-  the unique application index and backfills `EventType` and `Payload` for
-  existing rows so previously pending events still publish unchanged. The
-  outbox publisher identity grant moved to the new table name.
 
 ## Delivery expectations
 

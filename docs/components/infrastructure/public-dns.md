@@ -5,11 +5,10 @@
 The optional custom domains use records in the parent Cloudflare zone, not a
 delegated Azure public DNS zone. The Container Apps use `apply.<prototype
 subdomain>` and `staff.<prototype subdomain>`; their generated Azure hostnames
-remain available and the APIs stay internal. On 2026-12-16, the Cloudflare
-zone, credentials and public delegation passed the live setup check, and the
-empty legacy Azure public zone was deleted. Cloudflare record creation and
-cleanup, managed certificates and staff sign-in have mock tests where applicable
-but have **not yet been verified live**.
+remain available and the APIs stay internal. The Cloudflare zone, credentials
+and public delegation are verified by the live setup check. Cloudflare record
+creation and cleanup, managed certificates and staff sign-in have mock tests
+where applicable but have **not yet been verified live**.
 
 ## One-time setup
 
@@ -69,19 +68,8 @@ changes: inspect the workflow log and DNS records before retrying.
 Delete checks Cloudflare records before removing staff callbacks, then removes
 owned prototype records and Azure resources. It leaves the Cloudflare zone and
 unrelated records intact. If the staff app is missing, known callbacks block
-deletion; older generated-host callbacks might not be discoverable and must be
-reviewed manually.
-
-### Retiring the legacy Azure zone
-
-Normal Delete retains any correctly tagged, empty legacy Azure public DNS
-zone; it stops if that zone contains records other than its default NS and SOA.
-The zone remains billable until explicitly deleted. After the new workflows
-are pushed and Cloudflare setup has succeeded, verify the subscription,
-resource group, zone identity, ownership tags, zone contents, public
-nameservers and absence of an active deployment. Remove the old Azure zone
-only when it is no longer delegated and no workflow depends on it. Do not
-delete Azure's private DNS zones.
+deletion; any other generated-host callbacks on the registration must be
+reviewed manually. Delete does not remove Azure's private DNS zones.
 
 ## Operations, security and cost
 

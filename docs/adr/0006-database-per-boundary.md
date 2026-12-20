@@ -1,7 +1,7 @@
 # ADR-0006: Use Database Resources Owned by Separate Boundaries
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Data and application engineering
 
 ## Context

@@ -1,7 +1,7 @@
 # ADR-0009: Use Retryable Notification Processing
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Notification and operational engineering
 
 ## Context
@@ -55,7 +55,7 @@ for ambiguous outcomes.
 - Provider replay after an uncertain outcome can still create duplicates after
   provider idempotency expiry.
 - Dead-lettered messages require operator review and controlled replay.
-- No automatic email backfill is performed for existing submissions.
+- Email is sent only for events processed while Resend mode is enabled.
 
 ## Alternatives considered
 

@@ -1,7 +1,7 @@
 # ADR-0005: Use MVC Web Applications with an Internal Mortgage API
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Customer experience and application engineering
 
 ## Context
@@ -14,10 +14,11 @@ supplied identity or role headers.
 ## Decision
 
 Implement customer and staff interfaces as separate ASP.NET Core MVC
-applications. Both call the internal Mortgage API through typed HTTP clients.
-The customer web app owns a distributed session for server-generated actor
-identity and submission recovery. The staff web app uses delegated Entra
-identity but has no independent SQL database.
+applications (`PD.Mortgages.Customer.Web` and `PD.Mortgages.Staff.Web`). Both
+call the internal Mortgage API through typed HTTP clients. The customer web
+app owns a distributed session for server-generated actor identity and
+submission recovery. The staff web app uses delegated Entra identity but has
+no independent SQL database.
 
 The APIs use internal app-level ingress in Azure. Browser clients are not given
 a public route to the Mortgage, Products or Eligibility APIs.
@@ -39,7 +40,7 @@ of accepting identity fields from the browser or staff web request.
 
 - Browser code does not hold Mortgage API credentials or direct database access.
 - The API centralizes authorization and audit attribution.
-- MVC is practical for the current fictional demonstration workflows.
+- MVC is practical for the fictional demonstration workflows.
 - Web applications can have separate ingress and service identities.
 
 ### Negative
@@ -55,8 +56,8 @@ of accepting identity fields from the browser or staff web request.
 ### Public direct browser-to-API calls
 
 This would expose supporting API endpoints and require browser credentials or
-tokens to be managed in JavaScript. It was rejected as less suitable for the
-prototype and weakens server-side session ownership.
+tokens to be managed in JavaScript. Rejected as less suitable for the
+prototype; it weakens server-side session ownership.
 
 ### One combined web and API application
 
@@ -67,4 +68,3 @@ and service boundaries and make independent API authorization harder to test.
 
 This is a viable future pattern but adds significantly more browser, token and
 API development complexity for the current workflows.
-

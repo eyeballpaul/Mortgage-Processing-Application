@@ -8,17 +8,14 @@ Keep them in a password manager.
 The prototype uses one Container Apps environment: web apps have public
 ingress, while APIs use internal app-level ingress. This avoids requiring a
 second regional managed environment, at the cost of sharing the environment's
-network boundary. Earlier quickstart behavior was observed in Azure; the
-current network layout, scripted first-time bootstrap, group recovery, separate
-worker and scale rule, and selective incremental deployment have not been
-independently validated against live Azure. Use fictional data only.
+network boundary. The network layout, scripted first-time bootstrap, group
+recovery, separate worker and scale rule, and selective incremental deployment
+require independent validation against live Azure. Use fictional data only.
 
 For the separate one-click create and delete workflows, complete
 the [on-demand workflow setup](azure-on-demand-setup.md) after the scripted
-bootstrap or manual quickstart has completed.
-Earlier versions were exercised in Azure; deletion needed a retry. The updated
-workflows, separate worker, scale rule and DNS-link ordering fix have not yet
-been tested live.
+bootstrap or manual quickstart has completed. The workflows, separate
+worker, scale rule and DNS-link deletion ordering require live testing.
 
 ## What you are going to do
 
@@ -247,10 +244,9 @@ those objects before running bootstrap.
    is not enough. Entra generates new role IDs for a new registration.
 5. For a **new** registration, open **Manifest**, find
    `api.requestedAccessTokenVersion`, set it to `2`, and save. This requests
-   v2 API access tokens. The previously working Azure registration was
-   observed with `null`: do not change an existing working registration
-   without planning and testing the change. Test both customer and staff
-   API access before relying on a new or changed setting.
+   v2 API access tokens. Do not change a working registration without
+   planning and testing the change. Test both customer and staff API access
+   before relying on a new or changed setting.
 6. Go to **Microsoft Entra ID → Enterprise applications → All applications**,
    search for `Mortgage API`, and confirm it is present in the correct tenant.
    The quickstart assigns the customer managed identity the `MortgageCustomer`
@@ -348,9 +344,8 @@ No tenant MFA policy is created by these deployment scripts.
    revision, existing names and matching secrets.
    The notification flow records a simulation by default. An optional
    [Resend demo email](azure-advanced-deployment.md#optional-resend-demo-email)
-   can be configured separately. An
-   earlier API-hosted simulation was observed in Azure; the event-driven
-   publisher and separate worker have not yet been tested live. See
+   can be configured separately. The event-driven publisher and separate
+   worker require live testing. See
    [notification setup and operations](azure-advanced-deployment.md#submission-notifications).
    The APIs have internal app-level ingress and are reachable only within the
    shared Container Apps environment. The
@@ -392,11 +387,8 @@ If reusing an existing deployment app and choosing automatic GitHub setup in
 the quickstart, verify its OIDC credential instead of creating a duplicate;
 the script restores Contributor and creates or verifies a queue-scoped
 role-assignment condition that allows the deployment identity to grant sender
-access to the outbox-publisher identity and receiver access to the worker. It
-also removes the Mortgage API identity's legacy queue receiver assignment.
-The quickstart does not remove a legacy sender assignment from that API; use
-the reviewed reconciliation workflow for an existing deployment and inspect
-its role assignments before and after migration. Both GitHub deployment paths
+access to the outbox-publisher identity and receiver access to the worker.
+Inspect the role assignments after setup. Both GitHub deployment paths
 still need the group-scoped condition and notification extension below.
 Otherwise follow these manual steps.
 
@@ -439,7 +431,7 @@ Otherwise follow these manual steps.
 
    These IDs help construct the immutable subject, but check whether your
    repository actually uses that format before saving the credential.
-   Older repositories can use a name-only subject, and customized subjects may
+   Some repositories use a name-only subject, and customized subjects may
    differ. Check the exact subject in the GitHub login log if login fails; see
    [GitHub's Azure OIDC guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure).
    No deployment client secret is needed.
@@ -485,10 +477,9 @@ Otherwise follow these manual steps.
    [release guide](AZURE_PROTOTYPE_GUIDE.md#release-changes-to-an-existing-prototype):
    review infrastructure and migrations, complete the initial clean creation
    if you have not already done so, then run **Deploy prototype changes**.
-   Verify sign-in and the application journey separately. Earlier creation and
-   reconciliation runs succeeded in Azure; newer immutable creation and
-   targeted-build changes still require live validation. Builds and resources
-   cost money.
+   Verify sign-in and the application journey separately. Immutable creation
+   and targeted builds require live validation. Builds and resources cost
+   money.
 6. If login reports a missing client or tenant ID, check the exact repository
    variable names and values. For `AADSTS700213`, compare the login log's
    issuer, audience and subject with the federated credential on the app whose

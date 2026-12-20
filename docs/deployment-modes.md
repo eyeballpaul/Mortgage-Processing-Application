@@ -46,8 +46,6 @@ app. It stops before deployment if the tag is missing or invalid, or existing
 web/API minimum or maximum replica settings disagree with the saved mode.
 It can also apply other pending changes, including migrations and deletions;
 review those before running it. Selective image releases do not change mode.
-An earlier GitHub repository variable named `DEPLOYMENT_MODE`, if present,
-is ignored and can be removed.
 
 The creation actions are not switches for an existing deployment. If creation
 partially fails, inspect the error and retry the **same** mode. To choose the
@@ -63,10 +61,9 @@ of an existing warm environment, set `DEPLOYMENT_MODE=warm` on the recovery
 command as well. See [advanced deployment](azure-advanced-deployment.md).
 Do not deploy example parameters unchanged.
 
-## Existing deployments without a saved mode
+## Deployments without a saved mode
 
-Older deployments may not have the tag. Do not guess or recreate resources
-just to add it. Check the selected subscription and group, then list the
+If the tag is absent, do not guess or recreate resources just to add it. Check the selected subscription and group, then list the
 configured replica counts:
 
 ```bash

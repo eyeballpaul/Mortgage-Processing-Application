@@ -1,7 +1,7 @@
 # ADR-0001: Model Mortgage Rules Around the Domain
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Domain and application engineering
 
 ## Context
@@ -20,7 +20,7 @@ when they participate in the same journey.
 
 Use a **domain-driven design-inspired** approach: express important business
 concepts and state transitions in domain models, and organize the implementation
-around distinct areas of responsibility. This describes the current code; it
+around distinct areas of responsibility. This describes the code as it is; it
 does not claim full adoption of every DDD practice.
 
 - Treat a mortgage application as the main aggregate for its journey. Its
@@ -28,6 +28,12 @@ does not claim full adoption of every DDD practice.
   entity exposes operations for changing details, recording consent and
   decisions, selecting products, adding documents and submitting. These methods
   enforce rules such as editability and matching saved product terms.
+- Let the aggregate describe its own side effects. `Submit()` raises an
+  `ApplicationSubmitted` domain event and the aggregate buffers the audit
+  entries it records; the repository persists both with the snapshot (see
+  the [outbox decision](0008-transactional-outbox.md)). Timestamps come from
+  an injected `TimeProvider`, and a `Version` concurrency token guards
+  concurrent writes.
 - Model related facts explicitly. A
   [`SelectedMortgageProductSnapshot`](../../PD.Mortgages.Domain/Entities/SelectedMortgageProductSnapshot.cs)
   captures the selected terms and catalog version with the application.
@@ -77,14 +83,11 @@ not proof that the identified areas are formally validated bounded contexts.
 - Cross-service operations require explicit failure handling and consistency
   checks; separate deployables do not create a single transaction.
 - Rules are not all in one place: application services coordinate external
-  checks and persistence, and rehydration restores previously saved state.
+  checks and persistence, and rehydration restores saved state.
 - The illustrative eligibility rules and validation ranges are not approved
   mortgage policy or a production lending decision.
 
 ## Alternatives considered
-
-These are retrospective trade-offs, not evidence of a documented historical
-selection process.
 
 ### Put business rules in controllers and persistence models
 
@@ -95,7 +98,7 @@ transport or storage and make them harder to exercise independently.
 
 Formal strategic modelling, richer value objects and stricter aggregate
 boundaries may be appropriate as the product matures, but would add work that
-the current prototype does not demonstrate or require uniformly.
+the prototype does not demonstrate or require uniformly.
 
 ## Scope and evidence
 

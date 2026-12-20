@@ -51,7 +51,7 @@ Future changes use expand-and-contract:
 1. Add compatible schema
 2. Deploy compatible application
 3. Validate
-4. Remove obsolete fields only after old revisions are retired
+4. Remove fields only after every revision that reads them is retired
 
 ## Health
 

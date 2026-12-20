@@ -45,30 +45,23 @@ directories remain at the repository root.
 | Shared | `PD.ServiceDefaults` (host cross-cutting defaults) and `PD.Mortgages.Events` (integration event contract and Service Bus client factory) |
 | Hosting | Aspire AppHost and the database bootstrap job, which support multiple areas |
 
-The customer web project and directory are
-[PD.Mortgages.Customer.Web](../PD.Mortgages.Customer.Web/); the staff project is
-[PD.Mortgages.Staff.Web](../PD.Mortgages.Staff.Web/). The customer app's
-assembly and source namespace are `PD.Mortgages.Customer.Web`; its request
-counter keeps the `mortgage_web_requests_total` name, and its Azure app and
-image remain named `mortgages-web`. The mortgage test project also contains some eligibility and
-notification tests. Cross-cutting host code (Serilog, OpenTelemetry,
-correlation, security headers, CORS, rate limiting, exception handling and the
-JSON health writer) lives in the [PD.ServiceDefaults](../PD.ServiceDefaults/)
-library; the `SubmissionMessage` contract and Service Bus client factory live
-in [PD.Mortgages.Events](../PD.Mortgages.Events/). The notifications
-`DbContext` and migrations live in
-[PD.Notifications.Persistence](../PD.Notifications.Persistence/) so the
-bootstrap job no longer depends on the worker executable. These replaced the
-former `PD.Shared` folder of linked source files.
-
-The Aspire host was renamed from `PD.Mortgages.AppHost` to
-[PD.AppHost](../PD.AppHost/). Its existing user-secrets ID was retained.
-The former `PD.Mortgages.SharedKernel` is now
-[PD.Mortgages.Domain.Types](../PD.Mortgages.Domain.Types/), and its enum
-namespace changed from `PD.Mortgages.Domain.Enums` to
-`PD.Mortgages.Domain.Types.Enums`. Code outside this repository that references
-those project names or enum types must update its references and rebuild.
-The Mortgage API's separate wire contracts were not renamed.
+The customer web project is
+[PD.Mortgages.Customer.Web](../PD.Mortgages.Customer.Web/) (Aspire resource and
+Azure image `mortgages-web`, request counter `mortgage_web_requests_total`); the
+staff project is [PD.Mortgages.Staff.Web](../PD.Mortgages.Staff.Web/). The
+mortgage test project also contains the eligibility and notification tests.
+Cross-cutting host code (Serilog, OpenTelemetry, correlation, security headers,
+CORS, rate limiting, exception handling and the JSON health writer) lives in the
+[PD.ServiceDefaults](../PD.ServiceDefaults/) library; the `SubmissionMessage`
+contract and Service Bus client factory live in
+[PD.Mortgages.Events](../PD.Mortgages.Events/); the notifications `DbContext`
+and migrations live in
+[PD.Notifications.Persistence](../PD.Notifications.Persistence/), which both the
+worker and the bootstrap job reference. The Aspire host is
+[PD.AppHost](../PD.AppHost/). [PD.Mortgages.Domain.Types](../PD.Mortgages.Domain.Types/)
+holds the mortgage value enums (`PD.Mortgages.Domain.Types.Enums`), the
+application-reference formatter and the concurrency exception shared by every
+layer. Namespaces match assembly names throughout.
 
 ## Project dependencies
 
@@ -178,6 +171,7 @@ flowchart LR
   StaffWeb --> Defaults
   MOutbox --> Defaults
   MOutbox --> Events
+  MInfra --> Events
   Notifications --> Defaults
   Notifications --> Events
   Notifications --> NPersist
@@ -253,10 +247,10 @@ Document analysis is staff-initiated through Staff Web and the Mortgage API.
 The API sends document bytes to Azure Document Intelligence using its managed
 identity; the Document Intelligence system identity reads only the separate
 fictional training Blob container. Analysis suggestions and provenance are
-stored in the existing mortgage document review snapshot. Staff must check and
+stored in the mortgage document review snapshot. Staff must check and
 verify every result. The training account must never contain customer files.
 
-In Azure, the API checks the customer application's Entra application role and client ID before accepting its server-generated session or validated customer-account actor. It validates a staff token's issuer, audience, calling client ID, delegated `Mortgage.Staff` scope, `MortgageStaff` API role and tenant/object IDs. Its application service enforces ownership, hides customer drafts from staff, attributes audit entries, validates document uploads and retains optimistic concurrency and transactional SQL audit writes. Customer submission is idempotent for the same account, attempt key and expected version. A receipt exposes only the reference and submission time for 24 hours to that account when the session-held submission key is available; other mortgage operations are not automatically retried. A fictional customer-to-staff journey, including automatic draft linking, submission, PNG upload and correction, and a limited two-account isolation check were exercised in Azure on 20 December 2026. Failure recovery was tested in isolated SQL browser tests, not in Azure; see [ADR-0022](adr/0022-customer-account-journey.md) for scope.
+In Azure, the API checks the customer application's Entra application role and client ID before accepting its server-generated session or validated customer-account actor. It validates a staff token's issuer, audience, calling client ID, delegated `Mortgage.Staff` scope, `MortgageStaff` API role and tenant/object IDs. Its application service enforces ownership, hides customer drafts from staff, attributes audit entries, validates document uploads and retains optimistic concurrency and transactional SQL audit writes. Customer submission is idempotent for the same account, attempt key and expected version. A receipt exposes only the reference and submission time for 24 hours to that account when the session-held submission key is available; other mortgage operations are not automatically retried. Failure recovery is covered by the isolated SQL browser tests, not by Azure runs; see [ADR-0021](adr/0021-customer-account-journey.md) for scope.
 
 ### Local Aspire runtime
 
@@ -305,7 +299,7 @@ scaling. Its messages are not retained across container restarts.
 1. A customer or staff member submits an application. The Mortgage API saves
    the submission, audit entry and an outbox record together in `mortgages` SQL.
 2. The local publisher checks the outbox roughly every 30 seconds and sends
-   pending events to the local emulator. This includes older pending events.
+   pending events to the local emulator, including any that accumulated while it was disabled.
 3. The worker receives each event and records a simulated notification in
    `notifications` SQL. It then completes the queue message; by default no
    email is sent. A repeated event does not create another record.
@@ -320,12 +314,12 @@ opt-out and troubleshooting.
 
 ### Application behaviour
 
-The stateless Eligibility API owns the fictional indicative decision rules; product eligibility remains with Products. Only property value, deposit, income and credit-check consent state are sent, using a distinct shared service key. Mortgage owns the saved decision, rule version and audit event, rechecks application version after the call and rejects stale results. A service failure returns an unavailable response, not a declined decision. Existing decisions without a rule version remain readable. No credit bureau is contacted.
+The stateless Eligibility API owns the fictional indicative decision rules; product eligibility remains with Products. Only property value, deposit, income and credit-check consent state are sent, using a distinct shared service key. Mortgage owns the saved decision, rule version and audit event, rechecks application version after the call and rejects stale results. A service failure returns an unavailable response, not a declined decision. No credit bureau is contacted.
 
-Mortgage records the optional credit-check choice and its consent history. Existing snapshots remain readable: historical consent records are retained, and obsolete snapshot fields are ignored and removed when an application is saved. The consent API now accepts only the credit-check choice; coordinate client and API deployments when changing the contract.
+Mortgage records the optional credit-check choice and its consent history; every consent decision is kept with its terms version, actor and time. The consent API accepts only the credit-check choice; coordinate client and API deployments when changing the contract.
 
 Selected product terms are snapshotted with the application and displayed on customer review and the submitted staff view even if the catalog later changes. The Products API's catalog version is a deterministic per-product content fingerprint, not a monotonic catalog-wide revision; the local mock uses its configured version.
-The aggregate requires matching saved terms before submission; a legacy draft without a snapshot must have its product selected again. Historical submitted records without a snapshot remain readable but their original terms cannot be reconstructed.
+The aggregate requires the selected product's saved terms before submission; a draft whose terms are missing must have its product selected again.
 
 #### Correcting a submitted application
 
@@ -346,11 +340,11 @@ flowchart TD
     Confirm -->|Later financial correction after confirmation| Pending
 ```
 
-The original submission decision and product terms remain historical. The
-correction does not change consent, account identity or the submission receipt,
+The original submission decision and product terms are kept as the submission
+record. The correction does not change consent, account identity or the submission receipt,
 and does not emit a second submission event. An unavailable assessment leaves
 review pending. Customers are not automatically notified, and follow-up is
-handled outside the prototype. See [ADR-0023](adr/0023-submitted-application-corrections.md)
+handled outside the prototype. See [ADR-0022](adr/0022-submitted-application-corrections.md)
 and the [staff workflow](components/apps/staff-web.md#correcting-submitted-details).
 
 Deleted and expired drafts leave a minimal tombstone and audit history. SQL marks the draft deleted and records the audit event in one version-checked transaction. API-hosted maintenance retries document deletion and periodically rechecks tombstones for uploads that finished after deletion; it also expires in-progress drafts after 30 days without a save; reading an application never writes to the database. Submitted applications are excluded.
@@ -365,11 +359,11 @@ concurrency conflicts are compensated immediately. There is no durable orphan
 reconciliation for active applications; operators must investigate the logged
 IDs as described in the README.
 
-For both submission paths, the aggregate raises an `ApplicationSubmitted` domain event and SQL saves the status change, pending audit entries and one `MortgageOutbox` row (event type and serialised message) in the same transaction. Concurrency is checked against the version the aggregate was loaded with, so a use case may apply several domain changes before one save. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic. A separate scheduled job runs the same publisher hourly to recover pending rows, including expired leases; failures and outages can delay recovery and require operator intervention. The job and its Azure execution require live validation. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. Existing submissions are not backfilled. The in-memory provider does not create outbox events; notifications require SQL. The former file-based application repository has been removed; `Persistence:Provider` is `SqlServer` or `InMemory`, while `DocumentStorage:Provider` still supports `File` for local document bytes.
+For both submission paths, the aggregate raises an `ApplicationSubmitted` domain event and SQL saves the status change, pending audit entries and one `MortgageOutbox` row (event type and serialised message) in the same transaction. Concurrency is checked against the version the aggregate was loaded with, so a use case may apply several domain changes before one save. In Azure the API then sends a best-effort wake-up message; the publisher scales from zero, leases and drains pending rows in batches, sends notifications and completes the wake-up. SQL and the wake-up send are not atomic. A separate scheduled job runs the same publisher hourly to recover pending rows, including expired leases; failures and outages can delay recovery and require operator intervention. The job and its Azure execution require live validation. Locally the publisher polls every 30 seconds. A crash after sending but before recording publication can cause a duplicate. By default the worker records one `SimulatedNotifications` row per event and sends no email. Optional Resend mode records separate email state and sends a generic message to an operator-controlled inbox. It uses a durable lease, daily attempt counter and provider idempotency key; acceptance is not delivery and replay after an uncertain outcome can duplicate a message. Invalid messages and explicit delivery failures are dead-lettered. This is at-least-once processing, not exactly-once email delivery. The in-memory provider does not create outbox events; notifications require SQL. `Persistence:Provider` is `SqlServer` or `InMemory`; `DocumentStorage:Provider` is `AzureBlob` or `File` (local document bytes).
 
 Mortgage API request and response shapes and their enums live in `PD.Mortgages.Contracts`, which does not reference the domain. The API and typed client use `PD.Mortgages.Transport` to map wire contracts to the models and service interface in `PD.Mortgages.Abstractions`. Namespaces now match their assemblies: `PD.Mortgages.Abstractions.*`, `PD.Mortgages.Transport` and `PD.Mortgages.Application.*`. The application service implements that interface; neither web app nor the client references the application or domain implementation projects. The small `PD.Mortgages.Domain.Types` contains mortgage value enums, their display names and the shared application-reference formatter, but no entities, persistence or business services. They are shared between layers of the mortgage area, not a shared kernel between separate business contexts.
 
-Products and Eligibility requests share a ten-second request budget with an eight-second attempt timeout; Products reads are retried twice within the budget, Eligibility POSTs are never retried. The web apps' Mortgage API clients use per-client budgets (30 s, 90 s for health, 150 s for document analysis) and retry safe methods only. All use `Microsoft.Extensions.Http.Resilience` standard pipelines: service timeouts and transient failures count towards each client's circuit breaker, caller cancellation does not, and the default HTTP client URL logging is disabled. See [ADR-0024](adr/0024-internal-service-authentication.md).
+Products and Eligibility requests share a ten-second request budget with an eight-second attempt timeout; Products reads are retried twice within the budget, Eligibility POSTs are never retried. The web apps' Mortgage API clients use per-client budgets (30 s, 90 s for health, 150 s for document analysis) and retry safe methods only. All use `Microsoft.Extensions.Http.Resilience` standard pipelines: service timeouts and transient failures count towards each client's circuit breaker, caller cancellation does not, and the default HTTP client URL logging is disabled. See [ADR-0023](adr/0023-internal-service-authentication.md).
 
 Document analysis polls Azure operations up to 30 times at two-second
 intervals; its API HTTP client timeout is 75 seconds. The API attempts to
@@ -383,9 +377,9 @@ delete each operation result after polling, but does not guarantee deletion.
 | Standalone API | In-memory by default in Development | In memory with in-memory persistence | Mock catalog by default | Owned by customer app | Disabled by default |
 | Azure | `sqldb-mortgages` | Private Blob container | `sqldb-products` | `sqldb-customer-sessions` | Separate `sqldb-notifications` |
 
-Aspire uses one local SQL Server container and volume for the application databases; they are logically separate. The emulator has a second SQL Server container for its own use. Azure uses four separate serverless databases on one logical SQL server. Each database has its own migration history, and the session cache is created only in the customer-session database. Existing databases with previous migration histories require the data-safe or disposable-local reset procedure in the [migration guidance](../README.md#database-migrations).
+Aspire uses one local SQL Server container and volume for the application databases; they are logically separate. The emulator has a second SQL Server container for its own use. Azure uses four separate serverless databases on one logical SQL server. Each database has its own migration history consisting of one `InitialCreate` migration, and the session cache is created only in the customer-session database; see the [migration guidance](../README.md#database-migrations).
 
-In Aspire, the Mortgage API, Products API and customer web app apply their own databases' migrations at startup. The worker applies the notifications database migrations when the local emulator is enabled. The Azure bootstrap applies all four during creation, when planned before app releases, or when explicitly run; it does not grant schema-migration permissions to the runtime identities.
+In Aspire, the Mortgage API, Products API and customer web app apply their own databases' migrations at startup. The worker applies the notifications database migrations when the local emulator is enabled. The Azure bootstrap creates the SQL users, applies all four migrations during creation, when planned before app releases, or when explicitly run, and grants the publisher identity its outbox table permissions; it does not grant schema-migration permissions to the runtime identities.
 
 ## Azure deployment
 
@@ -486,8 +480,7 @@ access is controlled by Azure RBAC, not a private endpoint. The worker's Resend
 HTTPS traffic leaves Azure through normal outbound internet access; there is no
 dedicated egress firewall. See [Resend setup](azure-advanced-deployment.md#optional-resend-demo-email).
 The optional public names are managed in Cloudflare, separate from private DNS.
-The Cloudflare setup check passed live on 2026-12-16; record creation and
-certificate binding have not been verified live. See the
+Record creation and certificate binding require live verification. See the
 [public DNS runbook](components/infrastructure/public-dns.md).
 The arrows show logical connections, not every DNS query or network hop. The
 customer and staff web apps have public HTTPS ingress in the shared environment.
@@ -534,9 +527,8 @@ This is not a production security boundary: staff ingress is public, and the
 Basic registry and Service Bus endpoints are public. The prototype needs
 further security, privacy, backup and retention review before handling real
 data. The in-memory staff token cache is lost on restart; staff may be prompted
-to sign in again. A customer-to-staff journey and simulated notification were
-observed using the earlier API-hosted consumer; the event-driven publisher app,
-separate worker and scale rule have not yet been tested live. See the
+to sign in again. The event-driven publisher app, separate worker and scale
+rule require live validation. See the
 [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md) for create/delete and
 identity setup, and the [advanced deployment guide](azure-advanced-deployment.md)
 for cost notes and operational details.
@@ -640,10 +632,10 @@ dedicated group after an Azure deployment or finalization failure.
 
 GitHub creation builds all eight images with commit tags and deploys their
 digests; after adoption it verifies the images, active revisions and successful
-bootstrap before recording image baselines. It does not infer a foundation
-migration baseline from creation, so the first reconciliation can rerun
-bootstrap. Local interactive creation retains the conservative `latest` path.
-Deletion still removes the container registry and its stored images.
+bootstrap before recording image baselines. It does not record a foundation
+migration baseline, so a reconciliation after creation may run bootstrap again.
+Local interactive creation uses the conservative `latest` path.
+Deletion removes the container registry and its stored images.
 
 The on-demand create workflow uses the same quickstart script, but does not
 create a missing group, identities or customer app-role assignment. Entra
@@ -657,13 +649,11 @@ an error after deletion starts can leave a partially deleted, billable
 environment. It permanently deletes databases, blobs, queue data, images and
 logs. There is no verified whole-environment pause.
 
-The current topology is intended for a clean creation. After **Delete
-prototype resources**, run the chosen cold or warm creation action directly; no separate subnet
-migration or additional delete-and-recreate step is needed. Deletion
-permanently removes SQL, customer and training Blob data, queue, image and log data while retaining the
-resource group and managed identities. These deployment scripts do not move
-live Container Apps between environments, so do not use a clean-create workflow
-to preserve an older single-environment deployment.
+The topology is created cleanly. After **Delete prototype resources**, run
+the chosen cold or warm creation action directly. Deletion permanently removes
+SQL, customer and training Blob data, queue, image and log data while retaining
+the resource group and managed identities. The deployment scripts do not move
+live Container Apps between environments.
 
 Push checks do not build images or deploy. The manual workflow verifies a
 successful current-main push build, reconciles the shared stack, builds needed
@@ -671,18 +661,18 @@ images, runs the bootstrap when needed, and reconciles app stacks in dependency
 order. It compares deployed commit and digest markers; unknown baselines are
 rebuilt. Removed stack-managed resources and their child resources and data can
 be deleted. Shared foundation resources are deployed as a group when the
-foundation changes. Separate older workflows remain available for individual
+foundation changes. Separate workflows are available for individual
 releases, bootstrap and create-only infrastructure previews.
 Image builds and GitHub lifecycle, release and infrastructure workflows share a
 concurrency group, but manual quickstart runs do not. New orchestration
 features in the deployment scripts are frozen pending an evaluation of
-`azd` with Aspire publish; see [ADR-0025](adr/0025-delivery-tooling-strategy.md). For the required setup
+`azd` with Aspire publish; see [ADR-0024](adr/0024-delivery-tooling-strategy.md). For the required setup
 and step-by-step operation, see the
 [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md).
 
 ## Operations and observability
 
-The five web/API apps log request route, status, duration and W3C trace/span IDs; HTTP clients propagate the trace context between services. The worker logs processing and failures separately. The existing Log Analytics workspace retains logs for 30 days and is charged by ingestion. Avoid logging request bodies, tokens or personal data. Correlate a journey by searching `ContainerAppConsoleLogs_CL` for its trace ID. Request counters are emitted as .NET meters, but this deployment does not configure a metrics exporter.
+The five web/API apps log request route, status, duration and W3C trace/span IDs; HTTP clients propagate the trace context between services. The worker logs processing and failures separately. The Log Analytics workspace retains logs for 30 days and is charged by ingestion. Avoid logging request bodies, tokens or personal data. Correlate a journey by searching `ContainerAppConsoleLogs_CL` for its trace ID. Request counters are emitted as .NET meters, but this deployment does not configure a metrics exporter.
 
 An optional `otlpEndpoint` enables OpenTelemetry HTTP server and client span export to a trusted, separately provisioned OTLP collector; it is off by default. The endpoint must use HTTPS outside Development and cannot contain credentials. Set `otlpProtocol` to `grpc` (the default) or `http/protobuf` to match the collector. Root traces are sampled at 10%, with downstream services honoring the parent decision. URL path and query tags are removed before export, but telemetry can still contain operational metadata: assess the destination, security and retention before enabling it. An Azure Monitor connection string is not an OTLP collector endpoint. Collector and ingestion costs are additional; test connectivity and data handling before relying on traces.
 

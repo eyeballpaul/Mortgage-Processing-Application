@@ -14,9 +14,11 @@ required SQL roles.
 1. Obtain SQL admin token with the bootstrap managed identity.
 2. Ensure each runtime managed identity exists in its database.
 3. Grant reader/writer data roles according to each component.
-4. Apply migrations for all four databases.
-5. Grant only table `SELECT` and `UPDATE` to the outbox publisher.
-6. Copy historical notification simulation records idempotently.
+4. Apply migrations for all four databases (each has a single `InitialCreate`
+   migration; the notifications migrations live in `PD.Notifications.Persistence`).
+5. Grant only `SELECT` and `UPDATE` on `dbo.MortgageOutbox` to the outbox publisher.
+
+The job does not copy data between databases.
 
 The Container Apps job has a manual trigger, a 30-minute timeout and no job
 retries. Creation and release workflows can invoke it when needed; it is not
@@ -29,7 +31,7 @@ scheduled.
 - Consumption workload profile
 - 0.5 CPU and 1 GiB prototype allocation
 - Pull identity and bootstrap identity only
-- Existing databases with older migration histories require migration planning
+- Schema changes to a database that already holds data require migration planning
 
 ## Authentication
 
@@ -48,13 +50,12 @@ Runtime identities do not receive migration or schema-administration privileges.
 
 - Console job logs
 - Migration and identity principal errors
-- Historical copy conflict errors
 - Job execution status and timeout
 
 Production requires release evidence, approval and retained migration outcomes.
 No dedicated failure alert is configured. Inspect the job execution and
-console logs after each invocation; investigate principal, network, migration
-or historical-copy errors before retrying.
+console logs after each invocation; investigate principal, network or
+migration errors before retrying.
 
 ## Cost
 
@@ -68,7 +69,6 @@ or historical-copy errors before retrying.
 - Failures have no automatic retry
 - Inspect the partial state before rerunning
 - Re-running bootstrap is expected to be idempotent for principals and migrations
-- Historical copy can fail on conflicting event IDs
 - Migration compatibility must be checked before a release
 
 ## Known gaps

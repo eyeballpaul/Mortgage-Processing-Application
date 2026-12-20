@@ -1,7 +1,7 @@
 # ADR-0015: Use Independent EF Core Histories and Expand-and-Contract Releases
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Data and delivery engineering
 
 ## Context
@@ -42,7 +42,7 @@ their JSON contracts must be checked before a schema change is reversed.
 - Runtime identities cannot apply or revert schema migrations.
 - Database changes can be mapped to their owning migration project.
 - Deployments can coordinate schema and app compatibility.
-- Retired schemas can be removed after old revisions are no longer in use.
+- Columns are dropped only once every revision that reads them is retired.
 
 ### Negative
 

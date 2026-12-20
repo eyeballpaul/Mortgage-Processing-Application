@@ -81,8 +81,8 @@ display. Neither form grants access.
 Application responses may include `createdByEmployeeName`, audit events may
 include `actorDisplayName`, and document reviews may include `verifiedByName`.
 These nullable values are snapshots of a validated staff access token's
-`name` claim when available; older records or tokens without that claim may
-not have them. The corresponding actor IDs remain authoritative for identity
+`name` claim when available; records written from tokens without that claim
+do not have them. The corresponding actor IDs remain authoritative for identity
 and authorization. See the [staff display guidance](components/apps/staff-web.md#document-review).
 
 Draft updates, deletion, decision generation, document upload and submission

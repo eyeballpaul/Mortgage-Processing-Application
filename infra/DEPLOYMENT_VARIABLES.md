@@ -181,11 +181,8 @@ separate scaler-only identity receives namespace-scoped Service Bus Data Owner;
 it is unavailable to the containers. The publisher receives its Service Bus namespace, queue and
 event-driven settings from its app template; no Service Bus key is used.
 Push checks and individual releases do not reapply the notification module or
-Mortgage API settings. Either clean creation action provisions the current
-publisher and worker directly. The
-[legacy notification procedure](../docs/azure-advanced-deployment.md#legacy-notification-publisher-on-an-existing-deployment)
-is only for retaining an already-running split-layout prototype.
-It requires the constrained group-scoped role-assignment permissions described
+Mortgage API settings. Either clean creation action provisions the
+publisher and worker directly. It requires the constrained group-scoped role-assignment permissions described
 in the [deployment guide](../docs/azure-advanced-deployment.md#one-time-github-deployment-permission).
 
 The example parameters file is illustrative; it does not run the required

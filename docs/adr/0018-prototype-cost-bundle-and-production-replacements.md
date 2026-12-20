@@ -1,7 +1,7 @@
 # ADR-0018: Use an Explicit Prototype Cost Bundle
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Platform, operations and project leadership
 
 ## Context

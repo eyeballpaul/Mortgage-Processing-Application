@@ -42,13 +42,11 @@ Eligibility, Notifications, User Interfaces and Hosting. These are solution fold
 navigation; the individual project folders remain at the repository root.
 In the User Interfaces group, the customer and staff web projects are
 [PD.Mortgages.Customer.Web](PD.Mortgages.Customer.Web/) and
-[PD.Mortgages.Staff.Web](PD.Mortgages.Staff.Web/).
-The customer project's assembly and source namespace are
-`PD.Mortgages.Customer.Web`; its `mortgage_web_requests_total` request counter
-and Azure app and image names are unchanged. See the
-[project grouping](docs/architecture.md#project-grouping) for what each group contains.
-The Aspire host is now [PD.AppHost](PD.AppHost/); its user-secrets ID is
-unchanged, so existing local settings remain available under the same account.
+[PD.Mortgages.Staff.Web](PD.Mortgages.Staff.Web/). Shared host defaults live
+in [PD.ServiceDefaults](PD.ServiceDefaults/) and the integration event contract
+in [PD.Mortgages.Events](PD.Mortgages.Events/). See the
+[project grouping](docs/architecture.md#project-grouping) for what each group
+contains. The Aspire host is [PD.AppHost](PD.AppHost/).
 
 ## Architecture
 
@@ -95,7 +93,7 @@ or finances require a fresh indicative assessment, product check and staff
 confirmation. Customers see the current details and correction notice when
 they return; no automatic correction notification is sent. See the
 [staff correction workflow](docs/components/apps/staff-web.md#correcting-submitted-details)
-and [ADR-0023](docs/adr/0023-submitted-application-corrections.md).
+and [ADR-0022](docs/adr/0022-submitted-application-corrections.md).
 
 Starting or restarting a customer application requires an anti-forgery-protected POST and is limited to five attempts per observed remote address per ten minutes per web replica. Each web replica also limits dynamic requests to 300 per minute, excluding liveness and readiness probes. Behind a reverse proxy, observed addresses may be shared or untrusted; the replica-wide limit is shared by all visitors and can deny legitimate requests. These in-process limits are basic demo safeguards, not a WAF or distributed abuse-prevention boundary; use a trusted edge rate limiter for production.
 
@@ -181,11 +179,8 @@ cover saved journey stages, submissions, document reviews and correction
 review states.
 See the [scenario and setup guide](docs/components/apps/mortgage-api.md#fictional-demo-applications).
 
-**Replacement:** the first startup of this version retires the previous 12
-seeded applications, including edits and uploaded documents on those examples.
-Audit entries are retained and document removal runs asynchronously. Other
-applications are unaffected. New examples are not overwritten on later starts,
-and deleted examples are not recreated. Seeding is enabled only by prototype
+Seeding is idempotent: examples are not overwritten on later starts, and
+deleted examples are not recreated. Seeding is enabled only by prototype
 configuration, not the API defaults. Local SQL and document files persist
 independently; deleting a SQL volume does not delete local document files.
 
@@ -496,61 +491,45 @@ Deployments are incremental: clearing `alertEmail` later does not remove a previ
 
 ### Database migrations
 
-Each database has a separate EF Core migration history:
+Each database has its own EF Core migration history, consisting of a single
+`InitialCreate` migration that creates the current schema:
 
 | Database | Migration project | Owned data | Local migration runner |
 | --- | --- | --- | --- |
 | `mortgages` | [PD.Mortgages.Infrastructure](PD.Mortgages.Infrastructure/Persistence/Migrations) | Applications, tombstones, audit and outbox | Mortgage API |
 | `products` | [PD.Products.Infrastructure](PD.Products.Infrastructure/Persistence/Migrations) | Product catalog and seed data | Products API |
 | `customer-sessions` | [PD.Mortgages.CustomerSessions](PD.Mortgages.CustomerSessions/Migrations) | Distributed customer session cache | Customer web app |
-| `notifications` | [PD.Notifications.Persistence](PD.Notifications.Persistence/Migrations) | Simulated notification deduplication | Worker when the local emulator is enabled |
+| `notifications` | [PD.Notifications.Persistence](PD.Notifications.Persistence/Migrations) | Simulated notification deduplication and email delivery state | Worker when the local emulator is enabled |
 
-The session cache does not exist in the mortgage database. The Azure bootstrap job applies all four migrations with its admin identity during creation, a planned bootstrap, or a separate manual run; runtime identities have only the required data roles. Migration histories remain independent and are not copied.
+The session cache does not exist in the mortgage database. The Azure bootstrap
+job creates the SQL users, applies all four migrations with its admin identity
+during creation, a planned bootstrap, or a separate manual run, and grants the
+publisher identity `SELECT` and `UPDATE` on `dbo.MortgageOutbox`; runtime
+identities have only the required data roles.
 
-The mortgage migration `20261220220308_ProjectOwnerIdAndDropSimulatedNotifications`
-adds an indexed, binary-collated `OwnerId` column to `MortgageApplications`,
-backfills it from each live snapshot, and drops the legacy
-`SimulatedNotifications` table from the mortgage database; the bootstrap job no
-longer copies historical rows to the notifications database. Apply the previous
-bootstrap first if an existing mortgage database still holds uncopied rows.
-The migration `20261220213527_GenericMortgageOutbox` renames
-`SubmissionOutbox` to `MortgageOutbox`, adds `EventType` and `Payload` columns,
-backfills both for existing rows and relaxes the unique application index.
-Existing pending rows publish unchanged. On 20 December 2026 the migration was
-applied to a fresh disposable SQL Server database and to a database holding a
-pre-migration outbox row, whose backfilled payload was read back by the
-message contract. The earlier migration `20261219210427_StaffActorDisplayNames` adds a nullable
-audit display-name column; it does not backfill names. Existing records remain
-readable after migration. On 19 December 2026, the migration model and generated
-SQL were checked and the migrations were applied to a fresh disposable SQL
-Server database. The audit-name migration was also applied to the preceding
-schema with an existing audit entry, which remained readable. Review the
-rollout and rollback plan before deployment; this local test is not a live
-Azure migration. Do not use a shared or live server for tests that create and
-delete databases.
+The mortgage schema stores each application as a JSON snapshot with projected
+columns for status, owner (indexed, binary collation), staff creator, applicant
+name and email, version, activity and tombstone timestamps. Audit entries and
+outbox rows live in their own tables and are written in the same transaction as
+the application. The disposable SQL integration tests apply the migrations to a
+fresh SQL Server database on every run; they must not target a shared or live
+server.
 
-The original three migration histories were reset for a fresh deployment. Existing
-databases with previous histories cannot apply these initial migrations over
-their existing tables; the reset itself does not delete or update data.
-For **disposable local data only**:
+To recreate the local databases (**disposable local data only**):
 
-1. Stop Aspire with **Ctrl+C**. If any data must be retained, stop here and
-   plan a tested backup and migration instead.
+1. Stop Aspire with **Ctrl+C**. If any data must be kept, stop here and plan a
+   backup instead.
 2. In your SQL administration tool, verify that you are connected to the
    local Docker SQL server, not Azure or another shared server.
-3. Confirm the three database names: `mortgages`, `products` and
-   `customer-sessions`. Dropping them permanently deletes their data, audit
+3. Confirm the database names: `mortgages`, `products`, `customer-sessions`
+   and `notifications`. Dropping them permanently deletes their data, audit
    history and sessions. Do not delete the shared SQL volume or unrelated
    databases.
-4. Drop only those three databases, then restart Aspire. The apps recreate
-   them and seed products. Anonymous customers cannot recover drafts without
-   their original session.
+4. Drop only those databases, then restart Aspire. The apps recreate them and
+   seed products. Anonymous customers cannot recover drafts without their
+   original session.
 
-The successful prototype deployment does not validate this reset against
-databases with previous migration histories. Do not apply it to an existing
-Azure database without a data migration plan.
-
-Future schema changes must use expand-and-contract migrations: first deploy a schema compatible with both the current and new app revisions, then deploy the new code, and remove old columns only after old revisions are retired. The planned release runs bootstrap before apps when bootstrap inputs change or its baseline is unverified; an incompatible migration can break the old revision and make an image rollback unsafe. Review migration and snapshot JSON compatibility before every deployment.
+Schema changes must use expand-and-contract migrations: first deploy a schema compatible with both the current and new app revisions, then deploy the new code, and remove columns only after the revisions that use them are retired. The planned release runs bootstrap before apps when bootstrap inputs change or its baseline is unverified; an incompatible migration can break the old revision and make an image rollback unsafe. Review migration and snapshot JSON compatibility before every deployment.
 
 ### Restore exercise
 

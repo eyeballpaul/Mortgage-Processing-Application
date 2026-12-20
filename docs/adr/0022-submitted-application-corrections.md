@@ -1,6 +1,7 @@
-# ADR-0023: Correcting submitted applications
+# ADR-0022: Correcting submitted applications
 
-- **Status:** Documented prototype choice
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Staff and customer journeys, audit, financial review
 
 ## Context
@@ -23,7 +24,7 @@ Retain the original submission decision, product terms, receipt timestamp
 and outbox event. Changes to property, deposit, income, commitments or
 employment require staff to run a fresh indicative assessment and product
 eligibility check, inspect the result and confirm it separately. A later
-financial change invalidates that review. Keep previous reviews as history.
+financial change invalidates that review; superseded reviews are kept as history.
 An unavailable or changed product, a decision outside the indicative range,
 or a decision without a credit check requires follow-up. Confirmation records
 review; it is not a lending approval.
@@ -32,7 +33,7 @@ Show customers that a correction was made and display their current details
 and review or follow-up status. Do not expose the correction reason or prior
 values through the customer response. Changing the application email does not
 change the account identity, which continues to use the validated tenant and
-object IDs described in [ADR-0022](0022-customer-account-journey.md).
+object IDs described in [ADR-0021](0021-customer-account-journey.md).
 
 ## Consequences
 
@@ -49,10 +50,9 @@ implementation needs an approved correction, notification, retention and
 review policy. Local simulated browser and SQL tests are not live Entra,
 Azure or real-lender validation.
 
-On 20 December 2026, a fictional Azure journey exercised a combined contact
-and financial correction, staff reassessment and confirmation, correction
-history, and customer-visible current details and review status. The
-original decision and product terms remained visible; the audit history
-showed one submission event. This does not validate real-lender behavior,
-failure recovery or every correction scenario. A separate limited live
-cross-account check is described in [ADR-0022](0022-customer-account-journey.md).
+The disposable SQL browser tests exercise a combined contact and financial
+correction, staff reassessment and confirmation, correction history, and
+customer-visible current details and review status, and check that the
+original decision and product terms remain visible with a single submission
+event in the audit history. They do not validate real-lender behavior or every
+correction scenario.

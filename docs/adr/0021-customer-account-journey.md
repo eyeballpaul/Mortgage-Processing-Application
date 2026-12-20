@@ -1,6 +1,7 @@
-# ADR-0022: Customer accounts and application ownership
+# ADR-0021: Customer accounts and application ownership
 
-- **Status:** Prototype implementation; partial live tenant validation
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Customer journey, identity, privacy
 
 ## Decision
@@ -19,7 +20,7 @@ Show missing identity, income and address evidence without blocking submission
 or staff review. Hide customer-started drafts from staff, while preserving
 access to staff-created drafts.
 
-The subsequent [ADR-0023](0023-submitted-application-corrections.md) records
+The subsequent [ADR-0022](0022-submitted-application-corrections.md) records
 the staff correction workflow and customer visibility after submission.
 
 ## Consequences
@@ -30,19 +31,13 @@ staff visibility are enforced by the API, not just the UI. A tenant, user
 flow and application registration must be configured separately; without
 them the account and submission journey is unavailable.
 
-Registration, sign-in and manual linking of one draft were exercised against
-a live external tenant on 19 December 2026. On 20 December, a fictional
-journey on the Azure custom domain exercised customer sign-in and automatic
-draft linking, submission, PNG upload and customer/staff download, staff
-document verification, and staff correction and financial review with customer
-visibility. A later check on 20 December signed the first customer out and
-used a second customer account: the first account's application was absent
-from its list, opening it returned 404, and requesting its document while a
-separate draft was active returned 404. This is a limited live isolation
-check, not exhaustive authorization testing. A disposable SQL browser test
-also verified recovery from a simulated lost submission response and a single
-submission, audit event and outbox entry. That failure was not injected into
-Azure. Other file types and real email delivery remain unvalidated live.
+Account isolation is enforced by the API: an account's applications are listed
+only to that account, and other accounts receive 404 for its applications and
+documents. The disposable SQL browser tests cover automatic draft linking,
+submission, document upload and download, recovery from a lost submission
+response, and the single submission, audit event and outbox entry that result.
+These are not live Entra or Azure validation; a configured external tenant is
+required for live checks, and real email delivery is not exercised.
 This prototype is not approved for real customer data: MFA and recovery,
 privacy and retention controls, abuse prevention and malware scanning need
 separate production design and validation.

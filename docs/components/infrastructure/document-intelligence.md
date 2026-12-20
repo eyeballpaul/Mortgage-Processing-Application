@@ -48,10 +48,9 @@ results, uploads each training PDF and its `.ocr.json` result, and trains the
 custom classifier. It evaluates the six holdouts before writing the readiness
 marker. If the classifier exists with a matching readiness marker, the script
 skips training and evaluation. If it exists without a readiness marker, it
-evaluates it against the current fictional holdouts. New readiness markers
-record the confidence threshold. Markers for the previous 0.70 threshold and
-legacy markers, which required 0.85, remain valid because they are stricter
-than the current 0.65 threshold. Other mismatched markers require operator review.
+evaluates it against the current fictional holdouts. The readiness marker
+records the classifier, sample fingerprint and the 0.65 confidence threshold;
+a marker that does not match all three requires operator review.
 
 The training account stores sample PDFs, OCR JSON, a readiness marker and a
 pending marker. A pending marker without a matching ready marker blocks

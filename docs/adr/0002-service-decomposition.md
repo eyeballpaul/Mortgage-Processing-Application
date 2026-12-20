@@ -1,7 +1,7 @@
 # ADR-0002: Separate Mortgage, Product, Eligibility and Notification Responsibilities
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Domain and platform engineering
 
 ## Context
@@ -13,9 +13,8 @@ The prototype contains four different business concerns:
 3. Stateless indicative eligibility decisions.
 4. Asynchronous notification processing.
 
-A single process could have served all of these initially, but the repository
-needs to demonstrate independent deployment, authorization and scaling
-boundaries.
+A single process could serve all of these, but the repository needs to
+demonstrate independent deployment, authorization and scaling boundaries.
 
 ## Decision
 
@@ -25,7 +24,8 @@ Deploy these responsibilities in separate services or applications:
   submission state;
 - the Products API owns product data and catalog versions;
 - the Eligibility API owns stateless demonstration eligibility rules;
-- the Outbox Publisher reads mortgage outbox records and wakes or publishes;
+- the Outbox Publisher leases pending mortgage outbox rows and publishes them
+  to the notifications queue;
 - the Notifications Worker consumes notification messages and records or sends
   notification results.
 
@@ -39,9 +39,9 @@ Separating the services demonstrates independent ownership and allows the
 notification and eligibility paths to evolve without making the web apps own
 domain implementation details.
 
-The Mortgage API remains the aggregate owner for a mortgage submission. It
-invokes Products and Eligibility as supporting services and validates versions
-before committing a result or submission.
+The Mortgage API is the aggregate owner for a mortgage submission. It invokes
+Products and Eligibility as supporting services and validates versions before
+committing a result or submission.
 
 Eligibility is deliberately stateless. It receives only the minimum sample
 inputs and a distinct service key, while Mortgage stores the saved decision,
@@ -87,4 +87,3 @@ surface.
 The service separation is not a claim that these deployables are independently
 scalable or resilient in Azure today. Their live scale behavior and production
 capacity need separate validation.
-

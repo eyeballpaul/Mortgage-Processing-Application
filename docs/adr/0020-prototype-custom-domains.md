@@ -1,60 +1,63 @@
-# ADR-0020: Delegate a Prototype DNS Subdomain
+# ADR-0020: Manage Prototype Public DNS in Cloudflare with Managed Certificates
 
-- **Status:** Superseded for DNS hosting by [ADR-0021](0021-cloudflare-prototype-dns.md).
-- **Recorded:** 2026-12-15
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Azure platform, deployment, security and operations
 
 ## Context
 
-This ADR records the original Azure DNS decision. The current implementation
-uses the parent Cloudflare zone instead of delegating a public Azure DNS zone.
-
 The two prototype web apps need stable, understandable HTTPS hostnames even
 when the Container Apps environment is destroyed and recreated. The parent
-domain may be used for other purposes, so the prototype must not take over its
-DNS. The project already uses a retained resource group and guarded,
-cost-conscious create/delete workflows.
+domain is served by Cloudflare nameservers and is used for other purposes, so
+the prototype must not take over its DNS or require a separate billable zone.
+The project uses a retained resource group and guarded, cost-conscious
+create/delete workflows.
 
 ## Decision
 
-Delegate a dedicated prototype subdomain from the parent DNS provider to a
-persistent Azure DNS public zone in the retained prototype resource group.
-Use `apply` and `staff` CNAMEs directly to the respective generated Container
-App hostnames, plus the required `asuid` TXT verification records. Request
-Container Apps managed certificates. Keep generated hostnames available and
-register the staff custom-domain OIDC callbacks without removing other
-registration settings.
+Manage the prototype's `apply` and `staff` CNAMEs and their `asuid` TXT
+verification records in the parent Cloudflare zone. Keep CNAMEs DNS-only so
+they point directly to the generated Container App hostnames, and use Azure
+Container Apps managed certificates. Create and Deploy reconcile these records
+and bindings; Delete removes owned prototype records and callbacks but leaves
+the parent zone and unrelated records intact. Generated hostnames remain
+available, and the staff custom-domain OIDC callbacks are registered without
+removing other registration settings.
 
-The setup workflow creates or verifies the zone; the registrar delegation is a
-one-time manual action. Create and reconciliation manage the app records and
-bindings. Normal delete removes owned app records and callbacks before
-removing the apps, while retaining the zone and delegation. It refuses
-unrecognized or changed records. Web app template updates preserve existing
-bindings.
+Use a parent-zone DNS Edit token stored as a GitHub repository secret.
+Automation checks exact names, ownership comments and current values, and
+stops on conflicts instead of adopting records. Deployment workflows serialize
+with each other. Record checks and subsequent mutations are not atomic against
+external writers; avoid concurrent manual DNS changes.
 
 ## Consequences
 
-The hostnames can survive app recreation without moving the whole parent
-domain, and the managed certificates avoid a separate certificate purchase.
-The DNS zone and queries incur ongoing charges after prototype deletion.
-Delegation, DNSSEC and CAA settings require operator care; loss of the zone can
-change its nameservers and require a parent DNS update. Certificate issuance
-and renewal depend on the provider's public validation requirements and must
-be monitored. Cold scale-to-zero behavior during renewal remains unverified.
-
-The path has mock tests but has not been validated live. Custom names do not
-add a WAF, private origin, stronger staff access controls, or production
-availability. The [runbook](../components/infrastructure/public-dns.md)
-describes the operational prerequisites and production work.
+- The prototype hostnames survive app recreation without a separate billable
+  Azure public DNS zone. The parent Cloudflare zone and any applicable provider
+  or domain-registration costs remain.
+- The token can edit DNS across the parent zone, even though the automation
+  limits its own operations to four names. Workflow access and the token must
+  be protected.
+- Public DNS, CAA, certificate issuance and renewal remain operational
+  dependencies. DNS propagation and negative caching can delay deployment.
+- Record creation and cleanup, managed certificates and staff sign-in on the
+  custom names require live verification. Cold scale-to-zero behavior during
+  certificate renewal is unverified.
+- Custom names do not add a WAF, private origin, stronger staff access
+  controls or production availability. The
+  [runbook](../components/infrastructure/public-dns.md) describes the
+  operational prerequisites and production work.
 
 ## Alternatives
 
+- **Delegate a prototype subdomain to an Azure public DNS zone:** isolates the
+  prototype's records but adds a retained, billed zone and a one-time registrar
+  delegation.
+- **Edit parent DNS manually:** avoids an API token in GitHub but makes
+  repeated deployment and cleanup error-prone and leaves dangling records.
 - **Use generated Azure hostnames:** cheaper and simpler, but not stable across
   environment recreation or as easy to communicate.
-- **Manage each record manually at the registrar:** avoids a separate Azure
-  DNS zone but makes repeated create/delete error-prone and leaves dangling
-  records unless manually cleaned up.
 - **Move the whole parent zone to Azure:** unnecessary for the prototype and
   risks affecting unrelated uses of the domain.
-- **Use a production edge and purchased certificates now:** more control, but
+- **Use a production edge and purchased certificates:** more control, but
   extra cost and operational complexity outside the fictional-data prototype.

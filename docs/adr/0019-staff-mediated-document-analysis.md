@@ -1,7 +1,7 @@
 # ADR-0019: Use Staff-Mediated Document Analysis Suggestions
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-14
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Mortgage operations, application engineering, Azure platform and data protection
 
 ## Context

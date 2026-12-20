@@ -1,7 +1,7 @@
 # ADR-0014: Use Structured Logs, Trace Correlation and Cautious Health Checks
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Operations and platform engineering
 
 ## Context

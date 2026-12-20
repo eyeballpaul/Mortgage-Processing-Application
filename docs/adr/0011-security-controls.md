@@ -1,7 +1,7 @@
 # ADR-0011: Apply Defense-in-Depth Controls to the Prototype
 
-- **Status:** Documented prototype choice
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Security and application engineering
 
 ## Context

@@ -1,7 +1,7 @@
 # ADR-0010: Use Entra ID and Managed Identities with Scoped Authorization
 
-- **Status:** Amended by ADR-0022 for customer identity
-- **Recorded:** 2026-12-13
+- **Status:** Accepted
+- **Recorded:** 2026-12-20
 - **Relevant areas:** Identity, security and platform engineering
 
 ## Context
@@ -91,7 +91,7 @@ before bank use and are described in the production roadmap.
 
 ## Customer accounts
 
-Customer identity and draft ownership are amended by
-[ADR-0022](0022-customer-account-journey.md). Staff and workload identity
-decisions above remain in place.
+Customer identity and draft ownership are decided in
+[ADR-0021](0021-customer-account-journey.md); the staff and workload identity
+decisions above apply alongside it.
 

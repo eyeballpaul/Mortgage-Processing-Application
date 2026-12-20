@@ -67,15 +67,12 @@ workflow also accepts the variable. Locally, set
 environment running Aspire before starting it. Neither value is a password;
 never put credentials in configuration files or chat.
 
-**Replacement:** on first startup this version retires the previous 12 seeded
-applications, including any edits and documents on those examples. Their audit
-entries are retained, and document cleanup runs asynchronously. Unrelated
-applications are unaffected. New examples and deleted-example tombstones are
+The seed is idempotent: existing examples and deleted-example tombstones are
 not overwritten or recreated. If active customer examples already belong to a
 different account, startup fails instead of transferring ownership; restore
-the original configuration or deliberately reset the demo data before
+the original configuration or deliberately remove the demo data before
 changing accounts. Removing the setting does not remove existing customer
-examples. Normal draft-retention rules still apply.
+examples. Normal draft-retention rules apply to seeded drafts.
 
 A SQL application lock serializes replicas. A partial write is retried only
 when the stored PDF matches; a conflicting PDF stops startup without
@@ -136,8 +133,8 @@ signed-in account derived from validated customer tenant and object IDs.
   customer uploads are not permitted before submission
 - Customer-started drafts are hidden from staff until submission
 - Audit entries use validated actor and identity claims; staff display names,
-  when present in the access token, are retained as historical snapshots.
-  Authorization continues to use the stable actor ID, never the display name.
+  when present in the access token, are stored as point-in-time snapshots.
+  Authorization uses the stable actor ID, never the display name.
 - Document uploads validate type and size
 - Document review and verification require staff access; edits clear verification
 - Review audit entries do not include document values
@@ -156,7 +153,7 @@ product eligibility check followed by explicit staff confirmation. A further
 financial correction invalidates the current review. The original decision,
 submitted product terms, submission receipt time and submission outbox event
 are preserved. A confirmed review can still require follow-up; it is not an
-approval. See [ADR-0023](../../adr/0023-submitted-application-corrections.md).
+approval. See [ADR-0022](../../adr/0022-submitted-application-corrections.md).
 
 Staff can add and review documents after submission without changing the
 submission receipt timestamp. Staff can request classification and extraction
@@ -234,8 +231,8 @@ reconciliation mechanism for pending outbox events.
 - SQL and wake-up delivery are not atomic
 - The hourly recovery job retries pending events after a lost wake-up; failed
   jobs, outages and leases can delay recovery and require intervention.
-- Existing submitted applications are not backfilled
-- Historical submitted records remain readable without reconstructing old terms
+- Submitted records remain readable without reconstructing product terms;
+  the submitted product terms are stored in the application snapshot
 
 ## Runbook
 
