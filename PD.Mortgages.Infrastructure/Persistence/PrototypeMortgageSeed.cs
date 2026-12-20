@@ -21,11 +21,23 @@ public static class PrototypeMortgageSeed
         new(13, true, 0), new(14, true, 1), new(15, true, 2),
         new(16, true, 3), new(17, true, 4), new(18, true, 5),
         new(19, true, 6), new(20, true, 7), new(21, true, 7, 1),
-        new(22, true, 7, 2, true), new(23, true, 7, 3, true, true)
+        new(22, true, 7, 2, true), new(23, true, 7, 3, true, true),
+        new(24, false, 7, Correction: CorrectionCase.Contact),
+        new(25, false, 7, 1, Correction: CorrectionCase.Pending),
+        new(26, false, 7, 2, true, Correction: CorrectionCase.Assessed),
+        new(27, false, 7, 3, true, true, CorrectionCase.FollowUp),
+        new(28, false, 7, 3, true, true, CorrectionCase.Confirmed),
+        new(29, true, 7, Correction: CorrectionCase.Contact),
+        new(30, true, 7, 1, Correction: CorrectionCase.Pending),
+        new(31, true, 7, 2, true, Correction: CorrectionCase.Assessed),
+        new(32, true, 7, 3, true, true, CorrectionCase.Confirmed),
+        new(33, true, 7, 3, true, true, CorrectionCase.FollowUp)
     ];
 
+    private enum CorrectionCase { None, Contact, Pending, Assessed, Confirmed, FollowUp }
+
     private sealed record SeedCase(int Index, bool Customer, int Step, int Documents = 0,
-        bool Reviewed = false, bool Verified = false);
+        bool Reviewed = false, bool Verified = false, CorrectionCase Correction = CorrectionCase.None);
 
     public static string? CustomerAccountId(string? tenant, string? customer)
     {
@@ -186,13 +198,38 @@ public static class PrototypeMortgageSeed
         if (item.Step >= 7)
             application.Submit();
 
-        return MortgageApplication.Rehydrate(ApplicationId(index), application.Version, application.OwnerId,
+        application = MortgageApplication.Rehydrate(ApplicationId(index), application.Version, application.OwnerId,
             application.CreatedAtUtc, application.UpdatedAtUtc, application.Status, application.FirstName,
             application.LastName, application.Email, application.PhoneNumber, application.PropertyValue,
             application.Deposit, application.AnnualIncome, application.MonthlyCommitments, application.EmploymentType,
             application.CreditCheckConsent, application.ConsentsRecorded, application.DecisionInPrinciple,
             application.SelectedProductId, application.SelectedProduct, application.Documents, application.AuditTrail,
             application.CreatedByEmployeeId, application.ConsentHistory, application.SubmissionKey, application.SubmissionExpectedVersion);
+        if (item.Correction == CorrectionCase.None)
+            return application;
+
+        var values = new ApplicationCorrectionValues(
+            $"Demo{index:00}", "Applicant", $"demo{index:00}@example.invalid", $"+44 7700 900{index:000}",
+            property, deposit, income, index * 75m, (EmploymentType)((index - 1) % 4));
+        var correctedIncome = Math.Max(income + 5_000m, Math.Ceiling((property - deposit) / 4.5m));
+        application.CorrectSubmittedDetails(item.Correction == CorrectionCase.Contact
+                ? values with { PhoneNumber = "+44 7700 900999" }
+                : values with { AnnualIncome = correctedIncome },
+            "Fictional correction for demonstration", Actor, "Fictional staff");
+        if (item.Correction is CorrectionCase.Contact or CorrectionCase.Pending)
+            return application;
+
+        var eligible = item.Correction != CorrectionCase.FollowUp;
+        var decision = new DecisionInPrincipleResult(
+            application.CreditCheckConsent ? DecisionInPrincipleOutcome.WithinIndicativeRange :
+                DecisionInPrincipleOutcome.CreditCheckNotSelected,
+            property - deposit, application.CreditCheckConsent ? correctedIncome * 4.5m : null,
+            DateTime.UtcNow, "fictional-demo-review");
+        application.RecordFinancialCorrectionReview(decision, eligible,
+            eligible ? application.SelectedProduct : null, Actor, "Fictional staff");
+        if (item.Correction is CorrectionCase.Confirmed or CorrectionCase.FollowUp)
+            application.ConfirmFinancialCorrectionReview(Actor, "Fictional staff");
+        return application;
     }
 
     private static async Task RetireLegacySeedsAsync(MortgageDbContext db, CancellationToken cancellationToken)

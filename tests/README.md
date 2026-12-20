@@ -45,7 +45,10 @@ also outside the solution and are not run by the main CI workflow. They should
 not be counted as verified coverage: the database project contains placeholder
 context setup, while other standalone tests require separate validation against
 current contracts and safely configured targets. Existing solution tests do
-cover selected authorization, API, domain and SQL migration behavior.
+cover selected authorization, API, domain and SQL migration behavior. The
+disposable SQL migration fixture includes a legacy application snapshot and a
+customer-owned corrected submission with documents, audit and outbox data; it
+checks that these remain usable after the staff display-name migration.
 
 ## Load tests
 

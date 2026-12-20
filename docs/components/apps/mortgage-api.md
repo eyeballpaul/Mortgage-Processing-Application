@@ -38,16 +38,21 @@ template, the API seeds these fictional examples before accepting requests:
 
 | Journey | Examples |
 | --- | --- |
-| Staff | 12: seven drafts at successive saved stages, one selected-product draft with a document, and four submissions |
-| Customer | Optional 11: seven drafts at successive saved stages and four submissions, owned by one configured test account |
+| Staff | 17: seven drafts at successive saved stages, one selected-product draft with a document, four original submissions and five correction examples |
+| Customer | Optional 16: seven drafts at successive saved stages, four original submissions and five correction examples, owned by one configured test account |
 
 The stages run from an empty draft through property, applicant, finances,
-consent, decision and product selection. The four submitted cases in each
+consent, decision and product selection. The four original submitted cases in each
 journey have respectively no documents, an unclassified document, reviewed
-documents, and verified documents. Staff can also upload before submission.
+documents, and verified documents. The five additional submissions in each
+journey demonstrate a contact correction, pending financial review, an
+assessment awaiting confirmation, a confirmed review and a confirmed review
+requiring follow-up. Correction histories are fictional; document details may
+reflect the values before correction. Staff can also upload before submission.
 Customer drafts are private to the configured account; staff can see the
 submitted customer cases. Seed reviews and verification are simulated, and no
-AI calls or submission notifications are generated.
+AI calls or submission notifications are generated. These examples cannot
+simulate a lost submission response or real identity-provider claims.
 
 To enable the customer examples, configure customer sign-in as described in
 the [customer guide](customer-web.md#configure-customer-sign-in). In Azure set

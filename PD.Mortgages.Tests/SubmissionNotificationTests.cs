@@ -4,6 +4,8 @@ extern alias OutboxPublisher;
 
 using System.Runtime.CompilerServices;
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -586,21 +588,66 @@ public sealed class SubmissionNotificationTests
         }.ConnectionString;
         var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connection).Options;
         await using var db = new MortgageDbContext(options);
-        var applicationId = Guid.NewGuid();
+        const string customerAccount = "account:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+        var seedRepository = new InMemoryMortgageApplicationRepository();
+        await PrototypeMortgageSeed.SeedAsync(seedRepository, new InMemoryMortgageDocumentStorage(),
+            new HashSet<Guid>(), customerAccount);
+        var examples = await seedRepository.SearchAsync(null, null, 1, 100);
+        var corrected = examples.Applications.Single(application => application.OwnerId == customerAccount &&
+            application.FinancialReview is { ConfirmedAtUtc: not null } && !application.FinancialReviewFollowUpRequired);
+        var legacy = examples.Applications.First(application => application.CreatedByEmployeeId is not null &&
+            application.Status == ApplicationStatus.Submitted && application.Corrections.Count == 0 &&
+            application.Documents.Count > 0);
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var legacySnapshot = JsonSerializer.SerializeToNode(MortgageApplicationSnapshot.FromDomain(legacy), jsonOptions)!.AsObject();
+        legacySnapshot.Remove("createdByEmployeeName");
+        legacySnapshot.Remove("corrections");
+        legacySnapshot.Remove("financialReviewRequired");
+        legacySnapshot.Remove("financialReview");
+        legacySnapshot.Remove("previousFinancialReviews");
+        var correctedJson = JsonSerializer.Serialize(MortgageApplicationSnapshot.FromDomain(corrected), jsonOptions);
+        var eventId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         try
         {
             await db.GetService<IMigrator>().MigrateAsync("20261127023617_SubmissionNotifications");
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO MortgageApplications
-                    (Id, Version, IdSearchText, Status, UpdatedAtUtc, LastActivityAtUtc, SnapshotJson)
-                VALUES ({applicationId}, 1, {applicationId.ToString()}, {"Submitted"}, {now}, {now}, {"{}"})
-                """);
+            foreach (var application in new[] { legacy, corrected })
+            {
+                var json = application.Id == legacy.Id ? legacySnapshot.ToJsonString(jsonOptions) : correctedJson;
+                await db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO MortgageApplications
+                        (Id, Version, IdSearchText, Status, UpdatedAtUtc, LastActivityAtUtc,
+                         CreatedByEmployeeId, FirstName, LastName, Email, SnapshotJson)
+                    VALUES ({application.Id}, {application.Version}, {application.Id.ToString()}, {"Submitted"},
+                        {application.UpdatedAtUtc}, {now}, {application.CreatedByEmployeeId}, {application.FirstName},
+                        {application.LastName}, {application.Email}, {json})
+                    """);
+            }
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO MortgageApplicationAuditEntries (ApplicationId, RecordedAtUtc, ActorId, Action)
-                VALUES ({applicationId}, {now}, {"staff-id"}, {"Application submitted"})
+                VALUES ({corrected.Id}, {now}, {"staff-id"}, {"Application submitted"})
+                """);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO SubmissionOutbox (Id, ApplicationId, OccurredAtUtc)
+                VALUES ({eventId}, {corrected.Id}, {now})
                 """);
             await db.Database.MigrateAsync();
+            var repository = new SqlMortgageApplicationRepository(db);
+            var restoredLegacy = await repository.GetByIdAsync(legacy.Id);
+            Assert.NotNull(restoredLegacy);
+            Assert.Empty(restoredLegacy.Corrections);
+            Assert.Equal(legacy.Documents.Count, restoredLegacy.Documents.Count);
+            var restored = await repository.GetByIdAsync(corrected.Id);
+            Assert.NotNull(restored);
+            Assert.Equal(customerAccount, restored.OwnerId);
+            Assert.Equal(corrected.DecisionInPrinciple, restored.DecisionInPrinciple);
+            Assert.Equal(corrected.SelectedProduct, restored.SelectedProduct);
+            Assert.Equal(corrected.FinancialReview, restored.FinancialReview);
+            Assert.Equal(corrected.Corrections.Single(), restored.Corrections.Single());
+            Assert.Equal(corrected.Documents.Count, restored.Documents.Count);
+            Assert.Single(await repository.FindByOwnerAsync(customerAccount));
+            Assert.Equal(eventId, (await db.SubmissionOutbox.SingleAsync()).Id);
+
             var entry = await db.AuditEntries.SingleAsync();
             Assert.Equal("staff-id", entry.ActorId);
             Assert.Equal("Application submitted", entry.Action);
@@ -609,6 +656,16 @@ public sealed class SubmissionNotificationTests
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
             Assert.Equal("Staff name", (await db.AuditEntries.SingleAsync()).ActorDisplayName);
+
+            var changed = restored.Corrections.Single().After with { PhoneNumber = "+44 7700 900998" };
+            restored.CorrectSubmittedDetails(changed, "Fictional contact update", "staff-id", "Staff name");
+            await repository.UpdateAsync(restored);
+            var resaved = await repository.GetByIdAsync(corrected.Id);
+            Assert.NotNull(resaved);
+            Assert.Equal(2, resaved.Corrections.Count);
+            Assert.Equal(corrected.FinancialReview, resaved.FinancialReview);
+            Assert.Equal(corrected.Documents.Count, resaved.Documents.Count);
+            Assert.Equal(eventId, (await db.SubmissionOutbox.SingleAsync()).Id);
         }
         finally
         {

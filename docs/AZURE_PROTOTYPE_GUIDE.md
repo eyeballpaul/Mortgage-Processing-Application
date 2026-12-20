@@ -80,8 +80,8 @@ registration settings. When configured, it also removes the two prototype
 custom-domain callbacks. Older callbacks from previous deployments must be
 reviewed separately.
 
-The prototype Mortgage API seeds 12 fictional staff applications and, when a
-test customer is configured, 11 customer applications. **The first startup of
+The prototype Mortgage API seeds 17 fictional staff applications and, when a
+test customer is configured, 16 customer applications. **The first startup of
 this version retires the previous 12 seeded examples, including edits and
 documents:** audit entries are retained and document cleanup is asynchronous.
 Unrelated applications are unaffected. New examples and tombstones are not
