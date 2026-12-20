@@ -129,8 +129,8 @@ jobs:
       - name: Build SQL integration tests
         run: dotnet build PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --configuration Release
 
-      - name: Run tests against disposable SQL Server
-        run: bash infra/tests/run-sql-integration.sh
+      - name: Run SQL and Service Bus emulator integration tests
+        run: bash infra/tests/run-sql-integration.sh --with-servicebus
 
   build-images:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'

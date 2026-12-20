@@ -374,30 +374,33 @@ processed if local notifications are enabled later. Close Aspire with Ctrl+C
 when finished. Unset the three `E2E_` variables after use. This interactive test
 is skipped by default and is not unattended GitHub CI coverage.
 
-GitHub CI runs the SQL integration tests against a temporary SQL Server
-container, including submission, notification storage, recovery, migration
-and fictional seed tests. The container image is pinned by digest. The container
-accepts the SQL Server license, binds only to the runner's loopback interface
-and is removed after the run. Its password is generated for that run; no Azure
-database or saved credential is used. The separate Service Bus emulator test
-is not part of this job.
+GitHub CI runs SQL integration tests, including submission, notification
+storage, recovery, migration and fictional seed tests, and an additional
+publisher-to-worker test through the Service Bus emulator. These use a
+temporary SQL Server and a dedicated emulator queue, not Azure or real email.
+Both container images are pinned by digest. Their published host ports bind
+only to the runner's loopback interface, and the containers are removed after
+the run; the SQL password is generated for that run.
 
-To run the same SQL checks locally, start Docker and run:
+To run the same checks locally, start Docker and run:
 
 ```bash
 dotnet build PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --configuration Release
-bash infra/tests/run-sql-integration.sh
+bash infra/tests/run-sql-integration.sh --with-servicebus
 ```
 
-This accepts the SQL Server container license and creates and removes a
-disposable container. Otherwise, SQL integration tests are skipped unless
-`MORTGAGE_TEST_SQL_CONNECTION` points to a **disposable** SQL Server whose
-login can create and delete databases. The tests create and delete uniquely
-named databases; do not point them at Azure or a server with important data.
-Never commit the connection string.
+This accepts the [SQL Server license](https://go.microsoft.com/fwlink/?LinkId=746388)
+and [Service Bus emulator license](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt).
+It creates and removes disposable containers and their dedicated network.
+Omit `--with-servicebus` to run only the SQL tests and accept only the SQL
+Server license.
 
-The additional emulator integration test is optional and is skipped unless
-both connection variables are set:
+To run the tests against separately configured services instead, SQL tests
+require `MORTGAGE_TEST_SQL_CONNECTION` to point to a **disposable** SQL
+Server whose login can create and delete databases. The tests create and
+delete uniquely named databases; do not point them at Azure or a server with
+important data. Never commit the connection string. The emulator test also
+requires `MORTGAGE_TEST_SERVICEBUS_CONNECTION`:
 
 1. Set up a **separate, disposable** SQL Server as described above and a
    **dedicated local emulator** with a `test-submission-notifications` queue.
@@ -414,7 +417,7 @@ both connection variables are set:
 3. From the repository root, run:
 
    ```bash
-   dotnet test --project PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --filter-class "PD.Mortgages.Tests.SubmissionNotificationTests"
+   dotnet test --project PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --filter-trait "Category=ServiceBusEmulator" --fail-skips on --zero-tests-policy strict
    ```
 
 4. Check the test summary, stop the dedicated test resources, and remove the

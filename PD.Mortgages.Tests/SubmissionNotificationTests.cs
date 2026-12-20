@@ -55,7 +55,7 @@ public sealed class SqlServerFactAttribute : FactAttribute, Xunit.v3.ITraitAttri
     public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => [new("Category", "SqlServer")];
 }
 
-public sealed class ServiceBusEmulatorFactAttribute : FactAttribute
+public sealed class ServiceBusEmulatorFactAttribute : FactAttribute, Xunit.v3.ITraitAttribute
 {
     public ServiceBusEmulatorFactAttribute(
         [CallerFilePath] string? sourceFilePath = null,
@@ -66,6 +66,8 @@ public sealed class ServiceBusEmulatorFactAttribute : FactAttribute
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MORTGAGE_TEST_SERVICEBUS_CONNECTION")))
             Skip = "Set disposable SQL and local Service Bus emulator connections to run this integration test.";
     }
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => [new("Category", "ServiceBusEmulator")];
 }
 
 public sealed class SubmissionNotificationTests
