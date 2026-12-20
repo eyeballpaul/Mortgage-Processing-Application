@@ -164,7 +164,9 @@ complete. Existing anonymous data is not required to be migrated for the
 prototype reset.
 
 The earlier manual linking flow was exercised with a live external tenant.
-The automatic hand-off and failure recovery still require live validation.
+On 20 December 2026, automatic linking and a fictional customer-to-staff
+submission, PNG upload, document review and correction journey were also
+exercised on Azure. Failure recovery remains unvalidated live.
 
 ## Configure customer sign-in
 
@@ -211,10 +213,12 @@ replace prototype client secrets with an appropriate stronger credential.
 Customer account identity uses the validated tenant and object IDs, accepting
 both standard and Microsoft-mapped claim names. The navigation shows the
 signed-in customer's display name when the identity provider supplies it, or
-"Signed in" when no name is available. Registration, sign-in and
-linking one draft were exercised against a live external tenant on 19 December
-2026. Sign-out, cross-account isolation and the complete customer journey
-still require live validation.
+"Signed in" when no name is available. Registration, sign-in and manual
+linking of one draft were exercised against a live external tenant on
+19 December 2026. The fictional journey on 20 December exercised automatic
+linking and submission; sign-out, cross-account isolation and failure
+recovery were not validated. The customer header showed "Signed in as unknown"
+for the test account; its display-name source needs investigation.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy

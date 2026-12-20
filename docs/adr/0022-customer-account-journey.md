@@ -31,9 +31,12 @@ flow and application registration must be configured separately; without
 them the account and submission journey is unavailable.
 
 Registration, sign-in and manual linking of one draft were exercised against
-a live external tenant on 19 December 2026. The automatic hand-off, failure
-recovery, sign-out, cross-account isolation, submission and document uploads
-still require end-to-end live validation.
+a live external tenant on 19 December 2026. On 20 December, a fictional
+journey on the Azure custom domain exercised customer sign-in and automatic
+draft linking, submission, PNG upload and customer/staff download, staff
+document verification, and staff correction and financial review with customer
+visibility. Failure recovery, sign-out, cross-account isolation, other file
+types and real email delivery were not validated in that run.
 This prototype is not approved for real customer data: MFA and recovery,
 privacy and retention controls, abuse prevention and malware scanning need
 separate production design and validation.

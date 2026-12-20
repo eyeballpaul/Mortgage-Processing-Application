@@ -48,3 +48,10 @@ audit entries record changed field names, not values or reasons. A production
 implementation needs an approved correction, notification, retention and
 review policy. Local simulated browser and SQL tests are not live Entra,
 Azure or real-lender validation.
+
+On 20 December 2026, a fictional Azure journey exercised a combined contact
+and financial correction, staff reassessment and confirmation, correction
+history, and customer-visible current details and review status. The
+original decision and product terms remained visible; the audit history
+showed one submission event. This does not validate real-lender behavior,
+cross-account isolation, failure recovery or every correction scenario.
