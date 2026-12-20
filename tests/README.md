@@ -16,16 +16,36 @@ skipped tests as passed. Some integration tests require external services.
 See the [local development guide](../README.md#local-development-with-aspire)
 for SQL and Service Bus emulator prerequisites and cleanup warnings.
 
-CI additionally runs the deployment-script tests listed in its workflow and a
-transitive NuGet vulnerability check. Mocked deployment tests are not live
-Azure validation.
+CI additionally runs the deployment-script tests listed in its workflow, a
+transitive NuGet vulnerability check, simulated browser tests and the
+disposable SQL and Service Bus emulator tests described below. Mocked
+deployment tests are not live Azure validation.
 
-## Browser and load test code
+## Browser and integration tests
 
 The separate [`PD.Mortgages.E2E.Tests`](PD.Mortgages.E2E.Tests/) project is not
-in the solution. Its fixture and selectors need to be adapted and validated
-against the running customer and staff applications and their authentication.
-Do not treat its presence as proof of end-to-end coverage.
+in the solution. CI runs an isolated headless customer-to-staff journey with
+simulated identities and in-memory storage, and SQL-backed browser journeys
+including submission recovery and staff correction. These do not exercise live
+Entra authentication or Azure services. The README documents
+[local, interactive and SQL-backed browser runs](../README.md#automated-customer-to-staff-browser-journey).
+
+SQL and Service Bus tests are skipped in the normal solution run without
+their connection settings. The documented
+[disposable integration script](../README.md#interactive-local-customer-to-staff-browser-journey)
+starts isolated containers, runs those tests and the SQL browser journeys, and
+removes the containers. Running it with `--with-servicebus --with-browser`
+accepts the SQL Server and Service Bus emulator licenses linked in the README.
+Do not target shared or live databases.
+
+The standalone contract, database, security and deployment-smoke projects are
+also outside the solution and are not run by the main CI workflow. They should
+not be counted as verified coverage: the database project contains placeholder
+context setup, while other standalone tests require separate validation against
+current contracts and safely configured targets. Existing solution tests do
+cover selected authorization, API, domain and SQL migration behavior.
+
+## Load tests
 
 The [k6 warm-mode script](performance/warm-mode-load-test.js) is illustrative
 and must be updated for current routes, authentication and measured

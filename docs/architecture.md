@@ -302,6 +302,31 @@ Mortgage records the optional credit-check choice and its consent history. Exist
 Selected product terms are snapshotted with the application and displayed on customer review and the submitted staff view even if the catalog later changes. The Products API's catalog version is a deterministic per-product content fingerprint, not a monotonic catalog-wide revision; the local mock uses its configured version.
 The aggregate requires matching saved terms before submission; a legacy draft without a snapshot must have its product selected again. Historical submitted records without a snapshot remain readable but their original terms cannot be reconstructed.
 
+#### Correcting a submitted application
+
+```mermaid
+flowchart TD
+    Start[Staff opens submitted application] --> Save[Save corrected details and reason]
+    Save --> History[Retain before and after values, staff identity and time]
+    Save --> Customer[Customer sees current details and correction notice]
+    Save --> Financial{Property or finances changed?}
+    Financial -->|No| Existing[Existing review state is unchanged]
+    Financial -->|Yes| Pending[Financial review required]
+    Pending --> Assess[Staff runs indicative assessment and product check]
+    Assess --> Confirm[Staff reviews and confirms result]
+    Confirm --> FollowUp{Product or result requires follow-up?}
+    FollowUp -->|Yes| Flag[Flag follow-up for staff and customer]
+    FollowUp -->|No| Reviewed[Review confirmed]
+    Confirm -->|Later financial correction| Pending
+```
+
+The original submission decision and product terms remain historical. The
+correction does not change consent, account identity or the submission receipt,
+and does not emit a second submission event. An unavailable assessment leaves
+review pending. Customers are not automatically notified, and follow-up is
+handled outside the prototype. See [ADR-0023](adr/0023-submitted-application-corrections.md)
+and the [staff workflow](components/apps/staff-web.md#correcting-submitted-details).
+
 Deleted and expired drafts leave a minimal tombstone and audit history. SQL marks the draft deleted and records the audit event in one version-checked transaction. API-hosted maintenance retries document deletion and periodically rechecks tombstones for uploads that finished after deletion; it also expires in-progress drafts after 30 days without activity. Submitted applications are excluded.
 
 Customer and staff screens show the same stable application reference, derived

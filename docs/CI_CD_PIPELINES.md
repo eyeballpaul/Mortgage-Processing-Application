@@ -11,6 +11,13 @@ not produce a reviewed application plan; CI tests still run.
 Check the run itself for current results; a green CI run does not prove a live
 Azure deployment or production readiness.
 
+CI also runs a simulated customer-to-staff browser journey and a separate
+disposable SQL job covering SQL integration, SQL-backed browser journeys
+(including submitted corrections) and the Service Bus emulator. These use
+fictional data and simulated identities, not live Entra or Azure services.
+Several other test projects are outside the solution and are not run by this
+workflow; see [test scope and limitations](../tests/README.md).
+
 ## Prototype operations
 
 Follow the [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md) and

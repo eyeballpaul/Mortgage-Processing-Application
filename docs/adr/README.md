@@ -50,6 +50,7 @@ existing records, so established references remain stable.
 | [ADR-0020](0020-prototype-custom-domains.md) | Delegate a prototype DNS subdomain and use managed certificates | Superseded for DNS hosting by ADR-0021 |
 | [ADR-0021](0021-cloudflare-prototype-dns.md) | Manage prototype public DNS in Cloudflare | Documented prototype choice |
 | [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; partial live tenant validation |
+| [ADR-0023](0023-submitted-application-corrections.md) | Correct submitted details with retained history and staff review | Documented prototype choice |
 
 ## Primary source documents
 

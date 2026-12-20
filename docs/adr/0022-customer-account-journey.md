@@ -19,6 +19,9 @@ Show missing identity, income and address evidence without blocking submission
 or staff review. Hide customer-started drafts from staff, while preserving
 access to staff-created drafts.
 
+The subsequent [ADR-0023](0023-submitted-application-corrections.md) records
+the staff correction workflow and customer visibility after submission.
+
 ## Consequences
 
 Session loss can lose an unlinked anonymous draft. Account linking uses

@@ -138,6 +138,21 @@ signed-in account derived from validated customer tenant and object IDs.
 - Review audit entries do not include document values
 - Optimistic concurrency protects application version updates
 
+Submitted or awaiting-information applications can be corrected only through
+staff-authorized correction endpoints. Each correction stores before and after
+values, a reason, staff identity and timestamp in the application snapshot;
+ordinary audit events identify changed fields without recording their values.
+The customer response includes current details and correction/review flags,
+not the correction history or reason. Consent and the selected product cannot
+be changed through this workflow.
+
+Property and financial corrections require an indicative reassessment and
+product eligibility check followed by explicit staff confirmation. A further
+financial correction invalidates the current review. The original decision,
+submitted product terms, submission receipt time and submission outbox event
+are preserved. A confirmed review can still require follow-up; it is not an
+approval. See [ADR-0023](../../adr/0023-submitted-application-corrections.md).
+
 Staff can add and review documents after submission without changing the
 submission receipt timestamp. Staff can request classification and extraction
 using Azure Document Intelligence. Results are suggestions: staff must inspect,

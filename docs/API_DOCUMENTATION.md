@@ -99,8 +99,10 @@ for data handling and prototype limitations.
 
 Correction mutations also require `X-Expected-Version`. Correction requests
 must include every editable value and a reason; consent and product selection
-are excluded. The customer response exposes only correction date and review
-flags, not staff correction history. See the [staff correction workflow](components/apps/staff-web.md#correcting-submitted-details).
+are excluded. Alongside the current application details, the customer response
+exposes only the correction date and review flags, not staff correction history
+or reasons. An assessment must be run and confirmed separately; a later financial
+correction invalidates it. See the [staff correction workflow](components/apps/staff-web.md#correcting-submitted-details).
 
 For example, after authentication and draft creation, a qualification update
 has this shape:

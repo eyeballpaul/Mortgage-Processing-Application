@@ -89,6 +89,14 @@ For SQL-backed submissions, the Mortgage API commits an `ApplicationSubmitted` o
 
 Customers can start an assessment anonymously, then sign in to save their draft to an account before review and submission. The normal sign-in journey saves automatically; it does not submit. They can reopen submitted applications and upload supporting documents afterwards. An unlinked draft depends on the browser session. Submission can be retried with the same account, attempt key and application version; the browser session holds the key for a minimal receipt available for 24 hours. Staff must sign in with Entra and have the `MortgageStaff` role. The API validates both the calling app and the delegated staff identity, scope and role; audit entries use the validated tenant/object IDs. In Azure the customer app uses a managed identity with the API's `MortgageCustomer` application role. Browser-supplied identity or role headers are not accepted as staff identity.
 
+Staff can correct submitted or awaiting-information applications with a reason;
+the original values and correction history are retained. Changes to property
+or finances require a fresh indicative assessment, product check and staff
+confirmation. Customers see the current details and correction notice when
+they return; no automatic correction notification is sent. See the
+[staff correction workflow](docs/components/apps/staff-web.md#correcting-submitted-details)
+and [ADR-0023](docs/adr/0023-submitted-application-corrections.md).
+
 Starting or restarting a customer application requires an anti-forgery-protected POST and is limited to five attempts per observed remote address per ten minutes per web replica. Each web replica also limits dynamic requests to 300 per minute, excluding liveness and readiness probes. Behind a reverse proxy, observed addresses may be shared or untrusted; the replica-wide limit is shared by all visitors and can deny legitimate requests. These in-process limits are basic demo safeguards, not a WAF or distributed abuse-prevention boundary; use a trusted edge rate limiter for production.
 
 In-progress customer and staff drafts expire after 30 days without authorized customer or staff activity; rejected reads do not extend retention, and submitted applications are not expired. Deletion or expiry records an audit event and leaves a minimal tombstone without the application details. While the Mortgage API is running, it retries document cleanup in the background and rechecks tombstones daily to remove any late-arriving uploads; cleanup waits if the API is stopped. Audit events and tombstones are retained; choose an appropriate retention policy before using real data.
@@ -283,7 +291,8 @@ The API's [HTTP examples](PD.Mortgages.Api/PD.Mortgages.Api.http) illustrate all
    ```
 
 3. Check the final summary for failures. An actual staff sign-in still needs
-   the Entra setup; passing tests alone does not prove Azure works.
+   the Entra setup; inspect skipped tests too. Passing tests alone does not
+   prove Azure works.
 
 Tests include API authorization, cross-session isolation, submission, staff audit attribution, document validation, draft lifecycle, concurrent edits, and migration shape. Test tokens are signed locally, not issued by Entra; an actual staff login and Azure deployment require the tenant setup above.
 
@@ -324,6 +333,9 @@ application or download its document. Another SQL-backed run drops a
 successful API response and checks that retrying produces one submitted
 application, outbox event and submission audit entry. The tests need no cloud
 credentials or test accounts and discard their fictional data when finished.
+Another SQL-backed journey corrects submitted financial and contact details,
+checks customer visibility, and confirms a fresh staff assessment without
+creating another submission or outbox entry.
 They do not validate real Entra sign-in, MFA, Azure Blob Storage, or other Azure
 services.
 

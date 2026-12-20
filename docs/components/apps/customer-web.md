@@ -139,12 +139,19 @@ The journey is:
    later and see their application and document status. Define which documents
    are required and when the application is ready for staff review. Show
    missing identity, income and address document types; do not block
-   submission or staff review while documents are missing. Customer edits to
-   submitted financial details should remain restricted.
+   submission or staff review while documents are missing. Customers cannot
+   edit submitted details themselves.
 
 The submission receipt explains that no lender receives the application or
 customer notification, and points to the account and document checklist.
 The account list identifies the next action for each application.
+
+When staff correct submitted details, the account list and document checklist
+show a correction notice. The checklist shows the current application details
+and whether a financial correction awaits review or requires follow-up. It
+does not expose the staff-only reason or previous values. The prototype does
+not send an automatic correction notification, and changing the application
+email does not change the customer's sign-in identity.
 
 Customer-started drafts are hidden from staff until submission. Staff-created
 drafts remain available to staff.
