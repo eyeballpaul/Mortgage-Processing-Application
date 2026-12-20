@@ -72,12 +72,12 @@ The Mortgage API's separate wire contracts were not renamed.
 
 ## Project dependencies
 
-The graph shows all 33 project files in the repository. Solid arrows are
+The graph shows all 29 project files in the repository. Solid arrows are
 direct `ProjectReference` dependencies, pointing from the referencing project
 to its dependency. Dashed arrows show runtime hosting and service calls
 configured by [PD.AppHost](../PD.AppHost/); they are not compile-time project
-references. The five projects in the final group are outside
-[PD.Mortgages.slnx](../PD.Mortgages.slnx).
+references. The browser test project is the only one outside
+[PD.Mortgages.slnx](../PD.Mortgages.slnx); CI fails if another appears.
 
 ```mermaid
 flowchart LR
@@ -184,15 +184,10 @@ flowchart LR
   Bootstrap --> NPersist
   MTests --> Events
 
-  subgraph TestsOutsideSolution["Test projects outside PD.Mortgages.slnx"]
-    SecurityTests["tests/PD.Security.Tests"]
-    SmokeTests["tests/PD.Smoke.Tests"]
-    DatabaseTests["tests/PD.Database.Tests"]
-    ContractTests["tests/PD.Contract.Tests"]
+  subgraph TestsOutsideSolution["Test project outside PD.Mortgages.slnx"]
     E2ETests["tests/PD.Mortgages.E2E.Tests"]
   end
 
-  SecurityTests --> MApi
   E2ETests --> EApi
   E2ETests --> MApi
   E2ETests --> CustomerWeb

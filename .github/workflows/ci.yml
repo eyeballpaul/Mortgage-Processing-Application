@@ -38,6 +38,9 @@ jobs:
         with:
           dotnet-version: 11.x
 
+      - name: Check every project is in the solution
+        run: bash tests/check-solution-membership.sh
+
       - name: Restore
         run: dotnet restore PD.Mortgages.slnx
 
