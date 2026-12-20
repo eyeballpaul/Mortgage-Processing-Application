@@ -599,7 +599,8 @@ public sealed class SubmissionNotificationTests
             application.Status == ApplicationStatus.Submitted && application.Corrections.Count == 0 &&
             application.Documents.Count > 0);
         var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var legacySnapshot = JsonSerializer.SerializeToNode(MortgageApplicationSnapshot.FromDomain(legacy), jsonOptions)!.AsObject();
+        var legacySnapshot = Assert.IsType<JsonObject>(
+            JsonSerializer.SerializeToNode(MortgageApplicationSnapshot.FromDomain(legacy), jsonOptions));
         legacySnapshot.Remove("createdByEmployeeName");
         legacySnapshot.Remove("corrections");
         legacySnapshot.Remove("financialReviewRequired");
@@ -636,7 +637,7 @@ public sealed class SubmissionNotificationTests
             var restoredLegacy = await repository.GetByIdAsync(legacy.Id);
             Assert.NotNull(restoredLegacy);
             Assert.Empty(restoredLegacy.Corrections);
-            Assert.Equal(legacy.Documents.Count, restoredLegacy.Documents.Count);
+            AssertDocumentsPreserved(legacy, restoredLegacy);
             var restored = await repository.GetByIdAsync(corrected.Id);
             Assert.NotNull(restored);
             Assert.Equal(customerAccount, restored.OwnerId);
@@ -644,9 +645,11 @@ public sealed class SubmissionNotificationTests
             Assert.Equal(corrected.SelectedProduct, restored.SelectedProduct);
             Assert.Equal(corrected.FinancialReview, restored.FinancialReview);
             Assert.Equal(corrected.Corrections.Single(), restored.Corrections.Single());
-            Assert.Equal(corrected.Documents.Count, restored.Documents.Count);
+            AssertDocumentsPreserved(corrected, restored);
             Assert.Single(await repository.FindByOwnerAsync(customerAccount));
-            Assert.Equal(eventId, (await db.SubmissionOutbox.SingleAsync()).Id);
+            var outbox = await db.SubmissionOutbox.SingleAsync();
+            Assert.Equal(eventId, outbox.Id);
+            Assert.Equal(corrected.Id, outbox.ApplicationId);
 
             var entry = await db.AuditEntries.SingleAsync();
             Assert.Equal("staff-id", entry.ActorId);
@@ -664,12 +667,31 @@ public sealed class SubmissionNotificationTests
             Assert.NotNull(resaved);
             Assert.Equal(2, resaved.Corrections.Count);
             Assert.Equal(corrected.FinancialReview, resaved.FinancialReview);
-            Assert.Equal(corrected.Documents.Count, resaved.Documents.Count);
+            AssertDocumentsPreserved(corrected, resaved);
             Assert.Equal(eventId, (await db.SubmissionOutbox.SingleAsync()).Id);
         }
         finally
         {
             await db.Database.EnsureDeletedAsync();
+        }
+
+        static void AssertDocumentsPreserved(MortgageApplication expected, MortgageApplication actual)
+        {
+            Assert.Equal(expected.Documents.Count, actual.Documents.Count);
+            foreach (var document in expected.Documents)
+            {
+                var restored = Assert.Single(actual.Documents, item => item.Id == document.Id);
+                Assert.Equal(document.FileName, restored.FileName);
+                Assert.Equal(document.SizeInBytes, restored.SizeInBytes);
+                Assert.Equal(document.Review?.Type, restored.Review?.Type);
+                Assert.Equal(document.Review?.VerifiedBy, restored.Review?.VerifiedBy);
+                if (document.Review is not null)
+                {
+                    Assert.NotNull(restored.Review);
+                    Assert.Equal(document.Review.Values.OrderBy(pair => pair.Key),
+                        restored.Review.Values.OrderBy(pair => pair.Key));
+                }
+            }
         }
     }
 

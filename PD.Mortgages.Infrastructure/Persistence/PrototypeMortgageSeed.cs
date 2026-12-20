@@ -176,12 +176,16 @@ public static class PrototypeMortgageSeed
         var income = AnnualIncome(index);
         var property = 180_000m + index * 15_000m;
         var deposit = 40_000m + index * 2_000m;
+        var firstName = $"Demo{index:00}";
+        var email = $"demo{index:00}@example.invalid";
+        var phone = $"+44 7700 900{index:000}";
+        var employment = (EmploymentType)((index - 1) % 4);
         if (item.Step >= 1)
             application.UpdateQualification(property, deposit);
         if (item.Step >= 2)
-            application.UpdateApplicant($"Demo{index:00}", "Applicant", $"demo{index:00}@example.invalid", $"+44 7700 900{index:000}");
+            application.UpdateApplicant(firstName, "Applicant", email, phone);
         if (item.Step >= 3)
-            application.UpdateFinances(income, index * 75m, (EmploymentType)((index - 1) % 4));
+            application.UpdateFinances(income, index * 75m, employment);
         if (item.Step >= 4)
             application.RecordConsents(index % 3 != 0, "prototype-demo", application.OwnerId ?? Actor);
         if (item.Step >= 5)
@@ -209,8 +213,7 @@ public static class PrototypeMortgageSeed
             return application;
 
         var values = new ApplicationCorrectionValues(
-            $"Demo{index:00}", "Applicant", $"demo{index:00}@example.invalid", $"+44 7700 900{index:000}",
-            property, deposit, income, index * 75m, (EmploymentType)((index - 1) % 4));
+            firstName, "Applicant", email, phone, property, deposit, income, index * 75m, employment);
         var correctedIncome = Math.Max(income + 5_000m, Math.Ceiling((property - deposit) / 4.5m));
         application.CorrectSubmittedDetails(item.Correction == CorrectionCase.Contact
                 ? values with { PhoneNumber = "+44 7700 900999" }
