@@ -308,6 +308,53 @@ export E2E_STAFF_BASE_URL="https://staff.example"
 dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj
 ```
 
+If PowerShell Preview is installed instead, use `pwsh-preview` in place of
+`pwsh`.
+
+### Interactive local customer-to-staff browser journey
+
+This opt-in test creates one fictional application and PDF, submits them,
+classifies and verifies the document as staff, then checks the customer
+checklist. It requires a graphical desktop and interactive customer and staff
+test accounts; no passwords or browser session state are saved by the test.
+It only accepts `https://localhost:7136` and `https://localhost:7241`, and
+leaves the test application and its audit history in the persistent local
+database for inspection. It does not analyse the document or call an external
+credit bureau. Configure local customer identity as described in the
+[customer sign-in guide](docs/components/apps/customer-web.md#configure-customer-sign-in),
+including the localhost callback, and configure local staff identity and API
+permissions as described above. Use dedicated non-production accounts and
+registrations. Trust the local .NET development HTTPS certificate, start
+Docker, and start Aspire with notifications disabled. Supply
+`CustomerIdentity__Enabled=true`, `CustomerIdentity__Instance`,
+`CustomerIdentity__TenantId`, `CustomerIdentity__ClientId` and
+`CustomerIdentity__ClientSecret` to the Aspire process environment so the
+customer app inherits them. Keep the secret out of shell history, source
+control, and chat; use your approved local secret-handling method.
+
+```bash
+LocalNotifications__UseEmulator=false dotnet run --project PD.AppHost --launch-profile https
+```
+
+Wait for both web apps and dependencies to be ready. In another terminal,
+build the E2E project and install Chromium as above, then run:
+
+```bash
+export E2E_CUSTOMER_BASE_URL="https://localhost:7136"
+export E2E_STAFF_BASE_URL="https://localhost:7241"
+export E2E_INTERACTIVE_LOCAL=true
+dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --filter-class "PD.Mortgages.E2E.Tests.LocalCustomerStaffJourneyTests"
+```
+
+Sign in to the customer account when its browser opens the identity provider;
+after the upload, sign in to the staff account in the new browser window. Each
+sign-in allows up to ten minutes, including MFA. The test prints its reference
+and does not delete the application or local SQL volume. With notifications
+disabled, the submission creates a pending local outbox event that may be
+processed if local notifications are enabled later. Close Aspire with Ctrl+C
+when finished. Unset the three `E2E_` variables after use. This interactive test
+is skipped by default and is not unattended GitHub CI coverage.
+
 SQL notification integration tests are skipped unless `MORTGAGE_TEST_SQL_CONNECTION` points to a **disposable** SQL Server whose login can create and delete databases. They create and delete uniquely named test databases; do not point them at Azure or a server with important data. Never commit the connection string.
 
 The additional emulator integration test is optional and is skipped unless

@@ -1,0 +1,124 @@
+namespace PD.Mortgages.E2E.Tests;
+
+public sealed class LocalCustomerStaffJourneyTests
+{
+    public static bool InteractiveEnabled =>
+        string.Equals(Environment.GetEnvironmentVariable("E2E_INTERACTIVE_LOCAL"), "true", StringComparison.OrdinalIgnoreCase);
+
+    [Fact(SkipUnless = nameof(InteractiveEnabled), Skip = "Set E2E_INTERACTIVE_LOCAL=true to run the interactive localhost journey.")]
+    public async Task CustomerSubmitsDocumentAndStaffVerifiesIt()
+    {
+        var customerUrl = LocalOrigin("E2E_CUSTOMER_BASE_URL", 7136);
+        var staffUrl = LocalOrigin("E2E_STAFF_BASE_URL", 7241);
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var documentName = $"fictional-income-{suffix}.pdf";
+
+        await using var customerBrowser = await BrowserSession.StartAsync(headless: false);
+        var customer = customerBrowser.Page;
+        await customer.GotoAsync(customerUrl.AbsoluteUri);
+        await customer.GetByRole(AriaRole.Button, new() { Name = "Get started" }).ClickAsync();
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Tell us about your plans" })).ToBeVisibleAsync();
+        await customer.GetByLabel("Property value").FillAsync("300000");
+        await customer.GetByLabel("Your deposit").FillAsync("60000");
+        await ContinueAsync(customer);
+
+        await customer.GetByLabel("First name").FillAsync("Fictional");
+        await customer.GetByLabel("Last name").FillAsync("BrowserTest");
+        await customer.GetByLabel("Email address").FillAsync($"browser-{suffix}@example.invalid");
+        await customer.GetByLabel("Mobile number").FillAsync("07700900001");
+        await ContinueAsync(customer);
+
+        await customer.GetByLabel("Annual household income").FillAsync("80000");
+        await customer.GetByLabel("Monthly credit commitments").FillAsync("250");
+        await customer.GetByLabel("Employment status").SelectOptionAsync(new SelectOptionValue { Label = "Employed" });
+        await ContinueAsync(customer);
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Choose how you’d like us to check your details" })).ToBeVisibleAsync();
+        await ContinueAsync(customer);
+
+        var mortgagesButton = customer.GetByRole(AriaRole.Button, new() { Name = "Continue to mortgages" });
+        await Assertions.Expect(mortgagesButton).ToBeEnabledAsync(new() { Timeout = 90_000 });
+        await mortgagesButton.ClickAsync();
+        await customer.Locator("input[name='SelectedProductId']").First.CheckAsync();
+        await ContinueAsync(customer);
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Your mortgage choice is ready" })).ToBeVisibleAsync();
+
+        Console.WriteLine("Sign in to the customer test account in the browser, including MFA if prompted.");
+        var signInResponse = await customer.RunAndWaitForResponseAsync(
+            () => customer.GetByRole(AriaRole.Button, new() { Name = "Sign in or create an account" }).ClickAsync(),
+            response => response.Request.Method == "POST" && new Uri(response.Url).AbsolutePath == "/account/login-and-save");
+        Assert.True(signInResponse.Status == 302,
+            $"Customer sign-in could not start (HTTP {signInResponse.Status}). Check the customer app logs and local identity configuration.");
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Review your application" }))
+            .ToBeVisibleAsync(new() { Timeout = 600_000 });
+        await customer.GetByRole(AriaRole.Button, new() { Name = "Submit application" }).ClickAsync();
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Your application has been submitted" })).ToBeVisibleAsync();
+
+        var receiptText = await customer.Locator("p").Filter(new() { HasText = "Reference:" }).InnerTextAsync();
+        var match = System.Text.RegularExpressions.Regex.Match(receiptText, @"M-[0-9A-HJKMNP-TV-Z]{5}(?:-[0-9A-HJKMNP-TV-Z]{5}){3}-[0-9A-HJKMNP-TV-Z]{6}");
+        Assert.True(match.Success, "The submission receipt did not contain a valid application reference.");
+        var reference = match.Value;
+        Console.WriteLine($"Fictional local test application: {reference}");
+
+        await customer.GetByRole(AriaRole.Link, new() { Name = "View your applications" }).ClickAsync();
+        var application = customer.Locator("li").Filter(new() { HasText = reference });
+        await application.GetByRole(AriaRole.Button, new() { Name = "Open" }).ClickAsync();
+        await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Add any supporting documents" })).ToBeVisibleAsync();
+
+        byte[] pdf;
+        await using (var pdfBrowser = await BrowserSession.StartAsync())
+        {
+            await pdfBrowser.Page.SetContentAsync("<h1>FICTIONAL TEST DOCUMENT</h1><p>Example income: 5000 per month. Not a real document.</p>");
+            pdf = await pdfBrowser.Page.PdfAsync();
+        }
+        await customer.GetByLabel("Choose a file").SetInputFilesAsync(new FilePayload
+        {
+            Name = documentName,
+            MimeType = "application/pdf",
+            Buffer = pdf
+        });
+        await customer.GetByRole(AriaRole.Button, new() { Name = "Upload document" }).ClickAsync();
+        await Assertions.Expect(customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true }))
+            .ToBeVisibleAsync();
+
+        await using var staffBrowser = await BrowserSession.StartAsync(headless: false);
+        var staff = staffBrowser.Page;
+        Console.WriteLine("Sign in to the staff test account in the new browser window, including MFA if prompted.");
+        await staff.GotoAsync(staffUrl.AbsoluteUri);
+        await Assertions.Expect(staff.GetByRole(AriaRole.Heading, new() { Name = "Mortgage applications" }))
+            .ToBeVisibleAsync(new() { Timeout = 600_000 });
+        await staff.GetByLabel("Search by applicant, email, reference or creator ID").FillAsync(reference);
+        await staff.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
+        var row = staff.GetByRole(AriaRole.Row).Filter(new() { HasText = reference });
+        await Assertions.Expect(row).ToContainTextAsync("1 uploaded; 1 not verified");
+        await row.GetByRole(AriaRole.Link, new() { Name = "Review documents" }).ClickAsync();
+
+        var document = staff.Locator("article.staff-document-card").Filter(new() { HasText = documentName });
+        await document.GetByLabel("Assigned type").SelectOptionAsync("ProofOfIncome");
+        await document.GetByRole(AriaRole.Button, new() { Name = "Change type" }).ClickAsync();
+        await document.GetByLabel("Gross pay").FillAsync("5000");
+        await document.GetByLabel("Pay period").FillAsync("Monthly");
+        await document.GetByRole(AriaRole.Button, new() { Name = "Save values" }).ClickAsync();
+        await document.GetByRole(AriaRole.Button, new() { Name = "Mark verified" }).ClickAsync();
+        await Assertions.Expect(document.Locator("p").Filter(new() { HasText = "Verification:" })).ToContainTextAsync("Verified by");
+
+        await customer.ReloadAsync();
+        await Assertions.Expect(customer.GetByText("Proof of income: Reviewed and verified", new() { Exact = true }))
+            .ToBeVisibleAsync();
+    }
+
+    private static async Task ContinueAsync(IPage page) =>
+        await page.GetByRole(AriaRole.Button, new() { Name = "Continue", Exact = true }).ClickAsync();
+
+    private static Uri LocalOrigin(string variableName, int expectedPort)
+    {
+        var uri = E2EConfiguration.GetBaseUri(variableName);
+        if (uri.Scheme != Uri.UriSchemeHttps ||
+            !uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+            uri.Port != expectedPort)
+        {
+            throw new InvalidOperationException($"{variableName} must be https://localhost:{expectedPort} for this data-creating test.");
+        }
+
+        return uri;
+    }
+}
