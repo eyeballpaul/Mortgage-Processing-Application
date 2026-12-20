@@ -41,7 +41,7 @@ using EmailDeliveryPendingException = NotificationWorker::PD.Notifications.Worke
 
 namespace PD.Mortgages.Tests;
 
-public sealed class SqlServerFactAttribute : FactAttribute
+public sealed class SqlServerFactAttribute : FactAttribute, Xunit.v3.ITraitAttribute
 {
     public SqlServerFactAttribute(
         [CallerFilePath] string? sourceFilePath = null,
@@ -51,6 +51,8 @@ public sealed class SqlServerFactAttribute : FactAttribute
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MORTGAGE_TEST_SQL_CONNECTION")))
             Skip = "Set MORTGAGE_TEST_SQL_CONNECTION to a disposable SQL Server to run SQL integration tests.";
     }
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => [new("Category", "SqlServer")];
 }
 
 public sealed class ServiceBusEmulatorFactAttribute : FactAttribute

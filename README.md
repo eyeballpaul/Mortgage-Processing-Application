@@ -374,7 +374,27 @@ processed if local notifications are enabled later. Close Aspire with Ctrl+C
 when finished. Unset the three `E2E_` variables after use. This interactive test
 is skipped by default and is not unattended GitHub CI coverage.
 
-SQL notification integration tests are skipped unless `MORTGAGE_TEST_SQL_CONNECTION` points to a **disposable** SQL Server whose login can create and delete databases. They create and delete uniquely named test databases; do not point them at Azure or a server with important data. Never commit the connection string.
+GitHub CI runs the SQL integration tests against a temporary SQL Server
+container, including submission, notification storage, recovery, migration
+and fictional seed tests. The container image is pinned by digest. The container
+accepts the SQL Server license, binds only to the runner's loopback interface
+and is removed after the run. Its password is generated for that run; no Azure
+database or saved credential is used. The separate Service Bus emulator test
+is not part of this job.
+
+To run the same SQL checks locally, start Docker and run:
+
+```bash
+dotnet build PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --configuration Release
+bash infra/tests/run-sql-integration.sh
+```
+
+This accepts the SQL Server container license and creates and removes a
+disposable container. Otherwise, SQL integration tests are skipped unless
+`MORTGAGE_TEST_SQL_CONNECTION` points to a **disposable** SQL Server whose
+login can create and delete databases. The tests create and delete uniquely
+named databases; do not point them at Azure or a server with important data.
+Never commit the connection string.
 
 The additional emulator integration test is optional and is skipped unless
 both connection variables are set:
