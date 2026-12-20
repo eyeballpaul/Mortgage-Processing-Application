@@ -167,6 +167,10 @@ flowchart LR
   end
 
   SecurityTests --> MApi
+  E2ETests --> EApi
+  E2ETests --> MApi
+  E2ETests --> CustomerWeb
+  E2ETests --> StaffWeb
 
   AppHost -. "hosts" .-> Notifications
   AppHost -. "hosts" .-> MOutbox
@@ -314,10 +318,11 @@ flowchart TD
     Financial -->|Yes| Pending[Financial review required]
     Pending --> Assess[Staff runs indicative assessment and product check]
     Assess --> Confirm[Staff reviews and confirms result]
+    Assess -->|Later financial correction before confirmation| Pending
     Confirm --> FollowUp{Product or result requires follow-up?}
     FollowUp -->|Yes| Flag[Flag follow-up for staff and customer]
     FollowUp -->|No| Reviewed[Review confirmed]
-    Confirm -->|Later financial correction| Pending
+    Confirm -->|Later financial correction after confirmation| Pending
 ```
 
 The original submission decision and product terms remain historical. The
@@ -688,7 +693,7 @@ worker, or `/health/dependencies`.
 The interactive quickstart and on-demand creation check public readiness.
 None of these checks exercise staff sign-in or complete business flows.
 
-Maintenance and open connections may keep SQL active while apps run. The template requests serverless SQL and the free offer; it does not explicitly set an idle auto-pause interval. Check the actual deployed settings. Auto-pause on allowance exhaustion makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](../README.md#restore-exercise) and migration guidance before deploying future schema changes.
+Maintenance and open connections may keep SQL active while apps run. The template requests serverless SQL and the free offer; it does not explicitly set an idle auto-pause interval. Check the actual deployed settings. Auto-pause on allowance exhaustion makes the database unavailable until the next month. Setting `alertEmail` provisions an optional paid five-minute Azure Monitor log alert for repeated 5xx responses and an email action group; it is disabled by default. The alert depends on console-log ingestion and does not detect a complete logging outage. Verify delivery in Azure and add an independent availability/replica alert before relying on the demo. Review ingestion, alert frequency and retention costs. Follow the [restore exercise](BACKUP_AND_DISASTER_RECOVERY.md#isolated-sql-restore-exercise) and migration guidance before deploying future schema changes.
 
 See the [productionisation roadmap](production-readiness-roadmap.md#productionising-the-prototype-cost-safeguards)
 for health, scaling, SQL and delivery changes to assess against production

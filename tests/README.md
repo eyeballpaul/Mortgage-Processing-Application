@@ -27,12 +27,14 @@ The separate [`PD.Mortgages.E2E.Tests`](PD.Mortgages.E2E.Tests/) project is not
 in the solution. CI runs an isolated headless customer-to-staff journey with
 simulated identities and in-memory storage, and SQL-backed browser journeys
 including submission recovery and staff correction. These do not exercise live
-Entra authentication or Azure services. The README documents
-[local, interactive and SQL-backed browser runs](../README.md#automated-customer-to-staff-browser-journey).
+Entra authentication or Azure services. See the
+[simulated browser journey](../README.md#automated-customer-to-staff-browser-journey)
+or the separate [interactive journey](../README.md#interactive-local-customer-to-staff-browser-journey),
+which requires a graphical desktop and test accounts and retains local data.
 
 SQL and Service Bus tests are skipped in the normal solution run without
 their connection settings. The documented
-[disposable integration script](../README.md#interactive-local-customer-to-staff-browser-journey)
+[disposable integration script](../README.md#disposable-sql-and-service-bus-integration-tests)
 starts isolated containers, runs those tests and the SQL browser journeys, and
 removes the containers. Running it with `--with-servicebus --with-browser`
 accepts the SQL Server and Service Bus emulator licenses linked in the README.

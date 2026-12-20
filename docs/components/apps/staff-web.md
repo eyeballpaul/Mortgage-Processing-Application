@@ -95,6 +95,8 @@ using a progress link does not save edits on that page.
 The application list offers a submitted-status filter and a next-action link
 for each result. For submitted records, it shows uploaded and unverified
 document counts; it is ordered by last update, not by an automated priority.
+Corrections and financial reviews preserve a submitted application's original
+submission timestamp, so they do not move it to the top of the list.
 
 Documents are optional before submission. The progress display shows the
 number added, not whether documents were reviewed or deliberately skipped.

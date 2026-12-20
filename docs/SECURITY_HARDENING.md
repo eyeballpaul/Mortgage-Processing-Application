@@ -12,7 +12,10 @@ real customer data. Report vulnerabilities through the
 - Customer drafts start with a server-side session actor and may be explicitly
   linked to a separate Entra External ID account. Sign-in is required before
   submission; the API accepts account assertions only from the authorized
-  customer web workload. Live External ID validation remains outstanding.
+  customer web workload. Registration, sign-in and manual linking of one draft
+  were exercised against a live tenant on 19 December 2026; the full journey
+  and automatic hand-off remain unvalidated. See
+  [ADR-0022](adr/0022-customer-account-journey.md) for the outstanding checks.
   Staff sign in through Entra and require the configured staff role; Mortgage
   API validates caller and delegated identity claims.
 - SQL and Blob use private endpoints and managed identities. Service Bus

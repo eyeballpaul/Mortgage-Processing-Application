@@ -349,9 +349,10 @@ E2E_SIMULATED_LOCAL=true dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.M
 The test hosts use a temporary self-signed certificate for their loopback web
 apps; certificate verification is disabled only for those test browsers. The
 simulated authentication exists only in the test project, not the deployed apps.
-To run the SQL-backed browser journey locally as well, use the disposable
-integration-test script described below; it requires Docker and the SQL Server
-license. Customer sessions and product data remain simulated in both runs.
+To run the SQL-backed browser journey locally as well, use the
+[disposable integration-test script](#disposable-sql-and-service-bus-integration-tests);
+it requires Docker and the SQL Server license. Customer sessions and product
+data remain simulated in both runs.
 
 ### Interactive local customer-to-staff browser journey
 
@@ -397,6 +398,8 @@ disabled, the submission creates a pending local outbox event that may be
 processed if local notifications are enabled later. Close Aspire with Ctrl+C
 when finished. Unset the three `E2E_` variables after use. This interactive test
 is skipped by default and is not unattended GitHub CI coverage.
+
+### Disposable SQL and Service Bus integration tests
 
 GitHub CI runs SQL integration tests, including submission, notification
 storage, recovery, migration and fictional seed tests, and an additional
@@ -538,28 +541,6 @@ Future schema changes must use expand-and-contract migrations: first deploy a sc
 
 ### Restore exercise
 
-Practice with fictional data in a separate resource group before relying on
-recovery. Azure SQL point-in-time restore creates a **new** database and may
-incur charges.
-
-1. In Azure Portal, select the exercise subscription and resource group, then
-   open the `mortgages` SQL database. Check the available restore window and
-   expected cost.
-2. Choose a UTC recovery time and a unique destination database name. In a
-   terminal signed in to the same subscription, replace the placeholders and
-   run:
-
-   ```bash
-   az sql db restore --resource-group "<exercise-resource-group>" --server "<sql-server>" \
-     --name mortgages --dest-name mortgages-restore-exercise --time "<UTC-time>"
-   ```
-
-3. Use an authorized SQL client to check the restored migration history,
-   application and audit counts, and a fictional submitted application's data.
-4. In an isolated environment, run a compatible API revision with appropriate
-   identity permissions and verify a staff read. Do not point the running apps
-   at the exercise database or overwrite the original.
-5. Record the recovery point, elapsed time and results. When finished, verify
-   the exercise database name and delete **only** that database.
-
-SQL restore does not restore document blobs or Data Protection keys. Independently plan, configure and test Blob backup/version recovery before storing any important files; this template does not enable a complete Blob recovery solution. Products and customer sessions have independent databases and restore points; restoring one does not make the others transactionally consistent. Lost sessions or keys prevent customers recovering their prior anonymous session. A real recovery requires a coordinated cutover plan and validation, not just this exercise. This procedure has not yet been executed in Azure.
+See the [isolated SQL restore exercise](docs/BACKUP_AND_DISASTER_RECOVERY.md#isolated-sql-restore-exercise)
+in the backup and recovery guide. It uses fictional data, may incur charges,
+and has not yet been executed in Azure.

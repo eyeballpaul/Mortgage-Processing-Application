@@ -7,6 +7,7 @@ eligibility and decisions are fictional. Use fictional data only.
 For exact request and response types, validation and status codes, see the
 [Mortgage contracts](../PD.Mortgages.Contracts/MortgageRequests.cs),
 [Mortgage responses](../PD.Mortgages.Contracts/MortgageResponses.cs),
+[correction contracts](../PD.Mortgages.Contracts/ApplicationCorrectionContracts.cs),
 [Products controller](../PD.Products.Api/Controllers/ProductsController.cs),
 and [Eligibility contracts](../PD.Eligibility.Contracts/EligibilityContracts.cs).
 There is no general `data` response envelope.
@@ -33,8 +34,9 @@ supported. Health endpoints have different access rules; see [health checks](HEA
 ## Mortgage API
 
 Base path: `/api/v1/mortgages`. `{id}` and `{documentId}` are GUIDs.
-See the [controller](../PD.Mortgages.Api/Controllers/MortgageApplicationsController.cs)
-for complete response and authorization details.
+See the [applications controller](../PD.Mortgages.Api/Controllers/MortgageApplicationsController.cs)
+and [corrections controller](../PD.Mortgages.Api/Controllers/MortgageCorrectionsController.cs)
+for response and authorization details.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -89,8 +91,7 @@ conflict, reload the application before deciding whether to retry. Customer
 submission retries use the same account, submission key and application
 version. A receipt can be recovered for 24 hours by that account. Customer
 uploads are allowed only after submission, and staff cannot see customer drafts.
-An
-uncertain upload or submission needs investigation rather than blind replay.
+An uncertain upload or submission needs investigation rather than blind replay.
 Document review endpoints also require `X-Expected-Version`; analysis is
 staff-only, can consume the F0 analysis allowance and returns `204` when the
 suggestion has been saved. Staff must inspect and verify suggestions. See the
@@ -101,8 +102,11 @@ Correction mutations also require `X-Expected-Version`. Correction requests
 must include every editable value and a reason; consent and product selection
 are excluded. Alongside the current application details, the customer response
 exposes only the correction date and review flags, not staff correction history
-or reasons. An assessment must be run and confirmed separately; a later financial
-correction invalidates it. See the [staff correction workflow](components/apps/staff-web.md#correcting-submitted-details).
+or reasons. Property and financial changes require a separate assessment and
+product check, followed by staff confirmation; contact-only changes leave the
+existing review state unchanged. A later financial correction invalidates the
+assessment, even if it has not yet been confirmed. See the
+[staff correction workflow](components/apps/staff-web.md#correcting-submitted-details).
 
 For example, after authentication and draft creation, a qualification update
 has this shape:
