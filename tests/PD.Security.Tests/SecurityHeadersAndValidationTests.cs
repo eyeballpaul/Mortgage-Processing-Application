@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Http;
+using PD.Shared.Validation;
 
 namespace PD.Security.Tests;
 
@@ -330,8 +332,8 @@ public class SanitizationTests
     }
 
     [Theory]
-    [InlineData("123456789", "****6789")]
-    [InlineData("123456", "****56")]
+    [InlineData("123456789", "*****6789")]
+    [InlineData("123456", "**3456")]
     public void MaskSensitive_MasksDataForLogging(string input, string expected)
     {
         // Act

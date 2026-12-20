@@ -145,11 +145,7 @@ public sealed class DeploymentSmokeTests
         
         // May return 200 OK or 404 Not Found if endpoint doesn't exist
         // We're verifying that the app doesn't return 500 (config error)
-        Assert.NotEqual(
-            HttpStatusCode.InternalServerError,
-            response.StatusCode,
-            "Application returned 500 - configuration loading failed"
-        );
+        Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
     }
 
     // ============================================================================
@@ -167,11 +163,7 @@ public sealed class DeploymentSmokeTests
         var response = await _client.GetAsync($"{_baseUrl}{endpoint}");
         
         // These endpoints should not return 500
-        Assert.NotEqual(
-            HttpStatusCode.InternalServerError,
-            response.StatusCode,
-            $"Endpoint {endpoint} returned 500 Internal Server Error"
-        );
+        Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
         
         // Most should return 200, but 401 is acceptable if auth is required
         Assert.True(
@@ -211,7 +203,7 @@ public sealed class DeploymentSmokeTests
             }
         }
 
-        Assert.Empty(failures, $"Application has startup errors: {string.Join("; ", failures)}");
+        Assert.Empty(failures);
     }
 
     // ============================================================================

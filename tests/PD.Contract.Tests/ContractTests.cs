@@ -1,21 +1,8 @@
 namespace PD.Contract.Tests;
 
 /// <summary>
-/// API Contract Tests verify that service-to-service communication contracts remain stable.
-/// These tests ensure that when one service calls another, the response format and structure
-/// never break unexpectedly. Using Pact, we document and test these contracts.
-/// 
-/// Benefits:
-/// 1. Catch breaking changes before they reach production
-/// 2. Enable independent service deployment without coordination
-/// 3. Document expected API responses for all consumers
-/// 4. Fail fast when incompatible changes are made
-/// 
-/// Test categories:
-/// 1. Mortgage API → Products API: Get available products for given criteria
-/// 2. Mortgage API → Eligibility API: Check applicant eligibility
-/// 3. Response structure validation: Required fields always present
-/// 4. Response data types: Fields maintain correct types (int, string, decimal, etc.)
+/// Sample Pact interactions exercised with a mock HTTP server. These examples
+/// do not call the application consumers or verify the providers.
 /// </summary>
 [CollectionDefinition("Contract Tests", DisableParallelization = true)]
 public class ContractTestCollection
@@ -23,35 +10,13 @@ public class ContractTestCollection
 }
 
 [Collection("Contract Tests")]
-public sealed class MortgageProductsApiContractTests : IAsyncLifetime
+public sealed class MortgageProductsApiContractTests
 {
-    private IPactBuilder? _pactBuilder;
-    private string? _productsApiUrl;
-    private const int MockServerPort = 9001;
-
-    public async Task InitializeAsync()
-    {
-        // Set up Pact mock server for Products API
-        _productsApiUrl = $"http://127.0.0.1:{MockServerPort}";
-        
-        _pactBuilder = new PactBuilder()
-            .ServiceConsumer("MortgageApi")
-            .HasPactWith("ProductsApi")
-            .MockServerPort(MockServerPort);
-
-        await Task.CompletedTask;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_pactBuilder != null)
+    private readonly IPactBuilderV3 _pactBuilder =
+        Pact.V3("MortgageApi", "ProductsApi", new PactConfig
         {
-            // Write pact files for CI/CD to verify
-            _pactBuilder.VerifyAndWritePactFiles();
-        }
-
-        await Task.CompletedTask;
-    }
+            PactDir = System.IO.Path.Combine(AppContext.BaseDirectory, "pacts")
+        }).WithHttpInteractions();
 
     // ============================================================================
     // TEST 1: Mortgage API Gets Available Products List
@@ -61,12 +26,15 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
     public async Task MortgageApiCanRetrieveAvailableProducts()
     {
         // Define the expected interaction
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("a request for available mortgage products")
             .Given("products exist for the requested criteria")
             .WithRequest(HttpMethod.Get, "/api/v1/products")
-            .WithQuery("loanAmount=300000&propertyValue=350000&term=25")
-            .WillRespondWith(200)
+            .WithQuery("loanAmount", "300000")
+            .WithQuery("propertyValue", "350000")
+            .WithQuery("term", "25")
+            .WillRespond()
+            .WithStatus(HttpStatusCode.OK)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -89,9 +57,9 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
             });
 
         // Execute the interaction and verify
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_productsApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.GetAsync("/api/v1/products?loanAmount=300000&propertyValue=350000&term=25");
 
             Assert.True(response.IsSuccessStatusCode, 
@@ -114,11 +82,12 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
     [Fact]
     public async Task ProductResponseContainsAllRequiredFields()
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("a request for a single product")
             .Given("a specific product exists")
             .WithRequest(HttpMethod.Get, "/api/v1/products/prod-001")
-            .WillRespondWith(200)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.OK)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -136,9 +105,9 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
                 lastModifiedAt = DateTime.UtcNow.ToString("O")
             });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_productsApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.GetAsync("/api/v1/products/prod-001");
 
             Assert.True(response.IsSuccessStatusCode);
@@ -163,11 +132,12 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
     [Fact]
     public async Task ProductRatesAreDecimalNumbers()
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("a request for product details")
             .Given("product rate is decimal")
             .WithRequest(HttpMethod.Get, "/api/v1/products/prod-001/rates")
-            .WillRespondWith(200)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.OK)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -177,9 +147,9 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
                 effectiveRate = 4.75m
             });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_productsApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.GetAsync("/api/v1/products/prod-001/rates");
 
             Assert.True(response.IsSuccessStatusCode);
@@ -200,17 +170,18 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
     [Fact]
     public async Task ProductNotFoundReturns404()
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("a request for a non-existent product")
             .Given("product does not exist")
             .WithRequest(HttpMethod.Get, "/api/v1/products/nonexistent-id")
-            .WillRespondWith(404)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.NotFound)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new { error = "Product not found" });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_productsApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.GetAsync("/api/v1/products/nonexistent-id");
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -219,33 +190,13 @@ public sealed class MortgageProductsApiContractTests : IAsyncLifetime
 }
 
 [Collection("Contract Tests")]
-public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
+public sealed class MortgageEligibilityApiContractTests
 {
-    private IPactBuilder? _pactBuilder;
-    private string? _eligibilityApiUrl;
-    private const int MockServerPort = 9002;
-
-    public async Task InitializeAsync()
-    {
-        _eligibilityApiUrl = $"http://127.0.0.1:{MockServerPort}";
-        
-        _pactBuilder = new PactBuilder()
-            .ServiceConsumer("MortgageApi")
-            .HasPactWith("EligibilityApi")
-            .MockServerPort(MockServerPort);
-
-        await Task.CompletedTask;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_pactBuilder != null)
+    private readonly IPactBuilderV3 _pactBuilder =
+        Pact.V3("MortgageApi", "EligibilityApi", new PactConfig
         {
-            _pactBuilder.VerifyAndWritePactFiles();
-        }
-
-        await Task.CompletedTask;
-    }
+            PactDir = System.IO.Path.Combine(AppContext.BaseDirectory, "pacts")
+        }).WithHttpInteractions();
 
     // ============================================================================
     // TEST 5: Eligibility Check Returns Structured Decision
@@ -254,7 +205,7 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
     [Fact]
     public async Task EligibilityCheckReturnsStructuredDecision()
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("a request to check applicant eligibility")
             .Given("applicant is eligible for a mortgage")
             .WithRequest(HttpMethod.Post, "/api/v1/eligibility/check")
@@ -267,7 +218,8 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
                 incomeType = "employed",
                 monthlyIncome = 5000
             })
-            .WillRespondWith(200)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.OK)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -279,9 +231,9 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
                 remarks = "Within acceptable lending parameters"
             });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_eligibilityApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.PostAsJsonAsync("/api/v1/eligibility/check", new
             {
                 loanAmount = 300000,
@@ -314,13 +266,14 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
     [InlineData("CONDITIONAL")]
     public async Task EligibilityDecisionCodesAreValid(string decisionCode)
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving($"a check with decision code {decisionCode}")
             .Given($"applicant receives {decisionCode} decision")
             .WithRequest(HttpMethod.Post, "/api/v1/eligibility/decide")
             .WithHeader("Content-Type", "application/json")
             .WithJsonBody(new { applicantId = "123" })
-            .WillRespondWith(200)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.OK)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -328,9 +281,9 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
                 isEligible = decisionCode != "REJECTED"
             });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_eligibilityApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.PostAsJsonAsync("/api/v1/eligibility/decide", 
                 new { applicantId = "123" });
 
@@ -352,7 +305,7 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
     [Fact]
     public async Task InvalidEligibilityRequestReturnsBadRequest()
     {
-        _pactBuilder!
+        _pactBuilder
             .UponReceiving("an eligibility check with invalid data")
             .Given("request contains invalid values")
             .WithRequest(HttpMethod.Post, "/api/v1/eligibility/check")
@@ -365,7 +318,8 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
                 incomeType = "employed",
                 monthlyIncome = 5000
             })
-            .WillRespondWith(400)
+            .WillRespond()
+            .WithStatus(HttpStatusCode.BadRequest)
             .WithHeader("Content-Type", "application/json; charset=utf-8")
             .WithJsonBody(new
             {
@@ -373,9 +327,9 @@ public sealed class MortgageEligibilityApiContractTests : IAsyncLifetime
                 details = "Loan amount must be positive"
             });
 
-        await _pactBuilder.ExecuteTestAsync(async () =>
+        await _pactBuilder.VerifyAsync(async context =>
         {
-            using var client = new HttpClient { BaseAddress = new Uri(_eligibilityApiUrl!) };
+            using var client = new HttpClient { BaseAddress = context.MockServerUri };
             var response = await client.PostAsJsonAsync("/api/v1/eligibility/check", new
             {
                 loanAmount = -100000,

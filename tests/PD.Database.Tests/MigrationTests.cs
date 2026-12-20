@@ -129,8 +129,7 @@ public sealed class MigrationTests
 
             foreach (var expectedColumn in expectedColumns)
             {
-                Assert.Contains(expectedColumn, columns,
-                    $"Column {expectedColumn} not found in MortgageApplications table");
+                Assert.Contains(expectedColumn, columns);
             }
         }
         finally
@@ -303,8 +302,7 @@ public sealed class MigrationTests
                 var expectedType = kvp.Value;
 
                 var actualType = await GetColumnDataTypeAsync(context, table, column);
-                Assert.Contains(expectedType, actualType.ToLower(),
-                    $"Column {table}.{column} has wrong type. Expected {expectedType}, got {actualType}");
+                Assert.Contains(expectedType, actualType, StringComparison.OrdinalIgnoreCase);
             }
         }
         finally
