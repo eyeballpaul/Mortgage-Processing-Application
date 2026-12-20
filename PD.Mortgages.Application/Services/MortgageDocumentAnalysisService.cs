@@ -10,7 +10,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class MortgageDocumentAnalysisService(
     IMortgageApplicationRepository repository,
-    IMortgageDraftLifecycle draftLifecycle,
     IMortgageDocumentStorage storage,
     IApplicationActor actor,
     IDocumentAnalysisEngine engine) : IMortgageDocumentAnalysisService
@@ -22,9 +21,6 @@ public sealed class MortgageDocumentAnalysisService(
         var application = await repository.GetByIdAsync(applicationId, cancellationToken)
             ?? throw new KeyNotFoundException("The application was not found.");
         StaffApplicationAccess.EnsureVisible(application);
-        if (application.Status == ApplicationStatus.InProgress &&
-            !await draftLifecycle.TouchActivityAsync(application.Id, cancellationToken))
-            throw new MortgageConcurrencyException();
         if (application.Version != expectedVersion)
             throw new MortgageConcurrencyException();
         var document = application.Documents.SingleOrDefault(item => item.Id == documentId)

@@ -68,6 +68,7 @@ builder.Services.AddHealthChecks()
     .AddCheck<ApplicationHealthCheck>("mortgage-storage", tags: ["deep", "ready"])
     .AddCheck<ProductDependencyHealthCheck>("products-api", tags: ["dependencies", "deep"])
     .AddCheck<EligibilityDependencyHealthCheck>("eligibility-api", tags: ["dependencies", "deep"]);
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMortgagePersistence(builder.Configuration);
 builder.Services.AddHostedService<DraftMaintenanceService>();
 builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(MortgageWorkflowOptions.SectionName)

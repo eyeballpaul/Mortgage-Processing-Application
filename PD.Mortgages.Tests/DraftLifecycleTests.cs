@@ -2,6 +2,7 @@ extern alias MortgageApi;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Domain.Repositories;
@@ -27,7 +28,7 @@ public sealed class DraftLifecycleTests
         await using (services)
         {
             var maintenance = new MortgageApi::PD.Mortgages.Api.Services.DraftMaintenanceService(
-                services.GetRequiredService<IServiceScopeFactory>(),
+                services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
                 NullLogger<MortgageApi::PD.Mortgages.Api.Services.DraftMaintenanceService>.Instance);
             await maintenance.ProcessAsync(CancellationToken.None);
             Assert.Contains(draft.Id, await repository.FindDocumentsDueForCleanupAsync(DateTime.UtcNow.AddDays(-1), 100, TestContext.Current.CancellationToken));
@@ -64,17 +65,53 @@ public sealed class DraftLifecycleTests
     }
 
     [Fact]
-    public async Task ExpirationRechecksLastActivityBeforeDeleting()
+    public async Task MaintenanceExpiresInactiveDraftAndRecordsSystemAudit()
     {
-        var repository = new InMemoryMortgageApplicationRepository();
-        var draft = new MortgageApplication();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var repository = new InMemoryMortgageApplicationRepository(clock: clock);
+        var draft = new MortgageApplication(clock);
         await repository.AddAsync(draft, TestContext.Current.CancellationToken);
-        await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
-        var cutoff = DateTime.UtcNow;
+        await using var services = new ServiceCollection()
+            .AddSingleton<IMortgageDraftLifecycle>(repository)
+            .AddSingleton<IMortgageDocumentStorage, PD.Mortgages.Infrastructure.Storage.InMemoryMortgageDocumentStorage>()
+            .BuildServiceProvider();
+        var maintenance = new MortgageApi::PD.Mortgages.Api.Services.DraftMaintenanceService(
+            services.GetRequiredService<IServiceScopeFactory>(), clock,
+            NullLogger<MortgageApi::PD.Mortgages.Api.Services.DraftMaintenanceService>.Instance);
+
+        clock.Advance(TimeSpan.FromDays(29));
+        await maintenance.ProcessAsync(CancellationToken.None);
+        Assert.NotNull(await repository.GetByIdAsync(draft.Id, TestContext.Current.CancellationToken));
+
+        clock.Advance(TimeSpan.FromDays(2));
+        await maintenance.ProcessAsync(CancellationToken.None);
+
+        Assert.Null(await repository.GetByIdAsync(draft.Id, TestContext.Current.CancellationToken));
+        var entry = Assert.Single((await repository.AuditRepository.GetPageAsync(draft.Id, 1, 25, TestContext.Current.CancellationToken)).Events);
+        Assert.Equal("Inactive draft expired", entry.Action);
+        Assert.Equal("system:draft-retention", entry.ActorId);
+        Assert.Equal(clock.GetUtcNow().UtcDateTime, entry.RecordedAtUtc);
+    }
+
+    [Fact]
+    public async Task SavingADraftRefreshesActivityAndPreventsExpiryAgainstAnOlderCutoff()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var repository = new InMemoryMortgageApplicationRepository(clock: clock);
+        var draft = new MortgageApplication(clock);
+        await repository.AddAsync(draft, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromDays(31));
+        var cutoff = clock.GetUtcNow().UtcDateTime.AddDays(-30);
         var candidate = Assert.Single(await repository.FindExpiredDraftsAsync(cutoff, 100, TestContext.Current.CancellationToken));
 
-        Assert.True(await repository.TouchActivityAsync(draft.Id, TestContext.Current.CancellationToken));
-        Assert.False(await repository.TryDeleteDraftAsync(candidate.Id, candidate.Version, new MortgageApplicationAuditEntry(DateTime.UtcNow, "system", "Expired"), cutoff, TestContext.Current.CancellationToken));
+        var loaded = await repository.GetByIdAsync(draft.Id, TestContext.Current.CancellationToken);
+        // Reading a draft is side-effect free and does not count as activity.
+        Assert.Single(await repository.FindExpiredDraftsAsync(cutoff, 100, TestContext.Current.CancellationToken));
+        loaded!.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        await repository.UpdateAsync(loaded, TestContext.Current.CancellationToken);
+
+        Assert.False(await repository.TryDeleteDraftAsync(candidate.Id, candidate.Version, new MortgageApplicationAuditEntry(clock.GetUtcNow().UtcDateTime, "system", "Expired"), cutoff, TestContext.Current.CancellationToken));
+        Assert.Empty(await repository.FindExpiredDraftsAsync(cutoff, 100, TestContext.Current.CancellationToken));
         Assert.NotNull(await repository.GetByIdAsync(draft.Id, TestContext.Current.CancellationToken));
     }
 

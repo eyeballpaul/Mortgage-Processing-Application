@@ -15,10 +15,12 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
     private readonly object _sync = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly IMortgageApplicationAuditRepository _auditRepository;
+    private readonly TimeProvider _clock;
 
-    public InMemoryMortgageApplicationRepository(IMortgageApplicationAuditRepository? auditRepository = null)
+    public InMemoryMortgageApplicationRepository(IMortgageApplicationAuditRepository? auditRepository = null, TimeProvider? clock = null)
     {
         _auditRepository = auditRepository ?? new InMemoryMortgageApplicationAuditRepository();
+        _clock = clock ?? TimeProvider.System;
     }
 
     public IMortgageApplicationAuditRepository AuditRepository => _auditRepository;
@@ -36,17 +38,6 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
         }
     }
 
-    public Task<bool> TouchActivityAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_sync)
-        {
-            if (!_applications.TryGetValue(id, out var application) || application.Status != ApplicationStatus.InProgress)
-                return Task.FromResult(false);
-            _activity[id] = DateTime.UtcNow;
-            return Task.FromResult(true);
-        }
-    }
 
     public Task<MortgageApplicationSearchResult> SearchAsync(
         string? search,
@@ -285,7 +276,7 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
             {
                 throw new InvalidOperationException($"Mortgage application '{application.Id}' already exists.");
             }
-            _activity[application.Id] = DateTime.UtcNow;
+            _activity[application.Id] = _clock.GetUtcNow().UtcDateTime;
         }
     }
 
@@ -304,17 +295,17 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
             }
 
             _applications[application.Id] = Copy(application);
-            _activity[application.Id] = DateTime.UtcNow;
+            _activity[application.Id] = _clock.GetUtcNow().UtcDateTime;
         }
     }
 
-    private static MortgageApplication Copy(MortgageApplication application)
+    private MortgageApplication Copy(MortgageApplication application)
     {
         // Keep any not-yet-migrated legacy audit entries so they survive an in-memory round trip like a stored snapshot would.
         var snapshot = MortgageApplicationSnapshot.FromDomain(application) with
         {
             AuditTrail = application.LegacyAuditTrail.ToList()
         };
-        return snapshot.ToDomain();
+        return snapshot.ToDomain(_clock);
     }
 }

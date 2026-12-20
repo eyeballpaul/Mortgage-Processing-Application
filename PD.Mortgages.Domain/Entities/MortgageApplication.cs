@@ -13,6 +13,17 @@ public sealed class MortgageApplication
     private readonly List<CustomerConsent> _consentHistory = [];
     private readonly List<ApplicationCorrection> _corrections = [];
     private readonly List<FinancialCorrectionReview> _previousFinancialReviews = [];
+    private readonly TimeProvider _clock;
+
+    public MortgageApplication() : this(TimeProvider.System) { }
+
+    public MortgageApplication(TimeProvider clock)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        CreatedAtUtc = UpdatedAtUtc = UtcNow;
+    }
+
+    private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public long Version { get; private set; }
@@ -22,8 +33,8 @@ public sealed class MortgageApplication
     public string? OwnerId { get; private set; }
     public string? CreatedByEmployeeId { get; private set; }
     public string? CreatedByEmployeeName { get; private set; }
-    public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
-    public DateTime UpdatedAtUtc { get; private set; } = DateTime.UtcNow;
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
     public ApplicationStatus Status { get; private set; } = ApplicationStatus.InProgress;
     public string? FirstName { get; private set; }
     public string? LastName { get; private set; }
@@ -96,7 +107,7 @@ public sealed class MortgageApplication
         var financialChange = before.PropertyValue != after.PropertyValue || before.Deposit != after.Deposit ||
             before.AnnualIncome != after.AnnualIncome || before.MonthlyCommitments != after.MonthlyCommitments ||
             before.EmploymentType != after.EmploymentType;
-        _corrections.Add(new ApplicationCorrection(Guid.NewGuid(), DateTime.UtcNow, staffId, staffName,
+        _corrections.Add(new ApplicationCorrection(Guid.NewGuid(), UtcNow, staffId, staffName,
             reason.Trim(), before, after, financialChange));
         FirstName = after.FirstName;
         LastName = after.LastName;
@@ -137,7 +148,7 @@ public sealed class MortgageApplication
 
         if (FinancialReview is not null) _previousFinancialReviews.Add(FinancialReview);
         FinancialReview = new FinancialCorrectionReview(correction.Id, decision, productEligible, currentProduct,
-            DateTime.UtcNow, staffId, staffName);
+            UtcNow, staffId, staffName);
         Version++;
     }
 
@@ -148,7 +159,7 @@ public sealed class MortgageApplication
             throw new InvalidOperationException("Run the financial review before confirming it.");
         if (string.IsNullOrWhiteSpace(staffId))
             throw new ArgumentException("A staff identity is required.", nameof(staffId));
-        FinancialReview = FinancialReview with { ConfirmedAtUtc = DateTime.UtcNow, ConfirmedBy = staffId, ConfirmedByName = staffName };
+        FinancialReview = FinancialReview with { ConfirmedAtUtc = UtcNow, ConfirmedBy = staffId, ConfirmedByName = staffName };
         FinancialReviewRequired = false;
         Version++;
     }
@@ -192,9 +203,10 @@ public sealed class MortgageApplication
         string? createdByEmployeeId = null,
         IEnumerable<CustomerConsent>? consentHistory = null,
         Guid? submissionKey = null,
-        long? submissionExpectedVersion = null)
+        long? submissionExpectedVersion = null,
+        TimeProvider? clock = null)
     {
-        var application = new MortgageApplication
+        var application = new MortgageApplication(clock ?? TimeProvider.System)
         {
             Id = id,
             Version = version,
@@ -231,14 +243,14 @@ public sealed class MortgageApplication
         return application;
     }
 
-    public static MortgageApplication CreateForEmployee(string employeeId)
+    public static MortgageApplication CreateForEmployee(string employeeId, TimeProvider? clock = null)
     {
         if (string.IsNullOrWhiteSpace(employeeId))
         {
             throw new ArgumentException("An employee identity is required.", nameof(employeeId));
         }
 
-        return new MortgageApplication { CreatedByEmployeeId = employeeId };
+        return new MortgageApplication(clock ?? TimeProvider.System) { CreatedByEmployeeId = employeeId };
     }
 
     public void RecordCreatorDisplayName(string? name)
@@ -255,7 +267,7 @@ public sealed class MortgageApplication
             throw new ArgumentException("An audit event requires an actor and action.");
         }
 
-        _pendingAuditEntries.Add(new MortgageApplicationAuditEntry(DateTime.UtcNow, actorId, action) { ActorDisplayName = actorDisplayName });
+        _pendingAuditEntries.Add(new MortgageApplicationAuditEntry(UtcNow, actorId, action) { ActorDisplayName = actorDisplayName });
     }
 
     public void ClearLegacyAuditTrail() => _legacyAuditTrail.Clear();
@@ -355,7 +367,7 @@ public sealed class MortgageApplication
             throw new ArgumentException("Consent records require a terms version and actor.");
         }
 
-        var recordedAtUtc = DateTime.UtcNow;
+        var recordedAtUtc = UtcNow;
         CreditCheckConsent = creditCheckConsent;
         ConsentsRecorded = true;
         _consentHistory.Add(new CustomerConsent(
@@ -437,7 +449,7 @@ public sealed class MortgageApplication
             throw new ArgumentException("A document must have an identifier, file name and positive size.");
         }
 
-        _documents.Add(new MortgageDocument(documentId, fileName, sizeInBytes, DateTime.UtcNow));
+        _documents.Add(new MortgageDocument(documentId, fileName, sizeInBytes, UtcNow));
         TouchDocument();
     }
 
@@ -474,7 +486,7 @@ public sealed class MortgageApplication
             throw new InvalidOperationException("Choose a document type before verifying it.");
         _documents[index] = _documents[index] with
         {
-            Review = review with { VerifiedBy = verified ? actorId : null, VerifiedAtUtc = verified ? DateTime.UtcNow : null, VerifiedByName = null }
+            Review = review with { VerifiedBy = verified ? actorId : null, VerifiedAtUtc = verified ? UtcNow : null, VerifiedByName = null }
         };
         TouchDocument();
     }
@@ -501,7 +513,7 @@ public sealed class MortgageApplication
         {
             Review = _documents[index].Review! with
             {
-                Analysis = new MortgageDocumentAnalysis(classifierId, confidence, DateTimeOffset.UtcNow)
+                Analysis = new MortgageDocumentAnalysis(classifierId, confidence, _clock.GetUtcNow())
             }
         };
     }
@@ -579,7 +591,7 @@ public sealed class MortgageApplication
 
     private void Touch()
     {
-        UpdatedAtUtc = DateTime.UtcNow;
+        UpdatedAtUtc = UtcNow;
         Version++;
     }
 }

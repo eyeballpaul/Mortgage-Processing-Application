@@ -227,6 +227,7 @@ public sealed class PrototypeMortgageSeedTests
                 .AddDbContext<MortgageDbContext>(builder => builder.UseSqlServer(connection))
                 .AddScoped<IMortgageApplicationRepository, SqlMortgageApplicationRepository>()
                 .AddScoped<IMortgageApplicationAuditRepository, SqlMortgageApplicationAuditRepository>()
+                .AddSingleton(TimeProvider.System)
                 .AddSingleton<IMortgageDocumentStorage, InMemoryMortgageDocumentStorage>()
                 .BuildServiceProvider();
             await Task.WhenAll(PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken),
@@ -239,7 +240,7 @@ public sealed class PrototypeMortgageSeedTests
             Assert.Equal("{}", retired.SnapshotJson);
             Assert.Equal(2, await database.AuditEntries.CountAsync(item => item.ApplicationId == oldId, TestContext.Current.CancellationToken));
 
-            var repository = new SqlMortgageApplicationRepository(database, new SqlMortgageApplicationAuditRepository(database));
+            var repository = new SqlMortgageApplicationRepository(database, new SqlMortgageApplicationAuditRepository(database), TimeProvider.System);
             var draftId = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000002");
             var draft = await repository.GetByIdAsync(draftId, TestContext.Current.CancellationToken);
             Assert.NotNull(draft);

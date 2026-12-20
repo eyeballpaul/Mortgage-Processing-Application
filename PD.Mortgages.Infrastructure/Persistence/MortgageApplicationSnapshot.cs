@@ -72,7 +72,7 @@ public sealed record MortgageApplicationSnapshot(
         PreviousFinancialReviews = application.PreviousFinancialReviews.ToList()
     };
 
-    public MortgageApplication ToDomain()
+    public MortgageApplication ToDomain(TimeProvider? clock = null)
     {
         var application = MortgageApplication.Rehydrate(
         Id,
@@ -100,7 +100,8 @@ public sealed record MortgageApplicationSnapshot(
         CreatedByEmployeeId,
         ConsentHistory,
         SubmissionKey,
-        SubmissionExpectedVersion);
+        SubmissionExpectedVersion,
+        clock);
         application.RecordCreatorDisplayName(CreatedByEmployeeName);
         application.RestoreCorrections(Corrections, FinancialReviewRequired, FinancialReview, PreviousFinancialReviews);
         return application;

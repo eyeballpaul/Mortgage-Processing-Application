@@ -109,7 +109,7 @@ public sealed class MortgageApplicationServiceTests
             new CommitResponseLostRepository(repository), repository.AuditRepository,
             new MockProductCatalogClient(new LocalProductCatalogFallback()), new TestEligibilityClient(), storage,
             new StaffApplicationActor(), Options.Create(new MortgageWorkflowOptions()),
-            new DocumentUploadValidator(), repository, NullLogger<MortgageApplicationService>.Instance);
+            new DocumentUploadValidator(), repository, TimeProvider.System, NullLogger<MortgageApplicationService>.Instance);
 
         await Assert.ThrowsAsync<IOException>(() =>
             service.AddDocumentAsync(application.Id, "test.pdf", "%PDF-1.7"u8.ToArray(), application.Version, TestContext.Current.CancellationToken));
@@ -164,7 +164,7 @@ public sealed class MortgageApplicationServiceTests
             Options.Create(new MortgageWorkflowOptions { ConsentTermsVersion = "terms-2026-01" }),
             new DocumentUploadValidator(),
             applicationRepository,
-            NullLogger<MortgageApplicationService>.Instance);
+            TimeProvider.System, NullLogger<MortgageApplicationService>.Instance);
         var application = await applicationService.CreateAsync(TestContext.Current.CancellationToken);
         await applicationService.SaveQualificationAsync(application.Id, 300_000m, 30_000m, application.Version, TestContext.Current.CancellationToken);
         await applicationService.SaveFinancesAsync(application.Id, 100_000m, 1_000m, EmploymentType.Employed, (await applicationService.GetAsync(application.Id, TestContext.Current.CancellationToken)).Version, TestContext.Current.CancellationToken);
@@ -265,7 +265,7 @@ public sealed class MortgageApplicationServiceTests
     }
 
     [Fact]
-    public async Task UnauthorizedReadsDoNotExtendDraftRetention()
+    public async Task ReadsDoNotExtendDraftRetentionButSavesDo()
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var owner = CreateService(repository);
@@ -275,9 +275,10 @@ public sealed class MortgageApplicationServiceTests
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             CreateService(repository, new OtherApplicationActor()).GetAsync(application.Id, TestContext.Current.CancellationToken));
+        await owner.GetAsync(application.Id, TestContext.Current.CancellationToken);
         Assert.Contains(await repository.FindExpiredDraftsAsync(cutoff, 100, TestContext.Current.CancellationToken), draft => draft.Id == application.Id);
 
-        await owner.GetAsync(application.Id, TestContext.Current.CancellationToken);
+        await owner.SaveQualificationAsync(application.Id, 300_000m, 30_000m, application.Version, TestContext.Current.CancellationToken);
         Assert.DoesNotContain(await repository.FindExpiredDraftsAsync(cutoff, 100, TestContext.Current.CancellationToken), draft => draft.Id == application.Id);
     }
 
@@ -363,7 +364,7 @@ public sealed class MortgageApplicationServiceTests
             Options.Create(new MortgageWorkflowOptions { ConsentTermsVersion = "terms-2026-01" }),
             new DocumentUploadValidator(),
             repository,
-            NullLogger<MortgageApplicationService>.Instance);
+            TimeProvider.System, NullLogger<MortgageApplicationService>.Instance);
 
     private sealed class UnavailableEligibilityClient : IEligibilityClient
     {

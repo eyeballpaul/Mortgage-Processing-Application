@@ -8,6 +8,7 @@ namespace PD.Mortgages.OutboxPublisher;
 
 internal sealed class SubmissionOutboxPublisher(
     IServiceScopeFactory scopes,
+    TimeProvider clock,
     ILogger<SubmissionOutboxPublisher> logger)
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
@@ -29,7 +30,7 @@ internal sealed class SubmissionOutboxPublisher(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MortgageDbContext>();
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
         var candidates = await db.Outbox.AsNoTracking()
             .Where(item => item.PublishedAtUtc == null && (item.LeaseUntilUtc == null || item.LeaseUntilUtc < now))
             .OrderBy(item => item.OccurredAtUtc)
@@ -39,7 +40,7 @@ internal sealed class SubmissionOutboxPublisher(
         var publishedCount = 0;
         foreach (var item in candidates)
         {
-            now = DateTime.UtcNow;
+            now = clock.GetUtcNow().UtcDateTime;
             var leaseId = Guid.NewGuid();
             var claimed = await db.Outbox
                 .Where(entry => entry.Id == item.Id && entry.PublishedAtUtc == null &&
@@ -57,7 +58,7 @@ internal sealed class SubmissionOutboxPublisher(
                 Subject = item.EventType
             }, cancellationToken);
 
-            var publishedAt = DateTime.UtcNow;
+            var publishedAt = clock.GetUtcNow().UtcDateTime;
             var marked = await db.Outbox.Where(entry => entry.Id == item.Id && entry.LeaseId == leaseId && entry.PublishedAtUtc == null)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(entry => entry.PublishedAtUtc, publishedAt)

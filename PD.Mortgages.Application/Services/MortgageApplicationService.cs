@@ -21,6 +21,7 @@ public sealed class MortgageApplicationService(
     IOptions<MortgageWorkflowOptions> workflowOptions,
     IDocumentUploadValidator documentValidator,
     IMortgageDraftLifecycle draftLifecycle,
+    TimeProvider clock,
     ILogger<MortgageApplicationService> logger) : IMortgageApplicationService
 {
     public async Task<MortgageApplicationDto> CreateAsync(CancellationToken cancellationToken = default)
@@ -57,7 +58,6 @@ public sealed class MortgageApplicationService(
         var application = await applicationRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new KeyNotFoundException($"Mortgage application '{id}' was not found.");
         StaffApplicationAccess.EnsureVisible(application);
-        await TouchDraftAsync(application, cancellationToken);
         return Map(application);
     }
 
@@ -75,8 +75,7 @@ public sealed class MortgageApplicationService(
         else
         {
             StaffApplicationAccess.EnsureVisible(application);
-            await TouchDraftAsync(application, cancellationToken);
-            if (application.LegacyAuditTrail.Count > 0)
+                if (application.LegacyAuditTrail.Count > 0)
                 await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
         }
         var result = await auditRepository.GetPageAsync(id, page, pageSize, cancellationToken);
@@ -119,7 +118,7 @@ public sealed class MortgageApplicationService(
 
         if (application.LegacyAuditTrail.Count > 0)
             await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
-        var auditEntry = new MortgageApplicationAuditEntry(DateTime.UtcNow, GetActorId(), "Draft deleted") { ActorDisplayName = applicationActor.DisplayName };
+        var auditEntry = new MortgageApplicationAuditEntry(clock.GetUtcNow().UtcDateTime, GetActorId(), "Draft deleted") { ActorDisplayName = applicationActor.DisplayName };
         if (!await draftLifecycle.TryDeleteDraftAsync(id, expectedVersion, auditEntry, null, cancellationToken))
         {
             throw new MortgageConcurrencyException();
@@ -308,14 +307,13 @@ public sealed class MortgageApplicationService(
             ?? throw new KeyNotFoundException($"Mortgage application '{id}' was not found.");
         if (!string.Equals(application.OwnerId, applicationActor.SubjectId, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("The application is not available in this session.");
-        await TouchDraftAsync(application, cancellationToken);
         return application;
     }
 
-    private static SubmissionReceiptDto? GetReceipt(MortgageApplication application, Guid submissionKey) =>
+    private SubmissionReceiptDto? GetReceipt(MortgageApplication application, Guid submissionKey) =>
         application.Status == ApplicationStatus.Submitted &&
         application.SubmissionKey == submissionKey &&
-        application.UpdatedAtUtc >= DateTime.UtcNow.AddHours(-24)
+        application.UpdatedAtUtc >= clock.GetUtcNow().UtcDateTime.AddHours(-24)
             ? new SubmissionReceiptDto(application.Id, new DateTimeOffset(DateTime.SpecifyKind(application.UpdatedAtUtc, DateTimeKind.Utc)))
             : null;
 
@@ -371,8 +369,7 @@ public sealed class MortgageApplicationService(
         {
             EnsureStaff();
             StaffApplicationAccess.EnsureVisible(application);
-            await TouchDraftAsync(application, cancellationToken);
-            return application;
+                return application;
         }
 
         if (string.IsNullOrWhiteSpace(applicationActor.SubjectId) ||
@@ -384,16 +381,9 @@ public sealed class MortgageApplicationService(
             throw new UnauthorizedAccessException("The application is not available in this session.");
         }
 
-        await TouchDraftAsync(application, cancellationToken);
         return application;
     }
 
-    private async Task TouchDraftAsync(MortgageApplication application, CancellationToken cancellationToken)
-    {
-        if (application.Status == ApplicationStatus.InProgress &&
-            !await draftLifecycle.TouchActivityAsync(application.Id, cancellationToken))
-            throw new MortgageConcurrencyException();
-    }
 
     private string GetActorId() =>
         !string.IsNullOrWhiteSpace(applicationActor.SubjectId)

@@ -393,7 +393,7 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db), TimeProvider.System);
         var customer = new MortgageApplication();
         customer.AssignOwner("account:one");
         var other = new MortgageApplication();
@@ -415,7 +415,7 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db), TimeProvider.System);
         foreach (var isStaff in new[] { false, true })
         {
             var application = CompleteDraft(isStaff);
@@ -423,7 +423,7 @@ public sealed class SubmissionNotificationTests
             var service = new MortgageApplicationService(repository, new SqlMortgageApplicationAuditRepository(db),
                 new MockProductCatalogClient(new LocalProductCatalogFallback()), new TestEligibilityClient(),
                 new InMemoryMortgageDocumentStorage(), new TestActor(isStaff), Options.Create(new MortgageWorkflowOptions()),
-                new DocumentUploadValidator(), repository, NullLogger<MortgageApplicationService>.Instance);
+                new DocumentUploadValidator(), repository, TimeProvider.System, NullLogger<MortgageApplicationService>.Instance);
 
             if (isStaff)
                 await service.SubmitAsync(application.Id, application.Version);
@@ -443,7 +443,7 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db), TimeProvider.System);
         var application = CompleteDraft();
         await repository.AddAsync(application);
         var stale = await repository.GetByIdAsync(application.Id);
@@ -467,7 +467,7 @@ public sealed class SubmissionNotificationTests
         stale.Submit();
         stale.RecordAudit("customer", "Application submitted");
         await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
-            new SqlMortgageApplicationRepository(verify, new SqlMortgageApplicationAuditRepository(verify)).UpdateAsync(stale));
+            new SqlMortgageApplicationRepository(verify, new SqlMortgageApplicationAuditRepository(verify), TimeProvider.System).UpdateAsync(stale));
         Assert.Equal(1, await verify.Outbox.CountAsync());
     }
 
@@ -476,7 +476,7 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db), TimeProvider.System);
         var application = CompleteDraft();
         await repository.AddAsync(application);
         application.Submit();
@@ -642,7 +642,7 @@ public sealed class SubmissionNotificationTests
                 VALUES ({eventId}, {corrected.Id}, {now})
                 """);
             await db.Database.MigrateAsync();
-            var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+            var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db), TimeProvider.System);
             var restoredLegacy = await repository.GetByIdAsync(legacy.Id);
             Assert.NotNull(restoredLegacy);
             Assert.Empty(restoredLegacy.Corrections);
@@ -729,7 +729,7 @@ public sealed class SubmissionNotificationTests
             .AddDbContext<MortgageDbContext>(options => options.UseSqlServer(database.ConnectionString))
             .BuildServiceProvider();
         var publisher = new SubmissionOutboxPublisher(services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<SubmissionOutboxPublisher>.Instance);
+            TimeProvider.System, NullLogger<SubmissionOutboxPublisher>.Instance);
         var sender = new TestSender();
         Assert.Equal(102, await SubmissionOutboxPublisher.DrainAsync(
             token => publisher.PublishBatchAsync(sender, token), TestContext.Current.CancellationToken));
@@ -755,7 +755,7 @@ public sealed class SubmissionNotificationTests
             .AddDbContext<MortgageDbContext>(options => options.UseSqlServer(database.ConnectionString))
             .BuildServiceProvider();
         var publisher = new SubmissionOutboxPublisher(services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<SubmissionOutboxPublisher>.Instance);
+            TimeProvider.System, NullLogger<SubmissionOutboxPublisher>.Instance);
         var failed = new TestSender { Fail = true };
         await Assert.ThrowsAsync<IOException>(() => publisher.PublishBatchAsync(failed, CancellationToken.None));
 
@@ -814,7 +814,7 @@ public sealed class SubmissionNotificationTests
             try
             {
                 var publisher = new SubmissionOutboxPublisher(services.GetRequiredService<IServiceScopeFactory>(),
-                    NullLogger<SubmissionOutboxPublisher>.Instance);
+                    TimeProvider.System, NullLogger<SubmissionOutboxPublisher>.Instance);
                 await using var sender = client.CreateSender("test-submission-notifications");
                 await publisher.PublishBatchAsync(sender, CancellationToken.None);
 

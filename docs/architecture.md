@@ -358,7 +358,7 @@ review pending. Customers are not automatically notified, and follow-up is
 handled outside the prototype. See [ADR-0023](adr/0023-submitted-application-corrections.md)
 and the [staff workflow](components/apps/staff-web.md#correcting-submitted-details).
 
-Deleted and expired drafts leave a minimal tombstone and audit history. SQL marks the draft deleted and records the audit event in one version-checked transaction. API-hosted maintenance retries document deletion and periodically rechecks tombstones for uploads that finished after deletion; it also expires in-progress drafts after 30 days without activity. Submitted applications are excluded.
+Deleted and expired drafts leave a minimal tombstone and audit history. SQL marks the draft deleted and records the audit event in one version-checked transaction. API-hosted maintenance retries document deletion and periodically rechecks tombstones for uploads that finished after deletion; it also expires in-progress drafts after 30 days without a save; reading an application never writes to the database. Submitted applications are excluded.
 
 Customer and staff screens show the same stable application reference, derived
 from the complete application GUID. Staff can search by that reference or the

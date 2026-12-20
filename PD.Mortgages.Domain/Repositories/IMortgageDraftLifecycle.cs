@@ -6,7 +6,6 @@ public sealed record ExpiredMortgageDraft(Guid Id, long Version);
 
 public interface IMortgageDraftLifecycle
 {
-    Task<bool> TouchActivityAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> TryDeleteDraftAsync(Guid id, long version, MortgageApplicationAuditEntry auditEntry,
         DateTime? inactiveBeforeUtc, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ExpiredMortgageDraft>> FindExpiredDraftsAsync(

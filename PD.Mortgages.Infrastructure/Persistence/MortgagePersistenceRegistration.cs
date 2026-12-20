@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Azure.Identity;
 using Azure.Storage.Blobs;
 using PD.Mortgages.Domain.Repositories;
@@ -16,6 +17,7 @@ public static class MortgagePersistenceRegistration
         var options = configuration.GetSection(MortgagePersistenceOptions.SectionName)
             .Get<MortgagePersistenceOptions>() ?? new MortgagePersistenceOptions();
         services.AddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
         RegisterDocumentStorage(services, configuration, options);
 
         if (string.Equals(options.Provider, "SqlServer", StringComparison.OrdinalIgnoreCase))

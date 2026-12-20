@@ -71,11 +71,11 @@ public sealed class MortgageDocumentReviewServiceTests
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
         await storage.SaveAsync(application.Id, documentId, [1, 2, 3], TestContext.Current.CancellationToken);
         var engine = new AnalysisEngine();
-        var customer = new MortgageDocumentAnalysisService(repository, repository, storage,
+        var customer = new MortgageDocumentAnalysisService(repository, storage,
             new TestActor("customer", true, false), engine);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             customer.AnalyzeAsync(application.Id, documentId, application.Version, TestContext.Current.CancellationToken));
-        var staff = new MortgageDocumentAnalysisService(repository, repository, storage,
+        var staff = new MortgageDocumentAnalysisService(repository, storage,
             new TestActor("staff-1", true, true), engine);
         await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
             staff.AnalyzeAsync(application.Id, documentId, application.Version - 1, TestContext.Current.CancellationToken));
@@ -105,7 +105,7 @@ public sealed class MortgageDocumentReviewServiceTests
     }
 
     private static MortgageDocumentReviewService CreateService(InMemoryMortgageApplicationRepository repository, IApplicationActor actor) =>
-        new(repository, repository, actor);
+        new(repository, actor);
 
     private sealed record TestActor(string? SubjectId, bool IsAuthenticated, bool IsStaff) : IApplicationActor
     {

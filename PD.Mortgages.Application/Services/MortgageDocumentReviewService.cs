@@ -11,7 +11,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class MortgageDocumentReviewService(
     IMortgageApplicationRepository repository,
-    IMortgageDraftLifecycle draftLifecycle,
     IApplicationActor actor) : IMortgageDocumentReviewService
 {
     public async Task<MortgageDocumentReviewsDto> GetReviewsAsync(Guid applicationId, CancellationToken cancellationToken = default)
@@ -58,9 +57,6 @@ public sealed class MortgageDocumentReviewService(
         var application = await repository.GetByIdAsync(applicationId, cancellationToken)
             ?? throw new KeyNotFoundException("The application was not found.");
         StaffApplicationAccess.EnsureVisible(application);
-        if (application.Status == ApplicationStatus.InProgress &&
-            !await draftLifecycle.TouchActivityAsync(application.Id, cancellationToken))
-            throw new MortgageConcurrencyException();
         return application;
     }
 }

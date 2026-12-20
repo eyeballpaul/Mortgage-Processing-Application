@@ -368,7 +368,7 @@ public sealed class StaffApplicationServiceTests
             Options.Create(new MortgageWorkflowOptions()),
             new DocumentUploadValidator(),
             repository,
-            NullLogger<MortgageApplicationService>.Instance);
+            TimeProvider.System, NullLogger<MortgageApplicationService>.Instance);
 
     private sealed class TestApplicationActor(string? subjectId, bool isAuthenticated, bool isStaff) : IApplicationActor
     {

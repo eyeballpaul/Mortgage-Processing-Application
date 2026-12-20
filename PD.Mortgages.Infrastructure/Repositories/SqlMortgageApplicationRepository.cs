@@ -8,7 +8,10 @@ using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext, IMortgageApplicationAuditRepository auditRepository)
+public sealed class SqlMortgageApplicationRepository(
+    MortgageDbContext dbContext,
+    IMortgageApplicationAuditRepository auditRepository,
+    TimeProvider clock)
     : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -20,11 +23,6 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         return record is null ? null : ToDomain(record);
     }
 
-    public async Task<bool> TouchActivityAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await dbContext.Applications
-            .Where(application => application.Id == id && application.DeletedAtUtc == null &&
-                application.Status == ApplicationStatus.InProgress)
-            .ExecuteUpdateAsync(updates => updates.SetProperty(application => application.LastActivityAtUtc, DateTime.UtcNow), cancellationToken) > 0;
 
     public async Task<MortgageApplicationSearchResult> SearchAsync(
         string? search,
@@ -127,7 +125,7 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         record.IdSearchText = updatedRecord.IdSearchText;
         record.Status = updatedRecord.Status;
         record.UpdatedAtUtc = updatedRecord.UpdatedAtUtc;
-        record.LastActivityAtUtc = DateTime.UtcNow;
+        record.LastActivityAtUtc = clock.GetUtcNow().UtcDateTime;
         record.CreatedByEmployeeId = updatedRecord.CreatedByEmployeeId;
         record.FirstName = updatedRecord.FirstName;
         record.LastName = updatedRecord.LastName;
@@ -180,7 +178,7 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
             candidates = candidates.Where(application => application.LastActivityAtUtc < inactiveBeforeUtc.Value);
         }
 
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
         var deleted = await candidates.ExecuteUpdateAsync(updates => updates
             .SetProperty(application => application.Version, application => application.Version + 1)
             .SetProperty(application => application.DeletedAtUtc, now)
@@ -256,10 +254,10 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         Action = entry.Action
     };
 
-    private static MortgageApplication ToDomain(MortgageApplicationRecord record)
+    private MortgageApplication ToDomain(MortgageApplicationRecord record)
     {
         var snapshot = JsonSerializer.Deserialize<MortgageApplicationSnapshot>(record.SnapshotJson, JsonOptions)
             ?? throw new InvalidDataException($"Mortgage application '{record.Id}' could not be read.");
-        return snapshot.ToDomain();
+        return snapshot.ToDomain(clock);
     }
 }

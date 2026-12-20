@@ -20,6 +20,7 @@ if (notificationsEnabled)
         ?? throw new InvalidOperationException("ConnectionStrings:mortgages is required.");
     builder.Services.AddDbContext<MortgageDbContext>(options => options.UseSqlServer(connectionString));
     builder.Services.AddSingleton(NotificationServiceBus.Create(builder.Configuration, builder.Environment));
+    builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<SubmissionOutboxPublisher>();
     if (!runOnce)
     {

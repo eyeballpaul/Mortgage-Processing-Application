@@ -5,6 +5,7 @@ namespace PD.Mortgages.Api.Services;
 
 public sealed class DraftMaintenanceService(
     IServiceScopeFactory scopes,
+    TimeProvider clock,
     ILogger<DraftMaintenanceService> logger) : BackgroundService
 {
     private static readonly TimeSpan DraftInactivity = TimeSpan.FromDays(30);
@@ -29,7 +30,7 @@ public sealed class DraftMaintenanceService(
                 logger.LogError(exception, "Mortgage draft maintenance failed; it will be retried.");
             }
 
-            await Task.Delay(Interval, stoppingToken);
+            await Task.Delay(Interval, clock, stoppingToken);
         }
     }
 
@@ -37,7 +38,7 @@ public sealed class DraftMaintenanceService(
     {
         await using var scope = scopes.CreateAsyncScope();
         var lifecycle = scope.ServiceProvider.GetRequiredService<IMortgageDraftLifecycle>();
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
         var cutoff = now - DraftInactivity;
 
         foreach (var draft in await lifecycle.FindExpiredDraftsAsync(cutoff, BatchSize, cancellationToken))
@@ -64,7 +65,7 @@ public sealed class DraftMaintenanceService(
                 var documents = cleanupScope.ServiceProvider.GetRequiredService<IMortgageDocumentStorage>();
                 var cleanupLifecycle = cleanupScope.ServiceProvider.GetRequiredService<IMortgageDraftLifecycle>();
                 await documents.DeleteAllAsync(id, cancellationToken);
-                await cleanupLifecycle.MarkDocumentsCleanedAsync(id, DateTime.UtcNow, cancellationToken);
+                await cleanupLifecycle.MarkDocumentsCleanedAsync(id, clock.GetUtcNow().UtcDateTime, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
