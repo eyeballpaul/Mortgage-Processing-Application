@@ -32,11 +32,15 @@ namespace PD.Mortgages.E2E.Tests;
 
 internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
 {
+    public const string OtherCustomerHeader = "X-E2E-Other-Customer";
+
     private readonly List<IAsyncDisposable> _hosts = [];
     private readonly X509Certificate2 _certificate = CreateCertificate();
     private Uri _apiUrl = null!;
     private string _developmentKey = null!;
     private string? _documentRoot;
+    private string _tenant = null!;
+    private string _otherCustomer = null!;
 
     public Uri CustomerUrl { get; private set; } = null!;
     public Uri StaffUrl { get; private set; } = null!;
@@ -73,6 +77,7 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
 
         var tenant = Guid.NewGuid().ToString();
         var customer = Guid.NewGuid().ToString();
+        var otherCustomer = Guid.NewGuid().ToString();
         var staff = Guid.NewGuid().ToString();
         var staffClient = Guid.NewGuid().ToString();
         var apiClient = Guid.NewGuid().ToString();
@@ -115,6 +120,8 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         });
         _apiUrl = apiUrl;
         _developmentKey = developmentKey;
+        _tenant = tenant;
+        _otherCustomer = otherCustomer;
 
         CustomerUrl = StartHost<customerweb::Program>(new()
         {
@@ -126,7 +133,7 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
             ["MortgageApi:BaseUrl"] = apiUrl.AbsoluteUri,
             ["MortgageApi:DevelopmentKey"] = developmentKey,
             ["Session:Provider"] = "Memory"
-        }, services => ConfigureSignIn(services, tenant, customer, staff: false), useHttps: true);
+        }, services => ConfigureSignIn(services, tenant, customer, staff: false, otherCustomer: otherCustomer), useHttps: true);
 
         StaffUrl = StartHost<staffweb::Program>(new()
         {
@@ -179,7 +186,8 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         return new UriBuilder(uri) { Host = "localhost" }.Uri;
     }
 
-    private static void ConfigureSignIn(IServiceCollection services, string tenant, string subject, bool staff)
+    private static void ConfigureSignIn(
+        IServiceCollection services, string tenant, string subject, bool staff, string? otherCustomer = null)
     {
         services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
         {
@@ -191,10 +199,12 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
             options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
             options.Events.OnRedirectToIdentityProvider = async context =>
             {
+                var identity = otherCustomer is not null &&
+                    context.HttpContext.Request.Headers[OtherCustomerHeader] == "true" ? otherCustomer : subject;
                 var claims = new List<Claim>
                 {
                     new("tid", tenant),
-                    new("oid", subject),
+                    new("oid", identity),
                     new(ClaimTypes.Name, "Fictional test user")
                 };
                 if (staff)
@@ -227,6 +237,17 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         customer.Headers.Add("X-Development-Api-Key", _developmentKey);
         using var customerResponse = await client.SendAsync(customer);
         Assert.Equal(HttpStatusCode.Forbidden, customerResponse.StatusCode);
+    }
+
+    public async Task VerifyOtherCustomerCannotReadDocumentAsync(Guid applicationId, Guid documentId)
+    {
+        using var client = new HttpClient { BaseAddress = _apiUrl };
+        client.DefaultRequestHeaders.Add("X-Development-Api-Key", _developmentKey);
+        client.DefaultRequestHeaders.Add("X-Mortgage-Account", $"account:{_tenant}:{_otherCustomer}");
+        Console.WriteLine("The following forbidden document request is expected.");
+        using var response = await client.GetAsync(
+            $"api/v1/mortgages/{applicationId:D}/documents/{documentId:D}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     public async ValueTask DisposeAsync()

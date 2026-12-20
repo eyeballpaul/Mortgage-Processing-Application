@@ -43,15 +43,19 @@ public sealed class LocalCustomerStaffJourneyTests
         Assert.False(string.IsNullOrWhiteSpace(connectionString), "E2E_SQL_CONNECTION must point to a disposable local SQL database.");
         await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString);
         await environment.VerifyStaffAuthorizationAsync();
-        var documentName = await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true);
+        var journey = await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true);
 
         var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connectionString).Options;
         await using var database = new MortgageDbContext(options);
         var application = Assert.Single(await database.Applications.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(ApplicationStatus.Submitted, application.Status);
-        Assert.Contains(documentName, application.SnapshotJson);
+        Assert.Contains(journey.DocumentName, application.SnapshotJson);
         Assert.Single(await database.SubmissionOutbox.Where(entry => entry.ApplicationId == application.Id)
             .ToListAsync(TestContext.Current.CancellationToken));
+
+        await VerifyOtherCustomerCannotOpenOrDownloadAsync(environment.CustomerUrl, application.Id, journey);
+        var documentId = Guid.Parse(Path.GetFileName(journey.DocumentPath));
+        await environment.VerifyOtherCustomerCannotReadDocumentAsync(application.Id, documentId);
     }
 
     [Theory]
@@ -66,7 +70,9 @@ public sealed class LocalCustomerStaffJourneyTests
         });
     }
 
-    private static async Task<string> RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
+    private sealed record JourneyResult(string Reference, string DocumentName, string DocumentPath);
+
+    private static async Task<JourneyResult> RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var documentName = $"fictional-income-{suffix}.pdf";
@@ -136,9 +142,11 @@ public sealed class LocalCustomerStaffJourneyTests
             Buffer = pdf
         });
         await customer.GetByRole(AriaRole.Button, new() { Name = "Upload document" }).ClickAsync();
-        await AssertDownloadAsync(customer,
-            customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true }),
-            documentName, pdf);
+        var customerDownload = customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true });
+        await AssertDownloadAsync(customer, customerDownload, documentName, pdf);
+        var documentPath = await customerDownload.GetAttributeAsync("href");
+        Assert.NotNull(documentPath);
+        Assert.StartsWith("/application/documents/", documentPath);
 
         await using var staffBrowser = await BrowserSession.StartAsync(headless: headless, ignoreHttpsErrors: headless);
         var staff = staffBrowser.Page;
@@ -167,7 +175,47 @@ public sealed class LocalCustomerStaffJourneyTests
         await customer.ReloadAsync();
         await Assertions.Expect(customer.GetByText("Proof of income: Reviewed and verified", new() { Exact = true }))
             .ToBeVisibleAsync();
-        return documentName;
+        return new JourneyResult(reference, documentName, documentPath);
+    }
+
+    private static async Task VerifyOtherCustomerCannotOpenOrDownloadAsync(
+        Uri customerUrl, Guid applicationId, JourneyResult journey)
+    {
+        await using var browser = await BrowserSession.StartAsync(ignoreHttpsErrors: true);
+        var other = browser.Page;
+        await other.Context.SetExtraHTTPHeadersAsync(new Dictionary<string, string>
+        {
+            [SimulatedJourneyEnvironment.OtherCustomerHeader] = "true"
+        });
+        await other.GotoAsync(new Uri(customerUrl, "/account/login").AbsoluteUri);
+        await Assertions.Expect(other.GetByRole(AriaRole.Heading, new() { Name = "Your applications" })).ToBeVisibleAsync();
+        await Assertions.Expect(other.GetByText("You do not have any saved applications yet.")).ToBeVisibleAsync();
+
+        await other.GotoAsync(customerUrl.AbsoluteUri);
+        await other.GetByRole(AriaRole.Button, new() { Name = "Get started" }).ClickAsync();
+        await Assertions.Expect(other.GetByRole(AriaRole.Heading, new() { Name = "Tell us about your plans" })).ToBeVisibleAsync();
+        await other.GotoAsync(new Uri(customerUrl, "/account/applications").AbsoluteUri);
+        await Assertions.Expect(other.GetByText(journey.Reference)).ToHaveCountAsync(0);
+        var ownForm = other.Locator("li form");
+        await Assertions.Expect(ownForm).ToHaveCountAsync(1);
+        var ownAction = await ownForm.GetAttributeAsync("action");
+        var token = await ownForm.Locator("input[name='__RequestVerificationToken']").GetAttributeAsync("value");
+        Assert.NotNull(ownAction);
+        Assert.NotNull(token);
+        Assert.StartsWith("/account/open/", ownAction);
+        var form = other.APIRequest.CreateFormData();
+        form.Set("__RequestVerificationToken", token);
+
+        var ownOpen = await other.APIRequest.PostAsync(new Uri(customerUrl, ownAction).AbsoluteUri,
+            new() { Form = form, MaxRedirects = 0 });
+        Assert.Equal(302, ownOpen.Status);
+        Assert.EndsWith("/application/resume", ownOpen.Headers["location"]);
+        var otherOpen = await other.APIRequest.PostAsync(new Uri(customerUrl, $"/account/open/{applicationId:D}").AbsoluteUri,
+            new() { Form = form, MaxRedirects = 0 });
+        Assert.Equal(404, otherOpen.Status);
+        var otherDownload = await other.APIRequest.GetAsync(new Uri(customerUrl, journey.DocumentPath).AbsoluteUri,
+            new() { MaxRedirects = 0 });
+        Assert.Equal(404, otherDownload.Status);
     }
 
     private static async Task ContinueAsync(IPage page) =>
