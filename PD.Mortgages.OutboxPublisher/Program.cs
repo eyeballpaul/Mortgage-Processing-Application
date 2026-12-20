@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 using PD.Mortgages.Events;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.OutboxPublisher;
-using PD.Shared.Middleware;
+using PD.ServiceDefaults.Middleware;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.ConfigureSerilogForWorker("outbox-publisher");

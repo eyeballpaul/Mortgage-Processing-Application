@@ -1,34 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
-    <PackageReference Include="Serilog" />
-    <PackageReference Include="Serilog.AspNetCore" />
-    <PackageReference Include="Serilog.Sinks.Console" />
-    <PackageReference Include="Serilog.Sinks.ApplicationInsights" />
-    <PackageReference Include="Serilog.Enrichers.Thread" />
-    <PackageReference Include="Serilog.Enrichers.Environment" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="..\PD.Shared\RequestTelemetryMiddleware.cs" Link="RequestTelemetryMiddleware.cs" />
-    <Compile Include="..\PD.Shared\TracingRegistration.cs" Link="TracingRegistration.cs" />
-    <Compile Include="..\PD.Shared\SubmissionMessage.cs" Link="SubmissionMessage.cs" />
-    <Compile Include="..\PD.Shared\Middleware\LoggingConfiguration.cs" Link="Middleware/LoggingConfiguration.cs" />
-    <Compile Include="..\PD.Shared\Middleware\CorsConfigurationExtensions.cs" Link="Middleware/CorsConfigurationExtensions.cs" />
-    <Compile Include="..\PD.Shared\Configuration\RateLimitingConfiguration.cs" Link="Configuration/RateLimitingConfiguration.cs" />
-    <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
-    <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
-    <Compile Include="..\PD.Shared\Middleware\SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
     <PackageReference Include="AspNetCore.HealthChecks.Uris" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PD.Mortgages.Tests" />
+    <ProjectReference Include="..\PD.ServiceDefaults\PD.ServiceDefaults.csproj" />
     <ProjectReference Include="..\PD.Mortgages.Application\PD.Mortgages.Application.csproj" />
     <ProjectReference Include="..\PD.Mortgages.Contracts\PD.Mortgages.Contracts.csproj" />
     <ProjectReference Include="..\PD.Mortgages.Transport\PD.Mortgages.Transport.csproj" />

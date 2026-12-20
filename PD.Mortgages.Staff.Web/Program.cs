@@ -10,9 +10,9 @@ using PD.Mortgages.Application.Security;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Staff.Web.Configuration;
 using PD.Mortgages.Staff.Web.Security;
-using PD.Shared;
-using PD.Shared.Configuration;
-using PD.Shared.Middleware;
+using PD.ServiceDefaults;
+using PD.ServiceDefaults.Configuration;
+using PD.ServiceDefaults.Middleware;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {

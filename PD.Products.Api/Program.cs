@@ -3,9 +3,10 @@ using PD.Products.Application.Services;
 using PD.Products.Domain.Services;
 using PD.Products.Api.Health;
 using PD.Products.Api.Middleware;
-using PD.Shared;
-using PD.Shared.Middleware;
-using PD.Shared.Configuration;
+using PD.ServiceDefaults;
+using PD.ServiceDefaults.Middleware;
+using PD.ServiceDefaults.Configuration;
+using PD.ServiceDefaults.HealthChecks;
 using PD.Products.Infrastructure.Persistence;
 using System.Threading.RateLimiting;
 

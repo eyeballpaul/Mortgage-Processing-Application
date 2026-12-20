@@ -15,7 +15,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../../PD.Shared/Validation/SanitizationExtensions.cs" Link="Validation/SanitizationExtensions.cs" />
     <ProjectReference Include="../../PD.Mortgages.Api/PD.Mortgages.Api.csproj" />
   </ItemGroup>
 

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Http;
-using PD.Shared.Validation;
+using PD.ServiceDefaults.Validation;
 
 namespace PD.Security.Tests;
 
@@ -286,7 +286,7 @@ public class InputValidationTests
     public void PhoneNumberValidator_ValidatesPhoneFormats(string phone, bool shouldBeValid)
     {
         // Arrange
-        var validator = new PD.Shared.Validation.ValidPhoneNumberAttribute();
+        var validator = new PD.ServiceDefaults.Validation.ValidPhoneNumberAttribute();
 
         // Act
         var validationResult = validator.IsValid(phone);

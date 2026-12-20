@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using PD.Mortgages.CustomerSessions;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Products.Infrastructure.Persistence;
-using PD.Notifications.Worker;
+using PD.Notifications.Persistence;
 using PD.Mortgages.DatabaseBootstrap;
 
 var options = ParseArguments(args);

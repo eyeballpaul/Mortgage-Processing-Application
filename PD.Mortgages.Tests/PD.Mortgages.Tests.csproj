@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\PD.Mortgages.Events\PD.Mortgages.Events.csproj" />
     <ProjectReference Include="..\PD.Eligibility.Api\PD.Eligibility.Api.csproj" Aliases="global,EligibilityApi" />
 	<ProjectReference Include="..\PD.Mortgages.Application\PD.Mortgages.Application.csproj" />
 	<ProjectReference Include="..\PD.Mortgages.Domain\PD.Mortgages.Domain.csproj" />

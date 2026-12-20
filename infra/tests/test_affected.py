@@ -54,7 +54,7 @@ class RepositoryDependencyTests(unittest.TestCase):
         self.assertFalse(affected.affects(self.root, project, ["PD.Mortgages.Customer.Web/Program.cs"]))
 
     def test_shared_telemetry_does_not_affect_bootstrap(self):
-        change = ["PD.Shared/RequestTelemetryMiddleware.cs"]
+        change = ["PD.ServiceDefaults/RequestTelemetryMiddleware.cs"]
         self.assertTrue(affected.affects(self.root, Path("PD.Products.Api/PD.Products.Api.csproj"), change))
         self.assertFalse(affected.affects(
             self.root, Path("PD.Mortgages.DatabaseBootstrap/PD.Mortgages.DatabaseBootstrap.csproj"), change

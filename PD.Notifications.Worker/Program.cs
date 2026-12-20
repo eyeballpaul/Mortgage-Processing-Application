@@ -1,3 +1,4 @@
+using PD.Notifications.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PD.Notifications.Worker;
 using PD.Mortgages.Events;
-using PD.Shared.Middleware;
+using PD.ServiceDefaults.Middleware;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.ConfigureSerilogForWorker("notifications-worker");

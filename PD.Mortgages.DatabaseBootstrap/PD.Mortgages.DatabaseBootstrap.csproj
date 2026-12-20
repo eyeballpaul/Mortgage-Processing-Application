@@ -5,7 +5,7 @@
     <ProjectReference Include="..\PD.Mortgages.Infrastructure\PD.Mortgages.Infrastructure.csproj" />
     <ProjectReference Include="..\PD.Mortgages.CustomerSessions\PD.Mortgages.CustomerSessions.csproj" />
     <ProjectReference Include="..\PD.Products.Infrastructure\PD.Products.Infrastructure.csproj" />
-    <ProjectReference Include="..\PD.Notifications.Worker\PD.Notifications.Worker.csproj" />
+    <ProjectReference Include="..\PD.Notifications.Persistence\PD.Notifications.Persistence.csproj" />
   </ItemGroup>
 
   <ItemGroup>

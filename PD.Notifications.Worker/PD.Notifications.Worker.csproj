@@ -1,12 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <PackageReference Include="Serilog" />
-    <PackageReference Include="Serilog.AspNetCore" />
-    <PackageReference Include="Serilog.Sinks.Console" />
-    <PackageReference Include="Serilog.Sinks.ApplicationInsights" />
-    <PackageReference Include="Serilog.Enrichers.Thread" />
-    <PackageReference Include="Serilog.Enrichers.Environment" />
-  </ItemGroup>
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -20,13 +12,12 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
     <InternalsVisibleTo Include="PD.Mortgages.Tests" />
-    <Compile Include="..\PD.Shared\SubmissionMessage.cs" Link="SubmissionMessage.cs" />
-    <Compile Include="..\PD.Shared\NotificationServiceBus.cs" Link="NotificationServiceBus.cs" />
-    <Compile Include="..\PD.Shared\Middleware\LoggingConfigurationWorkerHelper.cs" Link="Middleware/LoggingConfigurationWorkerHelper.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PD.ServiceDefaults\PD.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\PD.Mortgages.Events\PD.Mortgages.Events.csproj" />
+    <ProjectReference Include="..\PD.Notifications.Persistence\PD.Notifications.Persistence.csproj" />
+  </ItemGroup>
+
 </Project>

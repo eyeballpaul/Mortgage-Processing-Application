@@ -25,7 +25,7 @@ using PD.Mortgages.Client;
 using PD.Mortgages.Contracts;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Eligibility;
-using PD.Shared.Configuration;
+using PD.ServiceDefaults.Configuration;
 
 namespace PD.Mortgages.Tests;
 

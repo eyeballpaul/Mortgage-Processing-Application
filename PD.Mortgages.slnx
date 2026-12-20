@@ -25,12 +25,17 @@
     <Project Path="PD.Mortgages.Transport/PD.Mortgages.Transport.csproj" />
   </Folder>
   <Folder Name="/Notifications/">
+    <Project Path="PD.Notifications.Persistence/PD.Notifications.Persistence.csproj" />
     <Project Path="PD.Notifications.Worker/PD.Notifications.Worker.csproj" />
   </Folder>
   <Folder Name="/User Interfaces/">
     <Project Path="PD.Mortgages.Customer.Web/PD.Mortgages.Customer.Web.csproj" />
     <Project Path="PD.Mortgages.CustomerSessions/PD.Mortgages.CustomerSessions.csproj" />
     <Project Path="PD.Mortgages.Staff.Web/PD.Mortgages.Staff.Web.csproj" />
+  </Folder>
+  <Folder Name="/Shared/">
+    <Project Path="PD.ServiceDefaults/PD.ServiceDefaults.csproj" />
+    <Project Path="PD.Mortgages.Events/PD.Mortgages.Events.csproj" />
   </Folder>
   <Folder Name="/Hosting/">
     <Project Path="PD.AppHost/PD.AppHost.csproj" />

@@ -1,19 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <PackageReference Include="Serilog" />
-    <PackageReference Include="Serilog.AspNetCore" />
-    <PackageReference Include="Serilog.Sinks.Console" />
-    <PackageReference Include="Serilog.Sinks.ApplicationInsights" />
-    <PackageReference Include="Serilog.Enrichers.Thread" />
-    <PackageReference Include="Serilog.Enrichers.Environment" />
-  </ItemGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="..\PD.Shared\NotificationServiceBus.cs" Link="NotificationServiceBus.cs" />
-    <Compile Include="..\PD.Shared\SubmissionMessage.cs" Link="SubmissionMessage.cs" />
-    <Compile Include="..\PD.Shared\Middleware\LoggingConfigurationWorkerHelper.cs" Link="Middleware/LoggingConfigurationWorkerHelper.cs" />
     <InternalsVisibleTo Include="PD.Mortgages.Tests" />
+    <ProjectReference Include="..\PD.ServiceDefaults\PD.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\PD.Mortgages.Events\PD.Mortgages.Events.csproj" />
     <ProjectReference Include="..\PD.Mortgages.Infrastructure\PD.Mortgages.Infrastructure.csproj" />
     <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Azure.Messaging.ServiceBus" />

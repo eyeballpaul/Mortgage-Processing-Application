@@ -16,9 +16,10 @@ using PD.Mortgages.Infrastructure.Eligibility;
 using PD.Mortgages.Infrastructure.DocumentAnalysis;
 using Azure.Core;
 using Azure.Identity;
-using PD.Shared;
-using PD.Shared.Middleware;
-using PD.Shared.Configuration;
+using PD.ServiceDefaults;
+using PD.ServiceDefaults.Middleware;
+using PD.ServiceDefaults.Configuration;
+using PD.ServiceDefaults.HealthChecks;
 using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);

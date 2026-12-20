@@ -40,8 +40,9 @@ directories remain at the repository root.
 | Mortgages | Mortgage API, outbox publisher, its domain, supporting libraries and the mortgage test project |
 | Products | Products API, its supporting libraries and tests |
 | Eligibility | Eligibility API and contracts |
-| Notifications | Notifications Worker |
+| Notifications | Notifications Worker and its persistence library |
 | User Interfaces | Customer and staff web apps, and customer-session persistence |
+| Shared | `PD.ServiceDefaults` (host cross-cutting defaults) and `PD.Mortgages.Events` (integration event contract and Service Bus client factory) |
 | Hosting | Aspire AppHost and the database bootstrap job, which support multiple areas |
 
 The customer web project and directory are
@@ -50,8 +51,15 @@ The customer web project and directory are
 uses `PD.Mortgages.Web` for its assembly and source namespace, preserving its
 application identity and telemetry. Its Azure app and image remain named
 `mortgages-web`. The mortgage test project also contains some eligibility and
-notification tests. [PD.Shared](../PD.Shared/) holds shared source files; it
-is not a separate project.
+notification tests. Cross-cutting host code (Serilog, OpenTelemetry,
+correlation, security headers, CORS, rate limiting, exception handling and the
+JSON health writer) lives in the [PD.ServiceDefaults](../PD.ServiceDefaults/)
+library; the `SubmissionMessage` contract and Service Bus client factory live
+in [PD.Mortgages.Events](../PD.Mortgages.Events/). The notifications
+`DbContext` and migrations live in
+[PD.Notifications.Persistence](../PD.Notifications.Persistence/) so the
+bootstrap job no longer depends on the worker executable. These replaced the
+former `PD.Shared` folder of linked source files.
 
 The Aspire host was renamed from `PD.Mortgages.AppHost` to
 [PD.AppHost](../PD.AppHost/). Its existing user-secrets ID was retained.
@@ -64,7 +72,7 @@ The Mortgage API's separate wire contracts were not renamed.
 
 ## Project dependencies
 
-The graph shows all 30 project files in the repository. Solid arrows are
+The graph shows all 33 project files in the repository. Solid arrows are
 direct `ProjectReference` dependencies, pointing from the referencing project
 to its dependency. Dashed arrows show runtime hosting and service calls
 configured by [PD.AppHost](../PD.AppHost/); they are not compile-time project
@@ -141,7 +149,6 @@ flowchart LR
     Bootstrap --> MInfra
     Bootstrap --> Sessions
     Bootstrap --> PInfra
-    Bootstrap --> Notifications
     MTests --> EApi
     MTests --> MApp
     MTests --> MDomain
@@ -154,9 +161,28 @@ flowchart LR
     MTests --> CustomerWeb
   end
 
+  subgraph Shared
+    Defaults["PD.ServiceDefaults"]
+    Events["PD.Mortgages.Events"]
+    NPersist["PD.Notifications.Persistence"]
+  end
+
   subgraph Hosting
     AppHost["PD.AppHost"]
   end
+
+  EApi --> Defaults
+  PApi --> Defaults
+  MApi --> Defaults
+  CustomerWeb --> Defaults
+  StaffWeb --> Defaults
+  MOutbox --> Defaults
+  MOutbox --> Events
+  Notifications --> Defaults
+  Notifications --> Events
+  Notifications --> NPersist
+  Bootstrap --> NPersist
+  MTests --> Events
 
   subgraph TestsOutsideSolution["Test projects outside PD.Mortgages.slnx"]
     SecurityTests["tests/PD.Security.Tests"]

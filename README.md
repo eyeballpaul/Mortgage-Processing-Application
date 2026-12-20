@@ -503,7 +503,7 @@ Each database has a separate EF Core migration history:
 | `mortgages` | [PD.Mortgages.Infrastructure](PD.Mortgages.Infrastructure/Persistence/Migrations) | Applications, tombstones, audit, outbox and historical simulations | Mortgage API |
 | `products` | [PD.Products.Infrastructure](PD.Products.Infrastructure/Persistence/Migrations) | Product catalog and seed data | Products API |
 | `customer-sessions` | [PD.Mortgages.CustomerSessions](PD.Mortgages.CustomerSessions/Migrations) | Distributed customer session cache | Customer web app |
-| `notifications` | [PD.Notifications.Worker](PD.Notifications.Worker/Migrations) | Simulated notification deduplication | Worker when the local emulator is enabled |
+| `notifications` | [PD.Notifications.Persistence](PD.Notifications.Persistence/Migrations) | Simulated notification deduplication | Worker when the local emulator is enabled |
 
 The session cache does not exist in the mortgage database. The Azure bootstrap job applies all four migrations with its admin identity during creation, a planned bootstrap, or a separate manual run; runtime identities have only the required data roles. It also copies historical simulation records from the mortgage database idempotently, failing on conflicting event IDs. Migration histories remain independent and are not copied.
 

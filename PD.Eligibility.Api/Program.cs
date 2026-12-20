@@ -2,9 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using PD.Eligibility.Api;
-using PD.Shared;
-using PD.Shared.Middleware;
-using PD.Shared.Configuration;
+using PD.ServiceDefaults;
+using PD.ServiceDefaults.Middleware;
+using PD.ServiceDefaults.Configuration;
+using PD.ServiceDefaults.HealthChecks;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
