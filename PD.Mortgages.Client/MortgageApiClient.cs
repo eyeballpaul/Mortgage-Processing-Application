@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Transport;
 using System.Net;
 using System.Net.Http.Json;

@@ -507,7 +507,13 @@ Each database has a separate EF Core migration history:
 
 The session cache does not exist in the mortgage database. The Azure bootstrap job applies all four migrations with its admin identity during creation, a planned bootstrap, or a separate manual run; runtime identities have only the required data roles. It also copies historical simulation records from the mortgage database idempotently, failing on conflicting event IDs. Migration histories remain independent and are not copied.
 
-The mortgage migration `20261219210427_StaffActorDisplayNames` adds a nullable
+The mortgage migration `20261220213527_GenericMortgageOutbox` renames
+`SubmissionOutbox` to `MortgageOutbox`, adds `EventType` and `Payload` columns,
+backfills both for existing rows and relaxes the unique application index.
+Existing pending rows publish unchanged. On 20 December 2026 the migration was
+applied to a fresh disposable SQL Server database and to a database holding a
+pre-migration outbox row, whose backfilled payload was read back by the
+message contract. The earlier migration `20261219210427_StaffActorDisplayNames` adds a nullable
 audit display-name column; it does not backfill names. Existing records remain
 readable after migration. On 19 December 2026, the migration model and generated
 SQL were checked and the migrations were applied to a fresh disposable SQL

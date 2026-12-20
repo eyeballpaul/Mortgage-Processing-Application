@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Abstractions.Security;
@@ -10,7 +11,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class MortgageDocumentReviewService(
     IMortgageApplicationRepository repository,
-    IMortgageApplicationAuditRepository auditRepository,
     IMortgageDraftLifecycle draftLifecycle,
     IApplicationActor actor) : IMortgageDocumentReviewService
 {
@@ -46,23 +46,9 @@ public sealed class MortgageDocumentReviewService(
         var application = await GetApplicationAsync(applicationId, cancellationToken);
         if (application.Version != expectedVersion)
             throw new MortgageConcurrencyException();
-        if (application.AuditTrail.Count > 0)
-        {
-            await auditRepository.AppendLegacyAsync(application.Id, application.AuditTrail.ToList(), cancellationToken);
-            application.ClearAuditTrail();
-        }
         change(application);
-        application.RecordAudit(actor.SubjectId!, action);
-        var audit = application.AuditTrail.Last() with { ActorDisplayName = actor.DisplayName };
-        application.ClearAuditTrail();
-        try
-        {
-            await repository.UpdateAsync(application, audit, cancellationToken);
-        }
-        catch (InvalidOperationException exception) when (exception.Message == MortgageConcurrencyException.ConflictMessage)
-        {
-            throw new MortgageConcurrencyException(exception);
-        }
+        application.RecordAudit(actor.SubjectId!, action, actor.DisplayName);
+        await repository.UpdateAsync(application, cancellationToken);
     }
 
     private async Task<MortgageApplication> GetApplicationAsync(Guid applicationId, CancellationToken cancellationToken)

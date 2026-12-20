@@ -27,10 +27,8 @@ public sealed class MortgageApplicationService(
     {
         var application = new MortgageApplication();
         AssignOwner(application);
-        application.RecordAudit(GetActorId(), "Application created");
-        var auditEntry = application.AuditTrail.Last();
-        application.ClearAuditTrail();
-        await applicationRepository.AddAsync(application, auditEntry, cancellationToken);
+        application.RecordAudit(GetActorId(), "Application created", applicationActor.DisplayName);
+        await applicationRepository.AddAsync(application, cancellationToken);
         return Map(application);
     }
 
@@ -45,10 +43,8 @@ public sealed class MortgageApplicationService(
 
         var application = MortgageApplication.CreateForEmployee(employeeId);
         application.RecordCreatorDisplayName(applicationActor.DisplayName);
-        application.RecordAudit(employeeId, "Application created by staff");
-        var auditEntry = application.AuditTrail.Last() with { ActorDisplayName = applicationActor.DisplayName };
-        application.ClearAuditTrail();
-        await applicationRepository.AddAsync(application, auditEntry, cancellationToken);
+        application.RecordAudit(employeeId, "Application created by staff", applicationActor.DisplayName);
+        await applicationRepository.AddAsync(application, cancellationToken);
         return Map(application);
     }
 
@@ -80,7 +76,8 @@ public sealed class MortgageApplicationService(
         {
             StaffApplicationAccess.EnsureVisible(application);
             await TouchDraftAsync(application, cancellationToken);
-            await MigrateLegacyAuditAsync(application, cancellationToken);
+            if (application.LegacyAuditTrail.Count > 0)
+                await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
         }
         var result = await auditRepository.GetPageAsync(id, page, pageSize, cancellationToken);
         return new MortgageApplicationAuditPageDto(
@@ -120,7 +117,8 @@ public sealed class MortgageApplicationService(
             throw new InvalidOperationException("Only in-progress applications can be deleted.");
         }
 
-        await MigrateLegacyAuditAsync(application, cancellationToken);
+        if (application.LegacyAuditTrail.Count > 0)
+            await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
         var auditEntry = new MortgageApplicationAuditEntry(DateTime.UtcNow, GetActorId(), "Draft deleted") { ActorDisplayName = applicationActor.DisplayName };
         if (!await draftLifecycle.TryDeleteDraftAsync(id, expectedVersion, auditEntry, null, cancellationToken))
         {
@@ -163,8 +161,7 @@ public sealed class MortgageApplicationService(
         application = await FindAsync(id, cancellationToken);
         CheckVersion(application, expectedVersion);
         application.RecordIndicativeDecision(decision);
-        await MigrateLegacyAuditAsync(application, cancellationToken);
-        application.RecordAudit(GetActorId(), "Decision in Principle generated");
+        application.RecordAudit(GetActorId(), "Decision in Principle generated", applicationActor.DisplayName);
         await PersistMutationAsync(application, cancellationToken);
         return Map(application);
     }
@@ -192,8 +189,7 @@ public sealed class MortgageApplicationService(
             product.FixedTermYears,
             product.MaximumLoanToValue,
             product.CatalogVersion));
-        await MigrateLegacyAuditAsync(application, cancellationToken);
-        application.RecordAudit(GetActorId(), $"Product '{productId}' selected");
+        application.RecordAudit(GetActorId(), $"Product '{productId}' selected", applicationActor.DisplayName);
         await PersistMutationAsync(application, cancellationToken);
     }
 
@@ -215,7 +211,6 @@ public sealed class MortgageApplicationService(
             {
                 throw new ArgumentException(validation.ErrorMessage, nameof(fileName));
             }
-            await MigrateLegacyAuditAsync(application, cancellationToken);
             documentId = Guid.NewGuid();
             await documentStorage.SaveAsync(id, documentId, validation.Contents!, cancellationToken);
             documentStored = true;
@@ -223,7 +218,7 @@ public sealed class MortgageApplicationService(
                 application.AddStaffDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
             else
                 application.AddSubmittedCustomerDocument(documentId, validation.SafeFileName!, validation.Contents!.LongLength);
-            application.RecordAudit(GetActorId(), "Document uploaded");
+            application.RecordAudit(GetActorId(), "Document uploaded", applicationActor.DisplayName);
             persistenceAttempted = true;
             await PersistMutationAsync(application, cancellationToken);
             return documentId;
@@ -282,9 +277,8 @@ public sealed class MortgageApplicationService(
             throw new UnauthorizedAccessException("The application is not available in this session.");
 
         CheckVersion(application, expectedVersion);
-        await MigrateLegacyAuditAsync(application, cancellationToken);
         application.Submit(submissionKey);
-        application.RecordAudit(GetActorId(), "Application submitted");
+        application.RecordAudit(GetActorId(), "Application submitted", applicationActor.DisplayName);
         try
         {
             await PersistMutationAsync(application, cancellationToken);
@@ -351,36 +345,13 @@ public sealed class MortgageApplicationService(
     {
         var application = await FindAsync(id, cancellationToken);
         CheckVersion(application, expectedVersion);
-        await MigrateLegacyAuditAsync(application, cancellationToken);
         change(application);
-        application.RecordAudit(GetActorId(), auditAction);
+        application.RecordAudit(GetActorId(), auditAction, applicationActor.DisplayName);
         await PersistMutationAsync(application, cancellationToken);
     }
 
-    private async Task MigrateLegacyAuditAsync(MortgageApplication application, CancellationToken cancellationToken)
-    {
-        if (application.AuditTrail.Count == 0)
-        {
-            return;
-        }
-
-        await auditRepository.AppendLegacyAsync(application.Id, application.AuditTrail.ToList(), cancellationToken);
-        application.ClearAuditTrail();
-    }
-
-    private async Task PersistMutationAsync(MortgageApplication application, CancellationToken cancellationToken)
-    {
-        var auditEntry = application.AuditTrail.Last() with { ActorDisplayName = applicationActor.DisplayName };
-        application.ClearAuditTrail();
-        try
-        {
-            await applicationRepository.UpdateAsync(application, auditEntry, cancellationToken);
-        }
-        catch (InvalidOperationException exception) when (exception.Message == MortgageConcurrencyException.ConflictMessage)
-        {
-            throw new MortgageConcurrencyException(exception);
-        }
-    }
+    private Task PersistMutationAsync(MortgageApplication application, CancellationToken cancellationToken) =>
+        applicationRepository.UpdateAsync(application, cancellationToken);
 
     private static void CheckVersion(MortgageApplication application, long expectedVersion)
     {

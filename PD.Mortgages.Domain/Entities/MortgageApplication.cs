@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using PD.Mortgages.Domain.Events;
 using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Domain.Entities;
@@ -6,13 +7,18 @@ namespace PD.Mortgages.Domain.Entities;
 public sealed class MortgageApplication
 {
     private readonly List<MortgageDocument> _documents = [];
-    private readonly List<MortgageApplicationAuditEntry> _auditTrail = [];
+    private readonly List<MortgageApplicationAuditEntry> _legacyAuditTrail = [];
+    private readonly List<MortgageApplicationAuditEntry> _pendingAuditEntries = [];
+    private readonly List<MortgageApplicationEvent> _pendingEvents = [];
     private readonly List<CustomerConsent> _consentHistory = [];
     private readonly List<ApplicationCorrection> _corrections = [];
     private readonly List<FinancialCorrectionReview> _previousFinancialReviews = [];
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public long Version { get; private set; }
+
+    /// <summary>The version the aggregate had when it was last loaded from or saved to its repository.</summary>
+    public long PersistedVersion { get; private set; }
     public string? OwnerId { get; private set; }
     public string? CreatedByEmployeeId { get; private set; }
     public string? CreatedByEmployeeName { get; private set; }
@@ -36,7 +42,14 @@ public sealed class MortgageApplication
     public Guid? SubmissionKey { get; private set; }
     public long? SubmissionExpectedVersion { get; private set; }
     public IReadOnlyCollection<MortgageDocument> Documents => _documents.AsReadOnly();
-    public IReadOnlyCollection<MortgageApplicationAuditEntry> AuditTrail => _auditTrail.AsReadOnly();
+    /// <summary>Audit entries still stored inside older snapshots; repositories move them to the audit store on save.</summary>
+    public IReadOnlyCollection<MortgageApplicationAuditEntry> LegacyAuditTrail => _legacyAuditTrail.AsReadOnly();
+
+    /// <summary>Audit entries recorded since the aggregate was last persisted.</summary>
+    public IReadOnlyCollection<MortgageApplicationAuditEntry> PendingAuditEntries => _pendingAuditEntries.AsReadOnly();
+
+    /// <summary>Events raised since the aggregate was last persisted.</summary>
+    public IReadOnlyCollection<MortgageApplicationEvent> PendingEvents => _pendingEvents.AsReadOnly();
     public IReadOnlyCollection<CustomerConsent> ConsentHistory => _consentHistory.AsReadOnly();
     public IReadOnlyCollection<ApplicationCorrection> Corrections => _corrections.AsReadOnly();
     public bool FinancialReviewRequired { get; private set; }
@@ -185,6 +198,7 @@ public sealed class MortgageApplication
         {
             Id = id,
             Version = version,
+            PersistedVersion = version,
             OwnerId = ownerId,
             CreatedByEmployeeId = createdByEmployeeId,
             CreatedAtUtc = createdAtUtc,
@@ -208,7 +222,7 @@ public sealed class MortgageApplication
             SubmissionExpectedVersion = submissionExpectedVersion
         };
         application._documents.AddRange(documents);
-        application._auditTrail.AddRange(auditTrail);
+        application._legacyAuditTrail.AddRange(auditTrail);
         if (consentHistory is not null)
         {
             application._consentHistory.AddRange(consentHistory);
@@ -234,17 +248,28 @@ public sealed class MortgageApplication
         CreatedByEmployeeName = name;
     }
 
-    public void RecordAudit(string actorId, string action)
+    public void RecordAudit(string actorId, string action, string? actorDisplayName = null)
     {
         if (string.IsNullOrWhiteSpace(actorId) || string.IsNullOrWhiteSpace(action))
         {
             throw new ArgumentException("An audit event requires an actor and action.");
         }
 
-        _auditTrail.Add(new MortgageApplicationAuditEntry(DateTime.UtcNow, actorId, action));
+        _pendingAuditEntries.Add(new MortgageApplicationAuditEntry(DateTime.UtcNow, actorId, action) { ActorDisplayName = actorDisplayName });
     }
 
-    public void ClearAuditTrail() => _auditTrail.Clear();
+    public void ClearLegacyAuditTrail() => _legacyAuditTrail.Clear();
+
+    /// <summary>
+    /// Called by a repository after the aggregate, its pending audit entries and its pending events
+    /// have been durably stored together.
+    /// </summary>
+    public void MarkPersisted()
+    {
+        PersistedVersion = Version;
+        _pendingAuditEntries.Clear();
+        _pendingEvents.Clear();
+    }
 
     public void AssignOwner(string ownerId)
     {
@@ -528,6 +553,7 @@ public sealed class MortgageApplication
         SubmissionKey = submissionKey;
         Status = ApplicationStatus.Submitted;
         Touch();
+        _pendingEvents.Add(new ApplicationSubmitted(Id, UpdatedAtUtc));
     }
 
     private static void ValidateApplicant(string? firstName, string? lastName, string? email, string? phoneNumber)

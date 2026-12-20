@@ -16,7 +16,7 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219210427_StaffActorDisplayNames";
+    public override string LastMigrationId => "20261220213527_GenericMortgageOutbox";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -127,6 +127,45 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("MortgageApplications");
             });
 
+        modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.MortgageOutboxRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ApplicationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<Guid?>("LeaseId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("LeaseUntilUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime>("OccurredAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Payload")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime?>("PublishedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ApplicationId");
+
+                b.HasIndex("PublishedAtUtc", "LeaseUntilUtc", "OccurredAtUtc");
+
+                b.ToTable("MortgageOutbox");
+            });
+
         modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.SimulatedNotificationRecord", b =>
             {
                 b.Property<Guid>("EventId")
@@ -142,37 +181,6 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("EventId");
 
                 b.ToTable("SimulatedNotifications");
-            });
-
-        modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.SubmissionOutboxRecord", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("ApplicationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid?>("LeaseId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTime?>("LeaseUntilUtc")
-                    .HasColumnType("datetime2");
-
-                b.Property<DateTime>("OccurredAtUtc")
-                    .HasColumnType("datetime2");
-
-                b.Property<DateTime?>("PublishedAtUtc")
-                    .HasColumnType("datetime2");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ApplicationId")
-                    .IsUnique();
-
-                b.HasIndex("PublishedAtUtc", "LeaseUntilUtc", "OccurredAtUtc");
-
-                b.ToTable("SubmissionOutbox");
             });
 
         modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.MortgageApplicationAuditRecord", b =>

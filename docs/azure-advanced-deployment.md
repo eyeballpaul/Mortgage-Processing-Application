@@ -67,7 +67,7 @@ the API sends a wake-up after committing. It claims rows with five-minute SQL
 leases and sends messages using its own managed identity, draining batches of
 up to 50. It scales back to zero after the queue is idle; scale-down is not
 instant. The configured budget is not a spending cap.
-The identity receives only `SELECT` and `UPDATE` on `dbo.SubmissionOutbox` and
+The identity receives only `SELECT` and `UPDATE` on `dbo.MortgageOutbox` and
 queue-scoped Service Bus Data Sender on the notification queue and Data
 Receiver on the wake-up queue. The API has sender access to the wake-up queue.
 The separate Notifications Worker receives with its own identity and records
@@ -102,7 +102,7 @@ the flow.
    optional Resend mode, look for `Resend accepted email` instead and check
    the controlled inbox; acceptance does not prove delivery.
 3. If there is no record, inspect publisher and worker logs, unpublished
-   `SubmissionOutbox` rows, and the queue's active and dead-letter counts as
+   `MortgageOutbox` rows, and the queue's active and dead-letter counts as
    described under
    [monitoring](#monitoring-retries-and-cost). Check Container Apps system
    logs for scaler authentication errors. Do not treat an empty live stream
@@ -375,7 +375,7 @@ When a required service is unavailable, the web apps display a temporary
 unavailability message; for an uncertain submission result, check the
 application status before retrying.
 
-Inspect the publisher app's replica logs, unpublished `SubmissionOutbox` rows,
+Inspect the publisher app's replica logs, unpublished `MortgageOutbox` rows,
 worker error logs,
 the queue's active/dead-letter counts, and `SimulatedNotifications` in the
 private `sqldb-notifications` database. In the Azure portal, use Service Bus Explorer with suitable Entra

@@ -1,7 +1,8 @@
-using PD.Mortgages.Abstractions.Models;
-using PD.Mortgages.Abstractions.Security;
-namespace PD.Mortgages.Abstractions.Services;
+namespace PD.Mortgages.Domain.Types;
 
+/// <summary>
+/// Raised when a mortgage application was changed by someone else between being read and being saved.
+/// </summary>
 public sealed class MortgageConcurrencyException : Exception
 {
     public const string ConflictMessage = "This application was changed elsewhere. Reload it before saving your changes.";

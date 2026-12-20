@@ -16,8 +16,12 @@ Service Bus.
 
 For SQL-backed submissions:
 
-1. Save the mortgage status change, audit entry and one minimal outbox event in
-   the same EF Core SQL transaction.
+1. The `MortgageApplication` aggregate raises an `ApplicationSubmitted` domain
+   event when `Submit()` succeeds and buffers audit entries it records. The SQL
+   repository saves the aggregate snapshot, its pending audit entries and one
+   `dbo.MortgageOutbox` row per pending event (event type plus the serialised
+   integration message) in the same EF Core SQL transaction, then marks the
+   aggregate persisted.
 2. After commit, send a best-effort Service Bus wake-up message.
 3. Run the Outbox Publisher to read, lease and publish pending outbox rows.
 4. Publish notification messages to the notifications queue. An independent
@@ -30,6 +34,10 @@ older pending events.
 ## Rationale
 
 The SQL transaction ensures the domain change and pending event commit together.
+Raising the event in the domain, rather than inferring it in the repository
+from a status diff, means new integration events need no persistence changes:
+the outbox is keyed by event type and already stores the message payload, so
+the publisher is event-agnostic.
 The outbox avoids an event disappearing merely because Service Bus is unavailable
 at the time of submission.
 
@@ -71,6 +79,15 @@ transaction complexity without an operational benefit for this prototype.
 More suitable for some production designs, but not required by the current
 prototype. Production must assess whether the hourly scheduled reconciliation
 meets its delivery objectives.
+
+## Change history
+
+- **2026-12-20:** Replaced the submission-only `dbo.SubmissionOutbox` table
+  (one row per application) with the generic `dbo.MortgageOutbox` table.
+  Migration `20261220213527_GenericMortgageOutbox` renames the table, relaxes
+  the unique application index and backfills `EventType` and `Payload` for
+  existing rows so previously pending events still publish unchanged. The
+  outbox publisher identity grant moved to the new table name.
 
 ## Delivery expectations
 

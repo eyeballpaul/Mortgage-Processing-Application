@@ -50,7 +50,7 @@ public sealed class LocalCustomerStaffJourneyTests
         var application = Assert.Single(await database.Applications.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(ApplicationStatus.Submitted, application.Status);
         Assert.Contains(journey.DocumentName, application.SnapshotJson);
-        Assert.Single(await database.SubmissionOutbox.Where(entry => entry.ApplicationId == application.Id)
+        Assert.Single(await database.Outbox.Where(entry => entry.ApplicationId == application.Id)
             .ToListAsync(TestContext.Current.CancellationToken));
 
         await VerifyOtherCustomerCannotOpenOrDownloadAsync(environment.CustomerUrl, application.Id, journey);
@@ -107,7 +107,7 @@ public sealed class LocalCustomerStaffJourneyTests
         await using var database = new MortgageDbContext(options);
         var application = Assert.Single(await database.Applications.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(ApplicationStatus.Submitted, application.Status);
-        var outbox = Assert.Single(await database.SubmissionOutbox.ToListAsync(TestContext.Current.CancellationToken));
+        var outbox = Assert.Single(await database.Outbox.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(application.Id, outbox.ApplicationId);
         var audit = Assert.Single(await database.AuditEntries.Where(entry => entry.Action == "Application submitted")
             .ToListAsync(TestContext.Current.CancellationToken));

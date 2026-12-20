@@ -2,7 +2,6 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using PD.Mortgages.Events;
 using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.OutboxPublisher;
@@ -31,7 +30,7 @@ internal sealed class SubmissionOutboxPublisher(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MortgageDbContext>();
         var now = DateTime.UtcNow;
-        var candidates = await db.SubmissionOutbox.AsNoTracking()
+        var candidates = await db.Outbox.AsNoTracking()
             .Where(item => item.PublishedAtUtc == null && (item.LeaseUntilUtc == null || item.LeaseUntilUtc < now))
             .OrderBy(item => item.OccurredAtUtc)
             .Take(50)
@@ -42,7 +41,7 @@ internal sealed class SubmissionOutboxPublisher(
         {
             now = DateTime.UtcNow;
             var leaseId = Guid.NewGuid();
-            var claimed = await db.SubmissionOutbox
+            var claimed = await db.Outbox
                 .Where(entry => entry.Id == item.Id && entry.PublishedAtUtc == null &&
                     (entry.LeaseUntilUtc == null || entry.LeaseUntilUtc < now))
                 .ExecuteUpdateAsync(update => update
@@ -50,17 +49,16 @@ internal sealed class SubmissionOutboxPublisher(
                     .SetProperty(entry => entry.LeaseUntilUtc, now + LeaseDuration), cancellationToken);
             if (claimed == 0) continue;
 
-            var payload = new SubmissionMessage(item.Id, item.ApplicationId, SubmissionMessage.Type, 1,
-                DateTime.SpecifyKind(item.OccurredAtUtc, DateTimeKind.Utc));
-            await sender.SendMessageAsync(new ServiceBusMessage(payload.Serialize())
+            // The payload was serialised when the event was raised; the publisher is agnostic to event types.
+            await sender.SendMessageAsync(new ServiceBusMessage(item.Payload)
             {
                 MessageId = item.Id.ToString("D"),
                 ContentType = "application/json",
-                Subject = SubmissionMessage.Type
+                Subject = item.EventType
             }, cancellationToken);
 
             var publishedAt = DateTime.UtcNow;
-            var marked = await db.SubmissionOutbox.Where(entry => entry.Id == item.Id && entry.LeaseId == leaseId && entry.PublishedAtUtc == null)
+            var marked = await db.Outbox.Where(entry => entry.Id == item.Id && entry.LeaseId == leaseId && entry.PublishedAtUtc == null)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(entry => entry.PublishedAtUtc, publishedAt)
                     .SetProperty(entry => entry.LeaseId, (Guid?)null)

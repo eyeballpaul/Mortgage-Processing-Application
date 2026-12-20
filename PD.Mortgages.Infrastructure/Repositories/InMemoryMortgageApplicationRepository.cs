@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using PD.Mortgages.Domain.Entities;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Domain.Repositories;
 using PD.Mortgages.Infrastructure.Persistence;
@@ -109,28 +110,13 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
     public async Task AddAsync(MortgageApplication application, CancellationToken cancellationToken = default)
     {
         await _writeGate.WaitAsync(cancellationToken);
-        try
-        {
-            AddCore(application);
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    public async Task AddAsync(
-        MortgageApplication application,
-        MortgageApplicationAuditEntry auditEntry,
-        CancellationToken cancellationToken = default)
-    {
-        await _writeGate.WaitAsync(cancellationToken);
         var added = false;
         try
         {
             AddCore(application);
             added = true;
-            await _auditRepository.AppendAsync(application.Id, auditEntry, cancellationToken);
+            await AppendPendingAuditAsync(application, cancellationToken);
+            application.MarkPersisted();
         }
         catch
         {
@@ -154,31 +140,21 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
     public async Task UpdateAsync(MortgageApplication application, CancellationToken cancellationToken = default)
     {
         await _writeGate.WaitAsync(cancellationToken);
-        try
-        {
-            UpdateCore(application);
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    public async Task UpdateAsync(
-        MortgageApplication application,
-        MortgageApplicationAuditEntry auditEntry,
-        CancellationToken cancellationToken = default)
-    {
-        await _writeGate.WaitAsync(cancellationToken);
         MortgageApplication? current = null;
         var updated = false;
         try
         {
             current = await GetByIdAsync(application.Id, cancellationToken)
                 ?? throw new KeyNotFoundException($"Mortgage application '{application.Id}' was not found.");
+            if (application.LegacyAuditTrail.Count > 0)
+            {
+                await _auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
+                application.ClearLegacyAuditTrail();
+            }
             UpdateCore(application);
             updated = true;
-            await _auditRepository.AppendAsync(application.Id, auditEntry, cancellationToken);
+            await AppendPendingAuditAsync(application, cancellationToken);
+            application.MarkPersisted();
         }
         catch
         {
@@ -196,6 +172,13 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
         {
             _writeGate.Release();
         }
+    }
+
+    // The in-memory provider has no outbox; pending events are discarded on persist.
+    private async Task AppendPendingAuditAsync(MortgageApplication application, CancellationToken cancellationToken)
+    {
+        foreach (var entry in application.PendingAuditEntries)
+            await _auditRepository.AppendAsync(application.Id, entry, cancellationToken);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -315,9 +298,9 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
                 throw new KeyNotFoundException($"Mortgage application '{application.Id}' was not found.");
             }
 
-            if (current.Version + 1 != application.Version)
+            if (current.Version != application.PersistedVersion)
             {
-                throw new InvalidOperationException("This application was changed elsewhere. Reload it before saving your changes.");
+                throw new MortgageConcurrencyException();
             }
 
             _applications[application.Id] = Copy(application);
@@ -327,9 +310,10 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
 
     private static MortgageApplication Copy(MortgageApplication application)
     {
+        // Keep any not-yet-migrated legacy audit entries so they survive an in-memory round trip like a stored snapshot would.
         var snapshot = MortgageApplicationSnapshot.FromDomain(application) with
         {
-            AuditTrail = application.AuditTrail.ToList()
+            AuditTrail = application.LegacyAuditTrail.ToList()
         };
         return snapshot.ToDomain();
     }

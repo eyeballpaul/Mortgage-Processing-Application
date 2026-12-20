@@ -107,7 +107,7 @@ static async Task EnsureOutboxPublisherAccessAsync(
             SELECT 1 FROM sys.database_principals
             WHERE name = N'{escapedName}' AND type = 'E' AND sid = 0x{identitySid})
             THROW 50000, 'Existing outbox publisher principal does not match the managed identity client ID.', 1;
-        GRANT SELECT, UPDATE ON OBJECT::dbo.SubmissionOutbox TO [{safeName}];
+        GRANT SELECT, UPDATE ON OBJECT::dbo.MortgageOutbox TO [{safeName}];
         """;
     await command.ExecuteNonQueryAsync();
 }

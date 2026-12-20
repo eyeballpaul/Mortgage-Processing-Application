@@ -1,5 +1,6 @@
 extern alias MortgageApi;
 
+using PD.Mortgages.Domain.Types;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -133,7 +134,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.True(updated.Version > created.Version);
         var staffView = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
         await staff.SaveQualificationAsync(staffView.Id, 300000, 30000, staffView.Version, TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<PD.Mortgages.Abstractions.Services.MortgageConcurrencyException>(() =>
+        await Assert.ThrowsAsync<PD.Mortgages.Domain.Types.MortgageConcurrencyException>(() =>
             staff.SaveQualificationAsync(staffView.Id, 400000, 40000, staffView.Version, TestContext.Current.CancellationToken));
         ownerHttp.DefaultRequestHeaders.Add("X-Expected-Version", created.Version.ToString());
         using var stale = await ownerHttp.PutAsJsonAsync($"{root}/qualification", request, cancellationToken: TestContext.Current.CancellationToken);

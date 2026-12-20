@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Abstractions.Security;
@@ -9,7 +10,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class MortgageDocumentAnalysisService(
     IMortgageApplicationRepository repository,
-    IMortgageApplicationAuditRepository auditRepository,
     IMortgageDraftLifecycle draftLifecycle,
     IMortgageDocumentStorage storage,
     IApplicationActor actor,
@@ -33,22 +33,8 @@ public sealed class MortgageDocumentAnalysisService(
             ?? throw new KeyNotFoundException("The document content was not found.");
         var result = await engine.AnalyzeAsync(document.FileName, contents, cancellationToken);
 
-        if (application.AuditTrail.Count > 0)
-        {
-            await auditRepository.AppendLegacyAsync(application.Id, application.AuditTrail.ToList(), cancellationToken);
-            application.ClearAuditTrail();
-        }
         application.SetDocumentAnalysis(documentId, result.Type, result.Values, result.ClassifierId, result.Confidence);
-        application.RecordAudit(actor.SubjectId, "Document analysed");
-        var audit = application.AuditTrail.Last() with { ActorDisplayName = actor.DisplayName };
-        application.ClearAuditTrail();
-        try
-        {
-            await repository.UpdateAsync(application, audit, cancellationToken);
-        }
-        catch (InvalidOperationException exception) when (exception.Message == MortgageConcurrencyException.ConflictMessage)
-        {
-            throw new MortgageConcurrencyException(exception);
-        }
+        application.RecordAudit(actor.SubjectId, "Document analysed", actor.DisplayName);
+        await repository.UpdateAsync(application, cancellationToken);
     }
 }

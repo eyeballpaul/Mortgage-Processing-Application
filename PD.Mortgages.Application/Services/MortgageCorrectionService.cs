@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Abstractions.Security;
@@ -9,7 +10,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class MortgageCorrectionService(
     IMortgageApplicationRepository repository,
-    IMortgageApplicationAuditRepository auditRepository,
     IApplicationActor actor,
     IEligibilityClient eligibility,
     IProductCatalogClient products) : IMortgageCorrectionService
@@ -89,27 +89,13 @@ public sealed class MortgageCorrectionService(
         var application = await FindAsync(id, cancellationToken);
         if (application.Version != expectedVersion)
             throw new MortgageConcurrencyException();
-        if (application.AuditTrail.Count > 0)
-        {
-            await auditRepository.AppendLegacyAsync(application.Id, application.AuditTrail.ToList(), cancellationToken);
-            application.ClearAuditTrail();
-        }
         return application;
     }
 
-    private async Task PersistAsync(MortgageApplication application, string action, CancellationToken cancellationToken)
+    private Task PersistAsync(MortgageApplication application, string action, CancellationToken cancellationToken)
     {
-        application.RecordAudit(actor.SubjectId!, action);
-        var audit = application.AuditTrail.Last() with { ActorDisplayName = actor.DisplayName };
-        application.ClearAuditTrail();
-        try
-        {
-            await repository.UpdateAsync(application, audit, cancellationToken);
-        }
-        catch (InvalidOperationException exception) when (exception.Message == MortgageConcurrencyException.ConflictMessage)
-        {
-            throw new MortgageConcurrencyException(exception);
-        }
+        application.RecordAudit(actor.SubjectId!, action, actor.DisplayName);
+        return repository.UpdateAsync(application, cancellationToken);
     }
 
     private static ApplicationCorrectionValuesDto Map(ApplicationCorrectionValues value) => new(

@@ -22,6 +22,7 @@ using PD.Mortgages.Application.Security;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Repositories;
@@ -392,7 +393,7 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db);
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
         var customer = new MortgageApplication();
         customer.AssignOwner("account:one");
         var other = new MortgageApplication();
@@ -414,17 +415,10 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db);
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
         foreach (var isStaff in new[] { false, true })
         {
-            var application = isStaff ? MortgageApplication.CreateForEmployee("staff") : new MortgageApplication();
-            if (!isStaff) application.AssignOwner("customer");
-            application.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
-            application.UpdateQualification(300_000, 30_000);
-            application.UpdateFinances(100_000, 1_000, EmploymentType.Employed);
-            application.RecordConsents(false, "terms", "customer");
-            TestEligibilityClient.Record(application);
-            application.SelectProduct("fixed-2", new SelectedMortgageProductSnapshot("fixed-2", "Fixed", 4, 999, 5, 2, 90, "1"));
+            var application = CompleteDraft(isStaff);
             await repository.AddAsync(application);
             var service = new MortgageApplicationService(repository, new SqlMortgageApplicationAuditRepository(db),
                 new MockProductCatalogClient(new LocalProductCatalogFallback()), new TestEligibilityClient(),
@@ -439,7 +433,7 @@ public sealed class SubmissionNotificationTests
                 await service.SubmitCustomerAsync(application.Id, application.Version, key);
                 await service.SubmitCustomerAsync(application.Id, application.Version, key);
             }
-            Assert.Equal(1, await db.SubmissionOutbox.CountAsync(entry => entry.ApplicationId == application.Id));
+            Assert.Equal(1, await db.Outbox.CountAsync(entry => entry.ApplicationId == application.Id));
             Assert.Equal(1, await db.AuditEntries.CountAsync(entry => entry.ApplicationId == application.Id && entry.Action == "Application submitted"));
         }
     }
@@ -449,21 +443,32 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db);
-        var application = new MortgageApplication();
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var application = CompleteDraft();
         await repository.AddAsync(application);
-        var submitted = Submitted(application);
-        var audit = new MortgageApplicationAuditEntry(DateTime.UtcNow, "customer", "Application submitted");
+        var stale = await repository.GetByIdAsync(application.Id);
+        application.Submit();
+        application.RecordAudit("customer", "Application submitted");
 
-        await repository.UpdateAsync(submitted, audit);
+        await repository.UpdateAsync(application);
 
         await using var verify = database.Open();
         Assert.Equal(ApplicationStatus.Submitted, (await verify.Applications.SingleAsync()).Status);
-        Assert.Equal(application.Id, (await verify.SubmissionOutbox.SingleAsync()).ApplicationId);
+        var outbox = await verify.Outbox.SingleAsync();
+        Assert.Equal(application.Id, outbox.ApplicationId);
+        Assert.Equal(SubmissionMessage.Type, outbox.EventType);
+        Assert.True(SubmissionMessage.TryRead(BinaryData.FromString(outbox.Payload), outbox.Id.ToString("D"), out var message));
+        Assert.Equal(application.Id, message!.ApplicationId);
         Assert.Equal("Application submitted", (await verify.AuditEntries.SingleAsync()).Action);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new SqlMortgageApplicationRepository(verify).UpdateAsync(submitted, audit));
-        Assert.Equal(1, await verify.SubmissionOutbox.CountAsync());
+        Assert.Empty(application.PendingEvents);
+        Assert.Empty(application.PendingAuditEntries);
+
+        Assert.NotNull(stale);
+        stale.Submit();
+        stale.RecordAudit("customer", "Application submitted");
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
+            new SqlMortgageApplicationRepository(verify, new SqlMortgageApplicationAuditRepository(verify)).UpdateAsync(stale));
+        Assert.Equal(1, await verify.Outbox.CountAsync());
     }
 
     [SqlServerFact]
@@ -471,17 +476,19 @@ public sealed class SubmissionNotificationTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        var repository = new SqlMortgageApplicationRepository(db);
-        var application = new MortgageApplication();
+        var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
+        var application = CompleteDraft();
         await repository.AddAsync(application);
-        var badAudit = new MortgageApplicationAuditEntry(DateTime.UtcNow, new string('x', 257), "Application submitted");
+        application.Submit();
+        application.RecordAudit(new string('x', 257), "Application submitted");
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => repository.UpdateAsync(Submitted(application), badAudit));
+        await Assert.ThrowsAsync<DbUpdateException>(() => repository.UpdateAsync(application));
 
         await using var verify = database.Open();
         Assert.Equal(ApplicationStatus.InProgress, (await verify.Applications.SingleAsync()).Status);
-        Assert.Empty(await verify.SubmissionOutbox.ToListAsync());
+        Assert.Empty(await verify.Outbox.ToListAsync());
         Assert.Empty(await verify.AuditEntries.ToListAsync());
+        Assert.Single(application.PendingEvents);
     }
 
     [SqlServerFact]
@@ -635,7 +642,7 @@ public sealed class SubmissionNotificationTests
                 VALUES ({eventId}, {corrected.Id}, {now})
                 """);
             await db.Database.MigrateAsync();
-            var repository = new SqlMortgageApplicationRepository(db);
+            var repository = new SqlMortgageApplicationRepository(db, new SqlMortgageApplicationAuditRepository(db));
             var restoredLegacy = await repository.GetByIdAsync(legacy.Id);
             Assert.NotNull(restoredLegacy);
             Assert.Empty(restoredLegacy.Corrections);
@@ -649,9 +656,12 @@ public sealed class SubmissionNotificationTests
             Assert.Equal(corrected.Corrections.Single(), restored.Corrections.Single());
             AssertDocumentsPreserved(corrected, restored);
             Assert.Single(await repository.FindByOwnerAsync(customerAccount));
-            var outbox = await db.SubmissionOutbox.SingleAsync();
+            var outbox = await db.Outbox.SingleAsync();
             Assert.Equal(eventId, outbox.Id);
             Assert.Equal(corrected.Id, outbox.ApplicationId);
+            Assert.Equal(SubmissionMessage.Type, outbox.EventType);
+            Assert.True(SubmissionMessage.TryRead(BinaryData.FromString(outbox.Payload), eventId.ToString("D"), out var backfilled));
+            Assert.Equal(corrected.Id, backfilled!.ApplicationId);
 
             var entry = await db.AuditEntries.SingleAsync();
             Assert.Equal("staff-id", entry.ActorId);
@@ -670,7 +680,7 @@ public sealed class SubmissionNotificationTests
             Assert.Equal(2, resaved.Corrections.Count);
             Assert.Equal(corrected.FinancialReview, resaved.FinancialReview);
             AssertDocumentsPreserved(corrected, resaved);
-            Assert.Equal(eventId, (await db.SubmissionOutbox.SingleAsync()).Id);
+            Assert.Equal(eventId, (await db.Outbox.SingleAsync()).Id);
         }
         finally
         {
@@ -703,19 +713,16 @@ public sealed class SubmissionNotificationTests
         await using var database = await TestDatabase.CreateAsync();
         await using var seed = database.Open();
         var now = DateTime.UtcNow;
-        var pending = Enumerable.Range(0, 102).Select(index => new SubmissionOutboxRecord
-        {
-            Id = Guid.NewGuid(), ApplicationId = Guid.NewGuid(), OccurredAtUtc = now.AddSeconds(-200 + index)
-        }).ToList();
-        var active = new SubmissionOutboxRecord
-        {
-            Id = Guid.NewGuid(), ApplicationId = Guid.NewGuid(), OccurredAtUtc = now,
-            LeaseId = Guid.NewGuid(), LeaseUntilUtc = now.AddMinutes(5)
-        };
+        var pending = Enumerable.Range(0, 102)
+            .Select(index => OutboxRow(Guid.NewGuid(), Guid.NewGuid(), now.AddSeconds(-200 + index)))
+            .ToList();
+        var active = OutboxRow(Guid.NewGuid(), Guid.NewGuid(), now);
+        active.LeaseId = Guid.NewGuid();
+        active.LeaseUntilUtc = now.AddMinutes(5);
         pending[0].LeaseId = Guid.NewGuid();
         pending[0].LeaseUntilUtc = now.AddMinutes(-1);
-        seed.SubmissionOutbox.AddRange(pending);
-        seed.SubmissionOutbox.Add(active);
+        seed.Outbox.AddRange(pending);
+        seed.Outbox.Add(active);
         await seed.SaveChangesAsync();
 
         await using var services = new ServiceCollection()
@@ -728,8 +735,8 @@ public sealed class SubmissionNotificationTests
             token => publisher.PublishBatchAsync(sender, token), TestContext.Current.CancellationToken));
         Assert.Equal(102, sender.Count);
         await using var check = database.Open();
-        Assert.Null((await check.SubmissionOutbox.AsNoTracking().SingleAsync(item => item.Id == active.Id)).PublishedAtUtc);
-        await check.SubmissionOutbox.Where(item => item.Id == active.Id)
+        Assert.Null((await check.Outbox.AsNoTracking().SingleAsync(item => item.Id == active.Id)).PublishedAtUtc);
+        await check.Outbox.Where(item => item.Id == active.Id)
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.LeaseUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
         Assert.Equal(1, await SubmissionOutboxPublisher.DrainAsync(
             token => publisher.PublishBatchAsync(sender, token), TestContext.Current.CancellationToken));
@@ -742,12 +749,7 @@ public sealed class SubmissionNotificationTests
         await using var database = await TestDatabase.CreateAsync();
         await using var seed = database.Open();
         var eventId = Guid.NewGuid();
-        seed.SubmissionOutbox.Add(new SubmissionOutboxRecord
-        {
-            Id = eventId,
-            ApplicationId = Guid.NewGuid(),
-            OccurredAtUtc = DateTime.UtcNow
-        });
+        seed.Outbox.Add(OutboxRow(eventId, Guid.NewGuid(), DateTime.UtcNow));
         await seed.SaveChangesAsync();
         await using var services = new ServiceCollection()
             .AddDbContext<MortgageDbContext>(options => options.UseSqlServer(database.ConnectionString))
@@ -758,10 +760,10 @@ public sealed class SubmissionNotificationTests
         await Assert.ThrowsAsync<IOException>(() => publisher.PublishBatchAsync(failed, CancellationToken.None));
 
         await using var check = database.Open();
-        var pending = await check.SubmissionOutbox.AsNoTracking().SingleAsync();
+        var pending = await check.Outbox.AsNoTracking().SingleAsync();
         Assert.Null(pending.PublishedAtUtc);
         Assert.NotNull(pending.LeaseId);
-        await check.SubmissionOutbox.ExecuteUpdateAsync(update =>
+        await check.Outbox.ExecuteUpdateAsync(update =>
             update.SetProperty(entry => entry.LeaseUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
         var sender = new TestSender();
         await Task.WhenAll(publisher.PublishBatchAsync(sender, CancellationToken.None),
@@ -770,7 +772,7 @@ public sealed class SubmissionNotificationTests
         Assert.Equal(1, sender.Count);
         Assert.Equal(eventId.ToString("D"), sender.LastMessageId);
         Assert.True(SubmissionMessage.TryRead(sender.LastBody!, sender.LastMessageId!, out _));
-        Assert.NotNull((await check.SubmissionOutbox.AsNoTracking().SingleAsync()).PublishedAtUtc);
+        Assert.NotNull((await check.Outbox.AsNoTracking().SingleAsync()).PublishedAtUtc);
     }
 
     [ServiceBusEmulatorFact]
@@ -791,10 +793,7 @@ public sealed class SubmissionNotificationTests
             var applicationId = Guid.NewGuid();
             await using (var seed = database.Open())
             {
-                seed.SubmissionOutbox.Add(new SubmissionOutboxRecord
-                {
-                    Id = eventId, ApplicationId = applicationId, OccurredAtUtc = DateTime.UtcNow
-                });
+                seed.Outbox.Add(OutboxRow(eventId, applicationId, DateTime.UtcNow));
                 await seed.SaveChangesAsync();
             }
 
@@ -825,7 +824,7 @@ public sealed class SubmissionNotificationTests
                     await Task.Delay(500, timeout.Token);
 
                 await using var check = database.Open();
-                Assert.NotNull((await check.SubmissionOutbox.AsNoTracking().SingleAsync()).PublishedAtUtc);
+                Assert.NotNull((await check.Outbox.AsNoTracking().SingleAsync()).PublishedAtUtc);
             }
             finally
             {
@@ -839,13 +838,28 @@ public sealed class SubmissionNotificationTests
         }
     }
 
-    private static MortgageApplication Submitted(MortgageApplication application) =>
-        (MortgageApplicationSnapshot.FromDomain(application) with
-        {
-            Status = ApplicationStatus.Submitted,
-            Version = application.Version + 1,
-            UpdatedAtUtc = DateTime.UtcNow
-        }).ToDomain();
+    private static MortgageApplication CompleteDraft(bool isStaff = false)
+    {
+        var application = isStaff ? MortgageApplication.CreateForEmployee("staff") : new MortgageApplication();
+        if (!isStaff) application.AssignOwner("customer");
+        application.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        application.UpdateQualification(300_000, 30_000);
+        application.UpdateFinances(100_000, 1_000, EmploymentType.Employed);
+        application.RecordConsents(false, "terms", "customer");
+        TestEligibilityClient.Record(application);
+        application.SelectProduct("fixed-2", new SelectedMortgageProductSnapshot("fixed-2", "Fixed", 4, 999, 5, 2, 90, "1"));
+        return application;
+    }
+
+    private static MortgageOutboxRecord OutboxRow(Guid eventId, Guid applicationId, DateTime occurredAtUtc) => new()
+    {
+        Id = eventId,
+        ApplicationId = applicationId,
+        EventType = SubmissionMessage.Type,
+        Payload = new SubmissionMessage(eventId, applicationId, SubmissionMessage.Type, 1,
+            DateTime.SpecifyKind(occurredAtUtc, DateTimeKind.Utc)).Serialize(),
+        OccurredAtUtc = occurredAtUtc
+    };
 
     private sealed class TestSender : ServiceBusSender
     {

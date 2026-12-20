@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
@@ -9,7 +10,6 @@ namespace PD.Mortgages.Application.Services;
 
 public sealed class CustomerAccountOwnershipService(
     IMortgageApplicationRepository repository,
-    IMortgageApplicationAuditRepository auditRepository,
     IApplicationActor actor) : ICustomerAccountService
 {
     public Task TransferAsync(Guid applicationId, CancellationToken cancellationToken = default) =>
@@ -46,24 +46,9 @@ public sealed class CustomerAccountOwnershipService(
         if (expectedVersion is not null && application.Version != expectedVersion)
             throw new MortgageConcurrencyException();
 
-        if (application.AuditTrail.Count > 0)
-        {
-            await auditRepository.AppendLegacyAsync(application.Id, application.AuditTrail.ToList(), cancellationToken);
-            application.ClearAuditTrail();
-        }
-
         application.TransferOwner(sessionId, accountId);
         application.RecordAudit(accountId, "Draft linked to customer account");
-        var audit = application.AuditTrail.Last();
-        application.ClearAuditTrail();
-        try
-        {
-            await repository.UpdateAsync(application, audit, cancellationToken);
-        }
-        catch (InvalidOperationException exception) when (exception.Message == MortgageConcurrencyException.ConflictMessage)
-        {
-            throw new MortgageConcurrencyException(exception);
-        }
+        await repository.UpdateAsync(application, cancellationToken);
     }
 
     private ICustomerAccountActor RequireCustomer()

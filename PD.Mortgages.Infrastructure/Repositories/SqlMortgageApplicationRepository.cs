@@ -1,13 +1,15 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PD.Mortgages.Domain.Entities;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Domain.Repositories;
 using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext) : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
+public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext, IMortgageApplicationAuditRepository auditRepository)
+    : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -94,47 +96,32 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
 
     public async Task AddAsync(MortgageApplication application, CancellationToken cancellationToken = default)
     {
-        dbContext.Applications.Add(ToRecord(application));
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    public async Task AddAsync(
-        MortgageApplication application,
-        MortgageApplicationAuditEntry auditEntry,
-        CancellationToken cancellationToken = default)
-    {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         dbContext.Applications.Add(ToRecord(application));
-        dbContext.AuditEntries.Add(ToAuditRecord(application.Id, auditEntry));
+        AddPendingChanges(application);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        application.MarkPersisted();
     }
 
-    public Task UpdateAsync(MortgageApplication application, CancellationToken cancellationToken = default) =>
-        UpdateCoreAsync(application, null, cancellationToken);
-
-    public Task UpdateAsync(
-        MortgageApplication application,
-        MortgageApplicationAuditEntry auditEntry,
-        CancellationToken cancellationToken = default) =>
-        UpdateCoreAsync(application, auditEntry, cancellationToken);
-
-    private async Task UpdateCoreAsync(
-        MortgageApplication application,
-        MortgageApplicationAuditEntry? auditEntry,
-        CancellationToken cancellationToken)
+    public async Task UpdateAsync(MortgageApplication application, CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var record = await dbContext.Applications
             .SingleOrDefaultAsync(stored => stored.Id == application.Id && stored.DeletedAtUtc == null, cancellationToken)
             ?? throw new KeyNotFoundException($"Mortgage application '{application.Id}' was not found.");
 
-        if (record.Version + 1 != application.Version)
+        if (record.Version != application.PersistedVersion)
         {
-            throw new InvalidOperationException("This application was changed elsewhere. Reload it before saving your changes.");
+            throw new MortgageConcurrencyException();
         }
 
-        var submitted = record.Status == ApplicationStatus.InProgress && application.Status == ApplicationStatus.Submitted;
+        if (application.LegacyAuditTrail.Count > 0)
+        {
+            await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
+            application.ClearLegacyAuditTrail();
+        }
+
         var updatedRecord = ToRecord(application);
         record.Version = updatedRecord.Version;
         record.IdSearchText = updatedRecord.IdSearchText;
@@ -146,19 +133,7 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         record.LastName = updatedRecord.LastName;
         record.Email = updatedRecord.Email;
         record.SnapshotJson = updatedRecord.SnapshotJson;
-        if (auditEntry is not null)
-        {
-            dbContext.AuditEntries.Add(ToAuditRecord(application.Id, auditEntry));
-        }
-        if (submitted)
-        {
-            dbContext.SubmissionOutbox.Add(new SubmissionOutboxRecord
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = application.Id,
-                OccurredAtUtc = application.UpdatedAtUtc
-            });
-        }
+        AddPendingChanges(application);
 
         try
         {
@@ -167,8 +142,17 @@ public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new InvalidOperationException("This application was changed elsewhere. Reload it before saving your changes.", exception);
+            throw new MortgageConcurrencyException(exception);
         }
+        application.MarkPersisted();
+    }
+
+    private void AddPendingChanges(MortgageApplication application)
+    {
+        foreach (var auditEntry in application.PendingAuditEntries)
+            dbContext.AuditEntries.Add(ToAuditRecord(application.Id, auditEntry));
+        foreach (var domainEvent in application.PendingEvents)
+            dbContext.Outbox.Add(OutboxMessages.ToRecord(domainEvent));
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)

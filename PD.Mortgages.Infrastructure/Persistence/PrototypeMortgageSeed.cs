@@ -159,9 +159,8 @@ public static class PrototypeMortgageSeed
                 }
             }
 
-            await repository.AddAsync(application,
-                new MortgageApplicationAuditEntry(DateTime.UtcNow, Actor, "Fictional prototype application seeded; reviews are simulated"),
-                cancellationToken);
+            application.RecordAudit(Actor, "Fictional prototype application seeded; reviews are simulated");
+            await repository.AddAsync(application, cancellationToken);
         }
     }
 
@@ -207,7 +206,7 @@ public static class PrototypeMortgageSeed
             application.LastName, application.Email, application.PhoneNumber, application.PropertyValue,
             application.Deposit, application.AnnualIncome, application.MonthlyCommitments, application.EmploymentType,
             application.CreditCheckConsent, application.ConsentsRecorded, application.DecisionInPrinciple,
-            application.SelectedProductId, application.SelectedProduct, application.Documents, application.AuditTrail,
+            application.SelectedProductId, application.SelectedProduct, application.Documents, application.LegacyAuditTrail,
             application.CreatedByEmployeeId, application.ConsentHistory, application.SubmissionKey, application.SubmissionExpectedVersion);
         if (item.Correction == CorrectionCase.None)
             return application;

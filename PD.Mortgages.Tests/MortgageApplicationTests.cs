@@ -1,4 +1,5 @@
 using PD.Mortgages.Domain.Entities;
+using PD.Mortgages.Domain.Events;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Persistence;
 
@@ -289,5 +290,49 @@ public sealed class MortgageApplicationTests
                 Assert.Equal("terms-2", creditConsent.TermsVersion);
                 Assert.Equal("customer-17", creditConsent.ActorId);
             });
+    }
+
+    [Fact]
+    public void SubmissionRaisesOneEventAndMarkPersistedClearsPendingChanges()
+    {
+        var application = new MortgageApplication();
+        application.UpdateQualification(300_000m, 30_000m);
+        application.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        application.UpdateFinances(100_000m, 1_000m, EmploymentType.Employed);
+        application.RecordConsents(true, "terms-1", "customer-1");
+        TestEligibilityClient.Record(application);
+        application.SelectProduct("fixed-2", Product());
+        Assert.Empty(application.PendingEvents);
+        Assert.Equal(0, application.PersistedVersion);
+
+        application.Submit();
+        application.RecordAudit("customer-1", "Application submitted", "Jane");
+
+        var submitted = Assert.IsType<ApplicationSubmitted>(Assert.Single(application.PendingEvents));
+        Assert.Equal(application.Id, submitted.ApplicationId);
+        Assert.Equal(application.UpdatedAtUtc, submitted.OccurredAtUtc);
+        var audit = Assert.Single(application.PendingAuditEntries);
+        Assert.Equal("Jane", audit.ActorDisplayName);
+        Assert.Empty(application.LegacyAuditTrail);
+
+        application.MarkPersisted();
+
+        Assert.Empty(application.PendingEvents);
+        Assert.Empty(application.PendingAuditEntries);
+        Assert.Equal(application.Version, application.PersistedVersion);
+    }
+
+    [Fact]
+    public void RehydratedApplicationStartsWithNoPendingChangesAndItsStoredVersion()
+    {
+        var original = new MortgageApplication();
+        original.UpdateQualification(300_000m, 30_000m);
+        original.RecordAudit("customer-1", "Qualification updated");
+
+        var restored = MortgageApplicationSnapshot.FromDomain(original).ToDomain();
+
+        Assert.Equal(original.Version, restored.PersistedVersion);
+        Assert.Empty(restored.PendingAuditEntries);
+        Assert.Empty(restored.PendingEvents);
     }
 }

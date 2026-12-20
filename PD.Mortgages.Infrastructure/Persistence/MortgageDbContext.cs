@@ -6,7 +6,7 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
 {
     public DbSet<MortgageApplicationRecord> Applications => Set<MortgageApplicationRecord>();
     public DbSet<MortgageApplicationAuditRecord> AuditEntries => Set<MortgageApplicationAuditRecord>();
-    public DbSet<SubmissionOutboxRecord> SubmissionOutbox => Set<SubmissionOutboxRecord>();
+    public DbSet<MortgageOutboxRecord> Outbox => Set<MortgageOutboxRecord>();
     public DbSet<SimulatedNotificationRecord> SimulatedNotifications => Set<SimulatedNotificationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -43,11 +43,13 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        modelBuilder.Entity<SubmissionOutboxRecord>(entity =>
+        modelBuilder.Entity<MortgageOutboxRecord>(entity =>
         {
-            entity.ToTable("SubmissionOutbox");
+            entity.ToTable("MortgageOutbox");
             entity.HasKey(entry => entry.Id);
-            entity.HasIndex(entry => entry.ApplicationId).IsUnique();
+            entity.Property(entry => entry.EventType).HasMaxLength(128).IsRequired();
+            entity.Property(entry => entry.Payload).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(entry => entry.ApplicationId);
             entity.HasIndex(entry => new { entry.PublishedAtUtc, entry.LeaseUntilUtc, entry.OccurredAtUtc });
         });
 

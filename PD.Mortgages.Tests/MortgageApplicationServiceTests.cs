@@ -1,3 +1,4 @@
+using PD.Mortgages.Domain.Types;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 using PD.Mortgages.Abstractions.Models;
@@ -24,7 +25,7 @@ public sealed class MortgageApplicationServiceTests
         var application = new MortgageApplication();
         application.AssignOwner("session-1");
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
-        var service = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+        var service = new CustomerAccountOwnershipService(repository,
             new AccountActor("session-1", "account-1", true));
 
         await service.TransferAsync(application.Id, application.Version, TestContext.Current.CancellationToken);
@@ -44,11 +45,11 @@ public sealed class MortgageApplicationServiceTests
         var application = new MortgageApplication();
         application.AssignOwner("session-1");
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
-        var wrongSession = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+        var wrongSession = new CustomerAccountOwnershipService(repository,
             new AccountActor("session-2", "account-1", true));
-        var owner = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+        var owner = new CustomerAccountOwnershipService(repository,
             new AccountActor("session-1", "account-1", true));
-        var unauthenticated = new CustomerAccountOwnershipService(repository, repository.AuditRepository,
+        var unauthenticated = new CustomerAccountOwnershipService(repository,
             new AccountActor("session-1", "account-1", false));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => wrongSession.TransferAsync(application.Id, 0, TestContext.Current.CancellationToken));
@@ -389,12 +390,9 @@ public sealed class MortgageApplicationServiceTests
         public Task<MortgageApplicationSearchResult> SearchAsync(string? search, ApplicationStatus? status, int page, int pageSize, CancellationToken cancellationToken = default) =>
             inner.SearchAsync(search, status, page, pageSize, cancellationToken);
         public Task AddAsync(MortgageApplication application, CancellationToken cancellationToken = default) => inner.AddAsync(application, cancellationToken);
-        public Task AddAsync(MortgageApplication application, MortgageApplicationAuditEntry auditEntry, CancellationToken cancellationToken = default) =>
-            inner.AddAsync(application, auditEntry, cancellationToken);
-        public Task UpdateAsync(MortgageApplication application, CancellationToken cancellationToken = default) => inner.UpdateAsync(application, cancellationToken);
-        public async Task UpdateAsync(MortgageApplication application, MortgageApplicationAuditEntry auditEntry, CancellationToken cancellationToken = default)
+        public async Task UpdateAsync(MortgageApplication application, CancellationToken cancellationToken = default)
         {
-            await inner.UpdateAsync(application, auditEntry, cancellationToken);
+            await inner.UpdateAsync(application, cancellationToken);
             throw new IOException("Commit response lost.");
         }
         public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default) => inner.DeleteAsync(id, cancellationToken);

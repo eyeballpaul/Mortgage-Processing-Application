@@ -26,7 +26,7 @@ public sealed class StaffApplicationServiceTests
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
         var staff = new TestApplicationActor("staff-42", true, true) { DisplayName = "Alex Example" };
         var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
-        var corrections = new MortgageCorrectionService(repository, repository.AuditRepository, staff, new TestEligibilityClient(), catalog);
+        var corrections = new MortgageCorrectionService(repository, staff, new TestEligibilityClient(), catalog);
         var before = (await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken)).Version;
         var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456789",
             300_000, 30_000, 100_000, 1_000, EmploymentType.Employed);
@@ -94,7 +94,7 @@ public sealed class StaffApplicationServiceTests
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
         var staff = new TestApplicationActor("staff-42", true, true);
         var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
-        var corrections = new MortgageCorrectionService(repository, repository.AuditRepository, staff,
+        var corrections = new MortgageCorrectionService(repository, staff,
             new UnavailableCorrectionEligibilityClient(), catalog);
         var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456789",
             300_000, 30_000, 90_000, 1_000, EmploymentType.Employed);
@@ -140,7 +140,7 @@ public sealed class StaffApplicationServiceTests
         var application = SubmittedApplication();
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
         var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
-        var customer = new MortgageCorrectionService(repository, repository.AuditRepository,
+        var customer = new MortgageCorrectionService(repository,
             new TestApplicationActor("customer", true, false), new TestEligibilityClient(), catalog);
         var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456780",
             300_000, 30_000, 100_000, 1_000, EmploymentType.Employed);
@@ -150,7 +150,7 @@ public sealed class StaffApplicationServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customer.ConfirmReviewAsync(application.Id, application.Version, TestContext.Current.CancellationToken));
         var draft = MortgageApplication.CreateForEmployee("staff-42");
         await repository.AddAsync(draft, TestContext.Current.CancellationToken);
-        var staff = new MortgageCorrectionService(repository, repository.AuditRepository,
+        var staff = new MortgageCorrectionService(repository,
             new TestApplicationActor("staff-42", true, true), new TestEligibilityClient(), catalog);
         await Assert.ThrowsAsync<InvalidOperationException>(() => staff.CorrectAsync(draft.Id, values, "Correct", draft.Version, TestContext.Current.CancellationToken));
     }

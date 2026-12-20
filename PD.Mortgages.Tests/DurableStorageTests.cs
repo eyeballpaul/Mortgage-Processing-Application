@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using PD.Mortgages.Domain.Entities;
+using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Repositories;
@@ -77,7 +78,6 @@ public sealed class DurableStorageTests
             application.RecordAudit("staff-42", "Application created");
 
             await repository.AddAsync(application, TestContext.Current.CancellationToken);
-            await auditRepository.AppendAsync(application.Id, Assert.Single(application.AuditTrail), TestContext.Current.CancellationToken);
             var restored = await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken);
             var auditPage = await auditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
             var listed = await repository.SearchAsync(null, null, 1, 25, TestContext.Current.CancellationToken);
@@ -135,10 +135,34 @@ public sealed class DurableStorageTests
         await repository.UpdateAsync(firstCopy, TestContext.Current.CancellationToken);
         staleCopy.UpdateQualification(300_000m, 30_000m);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpdateAsync(staleCopy, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() => repository.UpdateAsync(staleCopy, TestContext.Current.CancellationToken));
         var persisted = await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken);
         Assert.Equal("Jane", persisted!.FirstName);
         Assert.Null(persisted.PropertyValue);
+    }
+
+    [Fact]
+    public async Task InMemoryRepositoryAcceptsSeveralChangesBetweenSavesAndStoresEachAuditEntry()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = new MortgageApplication();
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var loaded = await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(loaded);
+        loaded.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        loaded.RecordAudit("customer-1", "Applicant details updated");
+        loaded.UpdateQualification(300_000m, 30_000m);
+        loaded.RecordAudit("customer-1", "Qualification updated");
+        Assert.Equal(loaded.PersistedVersion + 2, loaded.Version);
+
+        await repository.UpdateAsync(loaded, TestContext.Current.CancellationToken);
+
+        Assert.Equal(loaded.Version, loaded.PersistedVersion);
+        var persisted = await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(300_000m, persisted!.PropertyValue);
+        var page = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
+        Assert.Equal(2, page.TotalCount);
     }
 
     [Fact]

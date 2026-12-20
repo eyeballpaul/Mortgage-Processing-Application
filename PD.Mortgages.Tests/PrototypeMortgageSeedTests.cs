@@ -226,19 +226,20 @@ public sealed class PrototypeMortgageSeedTests
             await using var services = new ServiceCollection()
                 .AddDbContext<MortgageDbContext>(builder => builder.UseSqlServer(connection))
                 .AddScoped<IMortgageApplicationRepository, SqlMortgageApplicationRepository>()
+                .AddScoped<IMortgageApplicationAuditRepository, SqlMortgageApplicationAuditRepository>()
                 .AddSingleton<IMortgageDocumentStorage, InMemoryMortgageDocumentStorage>()
                 .BuildServiceProvider();
             await Task.WhenAll(PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken),
                 PrototypeMortgageSeed.SeedSqlAsync(services, TestContext.Current.CancellationToken));
             Assert.Equal(17, await database.Applications.CountAsync(item => item.DeletedAtUtc == null, TestContext.Current.CancellationToken));
-            Assert.Equal(0, await database.SubmissionOutbox.CountAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(0, await database.Outbox.CountAsync(TestContext.Current.CancellationToken));
             var retired = await database.Applications.AsNoTracking().SingleAsync(item => item.Id == oldId, TestContext.Current.CancellationToken);
             Assert.NotNull(retired.DeletedAtUtc);
             Assert.Null(retired.FirstName);
             Assert.Equal("{}", retired.SnapshotJson);
             Assert.Equal(2, await database.AuditEntries.CountAsync(item => item.ApplicationId == oldId, TestContext.Current.CancellationToken));
 
-            var repository = new SqlMortgageApplicationRepository(database);
+            var repository = new SqlMortgageApplicationRepository(database, new SqlMortgageApplicationAuditRepository(database));
             var draftId = Guid.Parse("30e5a152-d2a3-4f3c-9001-000000000002");
             var draft = await repository.GetByIdAsync(draftId, TestContext.Current.CancellationToken);
             Assert.NotNull(draft);
