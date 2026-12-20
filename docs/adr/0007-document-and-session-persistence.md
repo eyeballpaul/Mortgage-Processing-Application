@@ -58,8 +58,9 @@ rather than deleting it and risking loss of a committed document. Known
 pre-commit failures and concurrency conflicts are compensated immediately.
 The API records application and document IDs for investigation.
 
-Local file persistence is explicitly development-only because audit and
-tombstone writes are not transactional across files.
+Local file storage is used only for document bytes in development; application
+state, audit entries and outbox rows are always held in SQL or, for tests and
+the standalone API, in memory.
 
 ## Alternatives considered
 

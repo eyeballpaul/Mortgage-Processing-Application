@@ -172,7 +172,7 @@ before running a creation or deploy-changes workflow.
 4. The script reports when the extension is already present or when the
    restricted permissions are ready. In Azure Portal → resource group → **Resources**, confirm
    `mortgage-demo-env-outbox-publisher`, `mortgage-demo-env-notifications` and
-   `mortgage-demo-env-notifications-scaler` now exist along with the original
+   `mortgage-demo-env-notifications-scaler` exist along with the other
    identities. In **Access control (IAM) → Role
    assignments**, inspect the updated condition and check for other broader
    assignments. Allow time for permission propagation.

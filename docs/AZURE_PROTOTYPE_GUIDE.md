@@ -405,8 +405,8 @@ migration first, split the change into stages so its prerequisites are ready.
    foundation stacks. Use the one-button reconciliation for existing
    stack-managed infrastructure. The plan is not proof of schema compatibility
    or app health.
-4. The first plan after local interactive creation or upgrading from the old workflow may
-   say `deploy` for **all seven apps**: their previous images lack verified
+4. The first plan after local interactive creation may say `deploy` for
+   **all seven apps**: their images lack verified
    commit-and-digest markers. This conservative fallback can rebuild and
    update unchanged apps; review it before proceeding. After successful
    releases, later plans can identify unchanged apps. If the running image
