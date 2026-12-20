@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
-    <PackageReference Include="Serilog" Version="4.4.2" />
-    <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
-    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <PackageReference Include="Serilog.Sinks.ApplicationInsights" Version="5.0.1" />
-    <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
-    <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.ApplicationInsights" />
+    <PackageReference Include="Serilog.Enrichers.Thread" />
+    <PackageReference Include="Serilog.Enrichers.Environment" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\PD.Shared\RequestTelemetryMiddleware.cs" Link="RequestTelemetryMiddleware.cs" />
@@ -16,19 +16,19 @@
     <Compile Include="..\PD.Shared\Middleware\GlobalExceptionHandlerMiddleware.cs" Link="Middleware/GlobalExceptionHandlerMiddleware.cs" />
     <Compile Include="..\PD.Shared\Middleware\CorrelationIdMiddleware.cs" Link="Middleware/CorrelationIdMiddleware.cs" />
     <Compile Include="..\PD.Shared\Middleware\SecurityHeadersMiddleware.cs" Link="Middleware/SecurityHeadersMiddleware.cs" />
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
-    <PackageReference Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
-    <PackageReference Include="AspNetCore.HealthChecks.Uris" Version="9.0.0" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+    <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
+    <PackageReference Include="AspNetCore.HealthChecks.Uris" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
   </ItemGroup>
 
   <ItemGroup>
-	<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+	<PackageReference Include="Microsoft.EntityFrameworkCore.Design">
 	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	  <PrivateAssets>all</PrivateAssets>
 	</PackageReference>
@@ -39,11 +39,5 @@
 	<ProjectReference Include="..\PD.Products.Contracts\PD.Products.Contracts.csproj" />
 	<ProjectReference Include="..\PD.Products.Infrastructure\PD.Products.Infrastructure.csproj" />
   </ItemGroup>
-
-  <PropertyGroup>
-	<TargetFramework>net11.0</TargetFramework>
-	<Nullable>enable</Nullable>
-	<ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
 
 </Project>

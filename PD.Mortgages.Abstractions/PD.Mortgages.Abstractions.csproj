@@ -2,9 +2,4 @@
   <ItemGroup>
     <ProjectReference Include="..\PD.Mortgages.Domain.Types\PD.Mortgages.Domain.Types.csproj" />
   </ItemGroup>
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
 </Project>

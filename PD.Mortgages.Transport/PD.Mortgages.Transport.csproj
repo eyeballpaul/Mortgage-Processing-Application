@@ -3,9 +3,4 @@
     <ProjectReference Include="..\PD.Mortgages.Abstractions\PD.Mortgages.Abstractions.csproj" />
     <ProjectReference Include="..\PD.Mortgages.Contracts\PD.Mortgages.Contracts.csproj" />
   </ItemGroup>
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
 </Project>
