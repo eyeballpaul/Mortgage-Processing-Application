@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
@@ -89,5 +91,5 @@ public sealed class ProductCatalogClient(
 
     private static bool IsFallbackEligible(Exception exception, CancellationToken cancellationToken) =>
         !cancellationToken.IsCancellationRequested &&
-        (exception is HttpRequestException || exception is TaskCanceledException);
+        exception is HttpRequestException or TaskCanceledException or TimeoutRejectedException or BrokenCircuitException;
 }

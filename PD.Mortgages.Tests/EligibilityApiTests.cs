@@ -9,9 +9,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PD.Eligibility.Contracts;
 using PD.Mortgages.Infrastructure.Eligibility;
+using PD.Mortgages.Infrastructure.Http;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
@@ -70,14 +72,11 @@ public sealed class EligibilityApiTests : IClassFixture<EligibilityApiTests.ApiF
     }
 
     [Fact]
-    public async Task RepeatedServiceFailuresOpenTheCircuit()
+    public async Task RepeatedServiceFailuresOpenTheCircuitWithoutRetries()
     {
         var transport = new FailingHandler();
-        using var http = new HttpClient(new EligibilityResilienceHandler(NullLogger<EligibilityResilienceHandler>.Instance)
-        {
-            InnerHandler = transport
-        }) { BaseAddress = new Uri("http://eligibility.test/"), Timeout = Timeout.InfiniteTimeSpan };
-        var client = new EligibilityClient(http, NullLogger<EligibilityClient>.Instance);
+        await using var services = ResilientServices(transport);
+        var client = new EligibilityClient(services.GetRequiredService<IHttpClientFactory>().CreateClient("eligibility"), NullLogger<EligibilityClient>.Instance);
         for (var index = 0; index < 4; index++)
             await Assert.ThrowsAsync<EligibilityUnavailableException>(() =>
                 client.AssessAsync(300000, 30000, 100000, false, CancellationToken.None));
@@ -88,12 +87,8 @@ public sealed class EligibilityApiTests : IClassFixture<EligibilityApiTests.ApiF
     public async Task ServiceTimeoutsOpenCircuitButCallerCancellationDoesNot()
     {
         var transport = new DelayedHandler();
-        using var http = new HttpClient(new EligibilityResilienceHandler(
-            NullLogger<EligibilityResilienceHandler>.Instance, TimeSpan.FromMilliseconds(50))
-        {
-            InnerHandler = transport
-        }) { BaseAddress = new Uri("http://eligibility.test/"), Timeout = Timeout.InfiniteTimeSpan };
-        var client = new EligibilityClient(http, NullLogger<EligibilityClient>.Instance);
+        await using var services = ResilientServices(transport, TimeSpan.FromMilliseconds(50));
+        var client = new EligibilityClient(services.GetRequiredService<IHttpClientFactory>().CreateClient("eligibility"), NullLogger<EligibilityClient>.Instance);
         for (var index = 0; index < 3; index++)
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(5));
@@ -109,14 +104,25 @@ public sealed class EligibilityApiTests : IClassFixture<EligibilityApiTests.ApiF
     [Fact]
     public async Task TimeoutAlsoCoversResponseBody()
     {
-        using var http = new HttpClient(new EligibilityResilienceHandler(
-            NullLogger<EligibilityResilienceHandler>.Instance, TimeSpan.FromMilliseconds(50))
-        {
-            InnerHandler = new SlowBodyHandler()
-        }) { BaseAddress = new Uri("http://eligibility.test/"), Timeout = Timeout.InfiniteTimeSpan };
-        var client = new EligibilityClient(http, NullLogger<EligibilityClient>.Instance);
+        await using var services = ResilientServices(new SlowBodyHandler(), TimeSpan.FromMilliseconds(50));
+        var client = new EligibilityClient(services.GetRequiredService<IHttpClientFactory>().CreateClient("eligibility"), NullLogger<EligibilityClient>.Instance);
         await Assert.ThrowsAsync<EligibilityUnavailableException>(() =>
             client.AssessAsync(300000, 30000, 100000, false, CancellationToken.None));
+    }
+
+    private static ServiceProvider ResilientServices(HttpMessageHandler transport, TimeSpan? attemptTimeout = null)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddTransient<ResponseBufferingHandler>();
+        services.AddHttpClient("eligibility", client =>
+            {
+                client.BaseAddress = new Uri("http://eligibility.test/");
+                client.Timeout = Timeout.InfiniteTimeSpan;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => transport)
+            .AddEligibilityServiceResilience(attemptTimeout: attemptTimeout);
+        return services.BuildServiceProvider();
     }
 
     private sealed class SlowBodyHandler : HttpMessageHandler

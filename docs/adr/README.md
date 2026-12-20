@@ -51,6 +51,7 @@ existing records, so established references remain stable.
 | [ADR-0021](0021-cloudflare-prototype-dns.md) | Manage prototype public DNS in Cloudflare | Documented prototype choice |
 | [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; partial live tenant validation |
 | [ADR-0023](0023-submitted-application-corrections.md) | Correct submitted details with retained history and staff review | Documented prototype choice |
+| [ADR-0024](0024-internal-service-authentication.md) | Standard HTTP resilience now; Entra roles for internal service calls next | Resilience implemented; Entra migration proposed |
 
 ## Primary source documents
 

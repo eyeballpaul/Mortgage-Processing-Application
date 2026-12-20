@@ -16,6 +16,7 @@ using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Eligibility;
 using PD.Mortgages.Infrastructure.DocumentAnalysis;
+using PD.Mortgages.Infrastructure.Http;
 using Azure.Core;
 using Azure.Identity;
 using PD.ServiceDefaults;
@@ -88,7 +89,7 @@ builder.Services.AddHttpClient<IDocumentAnalysisEngine, AzureDocumentAnalysisEng
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<OutboxWakeupSender>();
 builder.Services.AddSingleton<IDocumentUploadValidator, DocumentUploadValidator>();
-builder.Services.AddTransient<EligibilityResilienceHandler>();
+builder.Services.AddTransient<ResponseBufferingHandler>();
 builder.Services.AddHttpClient<IEligibilityClient, EligibilityClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["EligibilityService:BaseUrl"]
@@ -96,7 +97,7 @@ builder.Services.AddHttpClient<IEligibilityClient, EligibilityClient>(client =>
     client.Timeout = Timeout.InfiniteTimeSpan;
     client.DefaultRequestHeaders.Add("X-Eligibility-Service-Key", builder.Configuration["EligibilityService:ApiKey"]
         ?? throw new InvalidOperationException("EligibilityService:ApiKey is required."));
-}).AddHttpMessageHandler<EligibilityResilienceHandler>();
+}).AddEligibilityServiceResilience();
 
 if (builder.Configuration.GetValue<bool>("ProductService:UseMock"))
 {
@@ -106,7 +107,6 @@ if (builder.Configuration.GetValue<bool>("ProductService:UseMock"))
 else
 {
     builder.Services.AddTransient<ProductCorrelationHandler>();
-    builder.Services.AddTransient<ProductServiceResilienceHandler>();
     builder.Services.AddHttpClient<IProductCatalogClient, ProductCatalogClient>(client =>
     {
         client.BaseAddress = new Uri(builder.Configuration["ProductService:BaseUrl"]
@@ -118,7 +118,7 @@ else
             client.DefaultRequestHeaders.Add("X-Product-Service-Key", apiKey);
         }
     }).AddHttpMessageHandler<ProductCorrelationHandler>()
-      .AddHttpMessageHandler<ProductServiceResilienceHandler>();
+      .AddProductServiceResilience();
 }
 
 var app = builder.Build();

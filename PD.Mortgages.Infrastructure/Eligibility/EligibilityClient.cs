@@ -2,6 +2,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using PD.Eligibility.Contracts;
 using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
@@ -41,7 +43,7 @@ public sealed class EligibilityClient(HttpClient client, ILogger<EligibilityClie
             return new DecisionInPrincipleResult(outcome, result.RequestedLoanAmount,
                 result.IndicativeMaximumBorrowing, result.AssessedAtUtc.UtcDateTime, result.RuleVersion);
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException ||
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TimeoutRejectedException or BrokenCircuitException ||
             exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("Eligibility service request failed ({ExceptionType})", exception.GetType().Name);

@@ -20,37 +20,22 @@ public static class MortgageClientRegistration
             throw new InvalidOperationException("MortgageApi:Scope is required.");
         }
 
-        services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>(client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(30);
-        });
-        services.AddHttpClient<IMortgageCorrectionService, MortgageApiClient>(client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(30);
-        });
-        services.AddHttpClient<ICustomerAccountService, MortgageApiClient>(client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(30);
-        });
-        services.AddHttpClient<IMortgageDocumentReviewService, MortgageApiClient>(client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(30);
-        });
-        services.AddHttpClient<IMortgageDocumentAnalysisService, MortgageApiClient>(client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(150);
-        });
-        services.AddHttpClient("MortgageApiHealth", client =>
-        {
-            client.BaseAddress = address;
-            client.Timeout = TimeSpan.FromSeconds(90);
-        });
+        var standardBudget = TimeSpan.FromSeconds(30);
+        Configure(services.AddHttpClient<IMortgageApplicationService, MortgageApiClient>(), address, standardBudget);
+        Configure(services.AddHttpClient<IMortgageCorrectionService, MortgageApiClient>(), address, standardBudget);
+        Configure(services.AddHttpClient<ICustomerAccountService, MortgageApiClient>(), address, standardBudget);
+        Configure(services.AddHttpClient<IMortgageDocumentReviewService, MortgageApiClient>(), address, standardBudget);
+        // Document analysis waits for the API's own polling of Azure Document Intelligence.
+        Configure(services.AddHttpClient<IMortgageDocumentAnalysisService, MortgageApiClient>(), address, TimeSpan.FromSeconds(150));
+        Configure(services.AddHttpClient("MortgageApiHealth"), address, TimeSpan.FromSeconds(90));
     }
+
+    private static void Configure(IHttpClientBuilder builder, Uri address, TimeSpan requestBudget) =>
+        builder.ConfigureHttpClient(client =>
+        {
+            client.BaseAddress = address;
+            client.Timeout = requestBudget;
+        }).AddMortgageApiResilience(requestBudget);
 }
 
 public sealed class MortgageApiHealthCheck(IHttpClientFactory factory) : IHealthCheck
