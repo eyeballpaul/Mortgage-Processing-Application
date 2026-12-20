@@ -674,7 +674,9 @@ be deleted. Shared foundation resources are deployed as a group when the
 foundation changes. Separate older workflows remain available for individual
 releases, bootstrap and create-only infrastructure previews.
 Image builds and GitHub lifecycle, release and infrastructure workflows share a
-concurrency group, but manual quickstart runs do not. For the required setup
+concurrency group, but manual quickstart runs do not. New orchestration
+features in the deployment scripts are frozen pending an evaluation of
+`azd` with Aspire publish; see [ADR-0025](adr/0025-delivery-tooling-strategy.md). For the required setup
 and step-by-step operation, see the
 [prototype lifecycle guide](AZURE_PROTOTYPE_GUIDE.md).
 

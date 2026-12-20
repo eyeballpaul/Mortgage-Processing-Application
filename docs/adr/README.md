@@ -43,7 +43,7 @@ existing records, so established references remain stable.
 | [ADR-0013](0013-cold-and-warm-deployment-modes.md) | Support cost-optimized cold and capacity-optimized warm deployment modes | Documented prototype choice |
 | [ADR-0014](0014-observability-and-health.md) | Use structured logs, trace correlation, health endpoints and cautious dependency checks | Documented prototype choice |
 | [ADR-0015](0015-migration-and-release-safety.md) | Separate migration histories and run migrations before application release | Documented prototype choice |
-| [ADR-0016](0016-prototype-ci-cd.md) | Separate CI validation from manually triggered deployment | Documented prototype choice |
+| [ADR-0016](0016-prototype-ci-cd.md) | Separate CI validation from manually triggered deployment | Documented prototype choice; orchestration frozen by ADR-0025 |
 | [ADR-0017](0017-production-target-and-prototype-limitations.md) | Keep the Azure deployment explicitly prototype-scoped while documenting a production target | Documented prototype choice |
 | [ADR-0018](0018-prototype-cost-bundle-and-production-replacements.md) | Bundle prototype cost savings and define their production replacements | Documented prototype choice |
 | [ADR-0019](0019-staff-mediated-document-analysis.md) | Use staff-mediated document analysis suggestions | Documented prototype choice |
@@ -52,6 +52,7 @@ existing records, so established references remain stable.
 | [ADR-0022](0022-customer-account-journey.md) | Link customer accounts before submission | Prototype implementation; partial live tenant validation |
 | [ADR-0023](0023-submitted-application-corrections.md) | Correct submitted details with retained history and staff review | Documented prototype choice |
 | [ADR-0024](0024-internal-service-authentication.md) | Standard HTTP resilience now; Entra roles for internal service calls next | Resilience implemented; Entra migration proposed |
+| [ADR-0025](0025-delivery-tooling-strategy.md) | Freeze bespoke deployment orchestration and evaluate azd / Aspire publish | Decision recorded; evaluation pending |
 
 ## Primary source documents
 

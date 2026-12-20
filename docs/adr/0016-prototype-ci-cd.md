@@ -1,6 +1,6 @@
 # ADR-0016: Separate Continuous Validation from Manual Deployment
 
-- **Status:** Documented prototype choice
+- **Status:** Documented prototype choice; new orchestration features frozen by [ADR-0025](0025-delivery-tooling-strategy.md)
 - **Recorded:** 2026-12-13
 - **Relevant areas:** Engineering and DevOps
 
