@@ -28,7 +28,6 @@ using PD.Mortgages.Infrastructure.Persistence;
 using PD.Mortgages.Infrastructure.Repositories;
 using PD.Mortgages.Infrastructure.Products;
 using PD.Mortgages.Infrastructure.Storage;
-using PD.Mortgages.DatabaseBootstrap;
 using SubmissionMessage = PD.Mortgages.Events.SubmissionMessage;
 using SubmissionOutboxPublisher = OutboxPublisher::PD.Mortgages.OutboxPublisher.SubmissionOutboxPublisher;
 using OutboxWakeupService = OutboxPublisher::PD.Mortgages.OutboxPublisher.OutboxWakeupService;
@@ -537,57 +536,6 @@ public sealed class SubmissionNotificationTests
         }
     }
 
-    [SqlServerFact]
-    public async Task HistoricalNotificationsAreCopiedIdempotentlyAndConflictsStopBootstrap()
-    {
-        await using var source = await TestDatabase.CreateAsync();
-        var targetBuilder = new SqlConnectionStringBuilder(source.ConnectionString)
-        {
-            InitialCatalog = $"notifications_history_test_{Guid.NewGuid():N}"
-        };
-        var targetOptions = new DbContextOptionsBuilder<NotificationsDbContext>()
-            .UseSqlServer(targetBuilder.ConnectionString).Options;
-        await using var target = new NotificationsDbContext(targetOptions);
-        try
-        {
-            await target.Database.MigrateAsync();
-            var eventId = Guid.NewGuid();
-            var applicationId = Guid.NewGuid();
-            var recordedAt = DateTime.UtcNow;
-            await using (var old = source.Open())
-            {
-                old.SimulatedNotifications.Add(new SimulatedNotificationRecord
-                {
-                    EventId = eventId,
-                    ApplicationId = applicationId,
-                    RecordedAtUtc = recordedAt
-                });
-                await old.SaveChangesAsync();
-            }
-
-            async Task CopyAsync()
-            {
-                await using var from = new SqlConnection(source.ConnectionString);
-                await using var to = new SqlConnection(targetBuilder.ConnectionString);
-                await HistoricalNotificationCopy.CopyAsync(from, to);
-            }
-
-            await CopyAsync();
-            await CopyAsync();
-            var copied = await target.SimulatedNotifications.SingleAsync();
-            Assert.Equal(eventId, copied.EventId);
-            Assert.Equal(applicationId, copied.ApplicationId);
-            Assert.Equal(recordedAt, copied.RecordedAtUtc);
-
-            copied.ApplicationId = Guid.NewGuid();
-            await target.SaveChangesAsync();
-            await Assert.ThrowsAsync<SqlException>(CopyAsync);
-        }
-        finally
-        {
-            await target.Database.EnsureDeletedAsync();
-        }
-    }
     [SqlServerFact]
     public async Task StaffDisplayNameMigrationPreservesExistingAuditEntries()
     {

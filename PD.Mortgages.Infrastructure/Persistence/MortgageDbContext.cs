@@ -7,7 +7,6 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
     public DbSet<MortgageApplicationRecord> Applications => Set<MortgageApplicationRecord>();
     public DbSet<MortgageApplicationAuditRecord> AuditEntries => Set<MortgageApplicationAuditRecord>();
     public DbSet<MortgageOutboxRecord> Outbox => Set<MortgageOutboxRecord>();
-    public DbSet<SimulatedNotificationRecord> SimulatedNotifications => Set<SimulatedNotificationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -17,6 +16,8 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
             entity.HasKey(application => application.Id);
             entity.Property(application => application.IdSearchText).HasMaxLength(36).IsRequired();
             entity.Property(application => application.Status).HasConversion<string>().HasMaxLength(32);
+            // Binary collation keeps owner lookups ordinal (case-sensitive) and index-backed.
+            entity.Property(application => application.OwnerId).HasMaxLength(256).UseCollation("Latin1_General_100_BIN2");
             entity.Property(application => application.CreatedByEmployeeId).HasMaxLength(256);
             entity.Property(application => application.FirstName).HasMaxLength(200);
             entity.Property(application => application.LastName).HasMaxLength(200);
@@ -25,6 +26,7 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
             entity.Property(application => application.Version).IsConcurrencyToken();
             entity.HasIndex(application => new { application.Status, application.UpdatedAtUtc });
             entity.HasIndex(application => application.CreatedByEmployeeId);
+            entity.HasIndex(application => new { application.OwnerId, application.DeletedAtUtc });
             entity.HasIndex(application => new { application.DeletedAtUtc, application.Status, application.LastActivityAtUtc });
             entity.HasIndex(application => new { application.DeletedAtUtc, application.DocumentsCleanedAtUtc });
         });
@@ -53,10 +55,5 @@ public sealed class MortgageDbContext(DbContextOptions<MortgageDbContext> option
             entity.HasIndex(entry => new { entry.PublishedAtUtc, entry.LeaseUntilUtc, entry.OccurredAtUtc });
         });
 
-        modelBuilder.Entity<SimulatedNotificationRecord>(entity =>
-        {
-            entity.ToTable("SimulatedNotifications");
-            entity.HasKey(entry => entry.EventId);
-        });
     }
 }

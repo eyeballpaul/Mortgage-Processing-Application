@@ -6,7 +6,6 @@ using PD.Mortgages.CustomerSessions;
 using PD.Mortgages.Infrastructure.Persistence;
 using PD.Products.Infrastructure.Persistence;
 using PD.Notifications.Persistence;
-using PD.Mortgages.DatabaseBootstrap;
 
 var options = ParseArguments(args);
 var bootstrapClientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID")
@@ -33,9 +32,6 @@ await MigrateProductsDatabaseAsync(options.Server, token.Token);
 await MigrateCustomerSessionsDatabaseAsync(options.Server, token.Token);
 await MigrateNotificationsDatabaseAsync(options.Server, token.Token);
 await EnsureOutboxPublisherAccessAsync(options.Server, options.OutboxPublisherIdentity, token.Token);
-await using (var source = CreateConnection(options.Server, "sqldb-mortgages", token.Token))
-await using (var target = CreateConnection(options.Server, "sqldb-notifications", token.Token))
-    await HistoricalNotificationCopy.CopyAsync(source, target);
 
 static async Task EnsureApplicationAccessAsync(
     string server,

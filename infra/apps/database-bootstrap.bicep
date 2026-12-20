@@ -1,5 +1,5 @@
 // Define the manually triggered Container Apps Job used to create SQL runtime
-// users, apply migrations to all databases and copy historical simulation rows.
+// users and apply migrations to all databases.
 // Deploying this job does not run it; deployment scripts start and monitor it.
 // Deploys this template at resource-group scope.
 targetScope = 'resourceGroup'

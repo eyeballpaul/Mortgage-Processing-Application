@@ -257,6 +257,7 @@ public static class PrototypeMortgageSeed
                     .SetProperty(record => record.FirstName, (string?)null)
                     .SetProperty(record => record.LastName, (string?)null)
                     .SetProperty(record => record.Email, (string?)null)
+                    .SetProperty(record => record.OwnerId, (string?)null)
                     .SetProperty(record => record.CreatedByEmployeeId, (string?)null)
                     .SetProperty(record => record.SnapshotJson, "{}"), cancellationToken);
             if (count != 1)

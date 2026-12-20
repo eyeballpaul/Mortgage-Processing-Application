@@ -235,7 +235,7 @@ module foundation './foundation.bicep' = {
 // When requested, define a manually triggered job in the shared Container Apps
 // environment. The job has no ingress and is not publicly reachable.
 // It uses the pull identity for its image and the SQL admin identity to create
-// users, migrate all four databases and copy historical simulation records.
+// users and migrate all four databases.
 // The deployment script starts and waits for it; declaring the job alone does
 // not run it. Its arguments identify the intended runtime managed identities.
 module databaseBootstrap './apps/database-bootstrap.bicep' = if (deployBootstrap) {

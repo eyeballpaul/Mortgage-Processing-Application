@@ -12,6 +12,7 @@ public sealed class MortgageApplicationRecord
     public DateTime LastActivityAtUtc { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public DateTime? DocumentsCleanedAtUtc { get; set; }
+    public string? OwnerId { get; set; }
     public string? CreatedByEmployeeId { get; set; }
     public string? FirstName { get; set; }
     public string? LastName { get; set; }

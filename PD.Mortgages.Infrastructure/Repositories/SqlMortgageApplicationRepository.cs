@@ -81,10 +81,8 @@ public sealed class SqlMortgageApplicationRepository(
 
     public async Task<IReadOnlyList<MortgageApplication>> FindByOwnerAsync(string ownerId, CancellationToken cancellationToken = default)
     {
-        var records = await dbContext.Applications
-            .FromSql($"SELECT * FROM dbo.MortgageApplications WHERE JSON_VALUE(SnapshotJson, '$.ownerId') = {ownerId}")
-            .AsNoTracking()
-            .Where(application => application.DeletedAtUtc == null)
+        var records = await dbContext.Applications.AsNoTracking()
+            .Where(application => application.OwnerId == ownerId && application.DeletedAtUtc == null)
             .OrderByDescending(application => application.UpdatedAtUtc)
             .ToListAsync(cancellationToken);
         return records.Select(ToDomain)
@@ -126,6 +124,7 @@ public sealed class SqlMortgageApplicationRepository(
         record.Status = updatedRecord.Status;
         record.UpdatedAtUtc = updatedRecord.UpdatedAtUtc;
         record.LastActivityAtUtc = clock.GetUtcNow().UtcDateTime;
+        record.OwnerId = updatedRecord.OwnerId;
         record.CreatedByEmployeeId = updatedRecord.CreatedByEmployeeId;
         record.FirstName = updatedRecord.FirstName;
         record.LastName = updatedRecord.LastName;
@@ -186,6 +185,7 @@ public sealed class SqlMortgageApplicationRepository(
             .SetProperty(application => application.FirstName, (string?)null)
             .SetProperty(application => application.LastName, (string?)null)
             .SetProperty(application => application.Email, (string?)null)
+            .SetProperty(application => application.OwnerId, (string?)null)
             .SetProperty(application => application.CreatedByEmployeeId, (string?)null)
             .SetProperty(application => application.SnapshotJson, "{}"), cancellationToken);
         if (deleted == 0)
@@ -237,6 +237,7 @@ public sealed class SqlMortgageApplicationRepository(
             Status = application.Status,
             UpdatedAtUtc = application.UpdatedAtUtc,
             LastActivityAtUtc = application.UpdatedAtUtc,
+            OwnerId = application.OwnerId,
             CreatedByEmployeeId = application.CreatedByEmployeeId,
             FirstName = application.FirstName,
             LastName = application.LastName,

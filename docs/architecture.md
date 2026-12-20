@@ -390,7 +390,7 @@ delete each operation result after polling, but does not guarantee deletion.
 
 Aspire uses one local SQL Server container and volume for the application databases; they are logically separate. The emulator has a second SQL Server container for its own use. Azure uses four separate serverless databases on one logical SQL server. Each database has its own migration history, and the session cache is created only in the customer-session database. Existing databases with previous migration histories require the data-safe or disposable-local reset procedure in the [migration guidance](../README.md#database-migrations).
 
-In Aspire, the Mortgage API, Products API and customer web app apply their own databases' migrations at startup. The worker applies the notifications database migrations when the local emulator is enabled. The Azure bootstrap applies all four during creation, when planned before app releases, or when explicitly run, and copies historical mortgage simulation records idempotently; it does not grant schema-migration permissions to the runtime identities.
+In Aspire, the Mortgage API, Products API and customer web app apply their own databases' migrations at startup. The worker applies the notifications database migrations when the local emulator is enabled. The Azure bootstrap applies all four during creation, when planned before app releases, or when explicitly run; it does not grant schema-migration permissions to the runtime identities.
 
 ## Azure deployment
 

@@ -16,7 +16,7 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220213527_GenericMortgageOutbox";
+    public override string LastMigrationId => "20261220220308_ProjectOwnerIdAndDropSimulatedNotifications";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -98,6 +98,11 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<string>("OwnerId")
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
                 b.Property<string>("SnapshotJson")
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
@@ -119,6 +124,8 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CreatedByEmployeeId");
 
                 b.HasIndex("DeletedAtUtc", "DocumentsCleanedAtUtc");
+
+                b.HasIndex("OwnerId", "DeletedAtUtc");
 
                 b.HasIndex("Status", "UpdatedAtUtc");
 
@@ -164,23 +171,6 @@ partial class MortgageDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PublishedAtUtc", "LeaseUntilUtc", "OccurredAtUtc");
 
                 b.ToTable("MortgageOutbox");
-            });
-
-        modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.SimulatedNotificationRecord", b =>
-            {
-                b.Property<Guid>("EventId")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("ApplicationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTime>("RecordedAtUtc")
-                    .HasColumnType("datetime2");
-
-                b.HasKey("EventId");
-
-                b.ToTable("SimulatedNotifications");
             });
 
         modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.MortgageApplicationAuditRecord", b =>
