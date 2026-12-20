@@ -311,6 +311,25 @@ dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj
 If PowerShell Preview is installed instead, use `pwsh-preview` in place of
 `pwsh`.
 
+### Automated customer-to-staff browser journey
+
+GitHub CI runs the customer-to-staff journey in headless Chromium using
+isolated loopback-only test hosts, simulated customer and staff identities,
+and in-memory storage. It needs no cloud credentials or test accounts and
+discards its fictional data when the test ends. It does not validate real
+Entra sign-in, MFA, SQL Server, or Azure services.
+
+To run the same test locally after building the E2E project and installing
+Chromium as above:
+
+```bash
+E2E_SIMULATED_LOCAL=true dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --filter-method '*SimulatedCustomerSubmitsDocumentAndStaffVerifiesIt'
+```
+
+The test hosts use a temporary self-signed certificate for their loopback web
+apps; certificate verification is disabled only for those test browsers. The
+simulated authentication exists only in the test project, not the deployed apps.
+
 ### Interactive local customer-to-staff browser journey
 
 This opt-in test creates one fictional application and PDF, submits them,

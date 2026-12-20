@@ -1,19 +1,39 @@
 namespace PD.Mortgages.E2E.Tests;
 
+[CollectionDefinition("Isolated browser journey", DisableParallelization = true)]
+public sealed class IsolatedBrowserJourneyCollection;
+
+[Collection("Isolated browser journey")]
 public sealed class LocalCustomerStaffJourneyTests
 {
     public static bool InteractiveEnabled =>
         string.Equals(Environment.GetEnvironmentVariable("E2E_INTERACTIVE_LOCAL"), "true", StringComparison.OrdinalIgnoreCase);
+
+    public static bool SimulatedEnabled =>
+        string.Equals(Environment.GetEnvironmentVariable("E2E_SIMULATED_LOCAL"), "true", StringComparison.OrdinalIgnoreCase);
 
     [Fact(SkipUnless = nameof(InteractiveEnabled), Skip = "Set E2E_INTERACTIVE_LOCAL=true to run the interactive localhost journey.")]
     public async Task CustomerSubmitsDocumentAndStaffVerifiesIt()
     {
         var customerUrl = LocalOrigin("E2E_CUSTOMER_BASE_URL", 7136);
         var staffUrl = LocalOrigin("E2E_STAFF_BASE_URL", 7241);
+        await RunJourneyAsync(customerUrl, staffUrl, headless: false);
+    }
+
+    [Fact(SkipUnless = nameof(SimulatedEnabled), Skip = "Set E2E_SIMULATED_LOCAL=true to run the isolated simulated-identity journey.")]
+    public async Task SimulatedCustomerSubmitsDocumentAndStaffVerifiesIt()
+    {
+        await using var environment = await SimulatedJourneyEnvironment.StartAsync();
+        await environment.VerifyStaffAuthorizationAsync();
+        await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true);
+    }
+
+    private static async Task RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
+    {
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var documentName = $"fictional-income-{suffix}.pdf";
 
-        await using var customerBrowser = await BrowserSession.StartAsync(headless: false);
+        await using var customerBrowser = await BrowserSession.StartAsync(headless: headless, ignoreHttpsErrors: headless);
         var customer = customerBrowser.Page;
         await customer.GotoAsync(customerUrl.AbsoluteUri);
         await customer.GetByRole(AriaRole.Button, new() { Name = "Get started" }).ClickAsync();
@@ -42,14 +62,15 @@ public sealed class LocalCustomerStaffJourneyTests
         await ContinueAsync(customer);
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Your mortgage choice is ready" })).ToBeVisibleAsync();
 
-        Console.WriteLine("Sign in to the customer test account in the browser, including MFA if prompted.");
+        if (!headless)
+            Console.WriteLine("Sign in to the customer test account in the browser, including MFA if prompted.");
         var signInResponse = await customer.RunAndWaitForResponseAsync(
             () => customer.GetByRole(AriaRole.Button, new() { Name = "Sign in or create an account" }).ClickAsync(),
             response => response.Request.Method == "POST" && new Uri(response.Url).AbsolutePath == "/account/login-and-save");
         Assert.True(signInResponse.Status == 302,
             $"Customer sign-in could not start (HTTP {signInResponse.Status}). Check the customer app logs and local identity configuration.");
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Review your application" }))
-            .ToBeVisibleAsync(new() { Timeout = 600_000 });
+            .ToBeVisibleAsync(new() { Timeout = headless ? 30_000 : 600_000 });
         await customer.GetByRole(AriaRole.Button, new() { Name = "Submit application" }).ClickAsync();
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Your application has been submitted" })).ToBeVisibleAsync();
 
@@ -80,12 +101,13 @@ public sealed class LocalCustomerStaffJourneyTests
         await Assertions.Expect(customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true }))
             .ToBeVisibleAsync();
 
-        await using var staffBrowser = await BrowserSession.StartAsync(headless: false);
+        await using var staffBrowser = await BrowserSession.StartAsync(headless: headless, ignoreHttpsErrors: headless);
         var staff = staffBrowser.Page;
-        Console.WriteLine("Sign in to the staff test account in the new browser window, including MFA if prompted.");
+        if (!headless)
+            Console.WriteLine("Sign in to the staff test account in the new browser window, including MFA if prompted.");
         await staff.GotoAsync(staffUrl.AbsoluteUri);
         await Assertions.Expect(staff.GetByRole(AriaRole.Heading, new() { Name = "Mortgage applications" }))
-            .ToBeVisibleAsync(new() { Timeout = 600_000 });
+            .ToBeVisibleAsync(new() { Timeout = headless ? 30_000 : 600_000 });
         await staff.GetByLabel("Search by applicant, email, reference or creator ID").FillAsync(reference);
         await staff.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
         var row = staff.GetByRole(AriaRole.Row).Filter(new() { HasText = reference });

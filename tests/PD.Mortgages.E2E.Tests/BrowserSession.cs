@@ -14,7 +14,7 @@ internal sealed class BrowserSession : IAsyncDisposable
 
     public IPage Page { get; }
 
-    public static async Task<BrowserSession> StartAsync(bool headless = true)
+    public static async Task<BrowserSession> StartAsync(bool headless = true, bool ignoreHttpsErrors = false)
     {
         var playwright = await Playwright.CreateAsync();
         try
@@ -26,7 +26,8 @@ internal sealed class BrowserSession : IAsyncDisposable
             var context = await browser.NewContextAsync(new BrowserNewContextOptions
             {
                 Locale = "en-GB",
-                TimezoneId = "Europe/London"
+                TimezoneId = "Europe/London",
+                IgnoreHTTPSErrors = ignoreHttpsErrors
             });
             var page = await context.NewPageAsync();
             page.SetDefaultTimeout(60_000);
