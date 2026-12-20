@@ -46,7 +46,7 @@ if ! jq -en --arg group "$group" --arg expected "$expected_group" \
   exit 1
 fi
 # Map each service to its primary resource. The publisher also owns its recovery
-# job; the legacy publisher job is allowed only as a known migration source.
+# job.
 # Capture the deployment-stack name derived from the service key for subsequent application deployment stack reconciliation steps.
 stack="pd-app-$STACK_SERVICE"
 # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
@@ -60,8 +60,6 @@ else
   resource_name="$(service_app_name "$STACK_SERVICE")"
   resource="$group/providers/Microsoft.App/containerApps/$resource_name"
 fi
-# Capture the validated legacy publisher job for subsequent application deployment stack reconciliation steps.
-legacy_publisher_job="$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher"
 recovery_job="$group/providers/Microsoft.App/jobs/job-pd-mortgage-outbox-recovery"
 # Capture the current deployment-stack inventory for subsequent application deployment stack reconciliation steps.
 stacks="$(az stack group list --resource-group "$AZURE_RESOURCE_GROUP" --output json)"
@@ -82,7 +80,7 @@ if [[ "$exists" == true ]]; then
   current="$(az stack group show --resource-group "$AZURE_RESOURCE_GROUP" --name "$stack" --output json)"
   # Gate application deployment stack reconciliation on the prerequisite expressed in this condition.
   if ! jq -e --arg name "$stack" --arg group "$group" --arg target "$STACK_SERVICE" \
-    --arg resource "$resource" --arg legacy "$legacy_publisher_job" --arg recovery "$recovery_job" '
+    --arg resource "$resource" --arg recovery "$recovery_job" '
     (.id | type == "string" and ascii_downcase == (($group + "/providers/Microsoft.Resources/deploymentStacks/" + $name) | ascii_downcase)) and
     .tags["pd-owner"] == "mortgage-prototype" and .tags["pd-target"] == $target and
     (.resources | type == "array" and
@@ -90,8 +88,7 @@ if [[ "$exists" == true ]]; then
       ((map(.id | ascii_downcase) | sort) as $ids |
        ($ids == [($resource | ascii_downcase)] or
         ($target == "outbox-publisher" and
-         ($ids == [($legacy | ascii_downcase)] or
-          $ids == ([($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort))))))
+         $ids == ([($resource | ascii_downcase), ($recovery | ascii_downcase)] | sort)))))
   ' <<< "$current" >/dev/null; then
     echo "Stack $stack has an unexpected owner or managed resource; no stack changes were made." >&2
     # Stop application deployment stack reconciliation when the current validation or operation cannot safely continue.

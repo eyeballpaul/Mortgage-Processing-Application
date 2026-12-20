@@ -249,7 +249,7 @@ jq 'del(.parameters.secret)' "$dir/parameters.json" > "$dir/output"
 # Set up or clean the isolated resources required by this test scenario.
 mv "$dir/output" "$dir/parameters.json"
 
-# The publisher rename may adopt only the expected legacy job into the new app stack.
+# The publisher stack may add the recovery job alongside the existing publisher app.
 # Set up or exercise the behavior covered by this regression test.
 : > "$TEST_LOG"
 # Check the expected outcome or safety condition for this regression scenario.
@@ -338,7 +338,7 @@ JSON
 # Configure the test inputs or expected state for the scenario under test.
 TEST_APPS='[{"name":"ca-pd-mortgage-outbox-publisher"}]' \
   TEST_STACKS='[{"name":"pd-app-outbox-publisher"}]' \
-  TEST_STACK="$(stack_json outbox-publisher "$group/providers/Microsoft.App/jobs/mortgage-demo-env-outbox-publisher" "$fingerprint")" \
+  TEST_STACK="$(stack_json outbox-publisher "$group/providers/Microsoft.App/containerApps/ca-pd-mortgage-outbox-publisher" "$fingerprint")" \
   STACK_SERVICE=outbox-publisher STACK_IMAGE=test.azurecr.io/outbox-publisher:latest \
   STACK_PARAMETERS="$dir/parameters.json" STACK_ACTION=apply ALLOW_CREATE=true \
   bash infra/deployment/app-stack.sh > "$dir/output"

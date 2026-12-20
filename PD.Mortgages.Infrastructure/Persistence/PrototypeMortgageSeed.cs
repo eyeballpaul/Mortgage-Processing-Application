@@ -79,7 +79,6 @@ public static class PrototypeMortgageSeed
                 .ToListAsync(cancellationToken)).ToHashSet();
             await SeedAsync(scope.ServiceProvider.GetRequiredService<IMortgageApplicationRepository>(),
                 scope.ServiceProvider.GetRequiredService<IMortgageDocumentStorage>(), existing, customerAccountId, cancellationToken);
-            await RetireLegacySeedsAsync(db, cancellationToken);
         }
         finally
         {
@@ -206,7 +205,7 @@ public static class PrototypeMortgageSeed
             application.LastName, application.Email, application.PhoneNumber, application.PropertyValue,
             application.Deposit, application.AnnualIncome, application.MonthlyCommitments, application.EmploymentType,
             application.CreditCheckConsent, application.ConsentsRecorded, application.DecisionInPrinciple,
-            application.SelectedProductId, application.SelectedProduct, application.Documents, application.LegacyAuditTrail,
+            application.SelectedProductId, application.SelectedProduct, application.Documents,
             application.CreatedByEmployeeId, application.ConsentHistory, application.SubmissionKey, application.SubmissionExpectedVersion);
         if (item.Correction == CorrectionCase.None)
             return application;
@@ -234,43 +233,6 @@ public static class PrototypeMortgageSeed
         return application;
     }
 
-    private static async Task RetireLegacySeedsAsync(MortgageDbContext db, CancellationToken cancellationToken)
-    {
-        var ids = Enumerable.Range(1, 12)
-            .Select(index => Guid.Parse($"30e5a152-d2a3-4f3c-9000-{index:x12}")).ToArray();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var legacy = await db.Applications.AsNoTracking()
-            .Where(item => ids.Contains(item.Id) && item.DeletedAtUtc == null)
-            .Select(item => new { item.Id, item.Version, item.CreatedByEmployeeId })
-            .ToListAsync(cancellationToken);
-        if (legacy.Any(item => item.CreatedByEmployeeId != Actor))
-            throw new InvalidOperationException("A legacy demo application no longer has the expected seed owner.");
-        var now = DateTime.UtcNow;
-        foreach (var item in legacy)
-        {
-            var count = await db.Applications.Where(record => record.Id == item.Id && record.Version == item.Version &&
-                    record.DeletedAtUtc == null && record.CreatedByEmployeeId == Actor)
-                .ExecuteUpdateAsync(updates => updates
-                    .SetProperty(record => record.Version, record => record.Version + 1)
-                    .SetProperty(record => record.DeletedAtUtc, now)
-                    .SetProperty(record => record.UpdatedAtUtc, now)
-                    .SetProperty(record => record.FirstName, (string?)null)
-                    .SetProperty(record => record.LastName, (string?)null)
-                    .SetProperty(record => record.Email, (string?)null)
-                    .SetProperty(record => record.OwnerId, (string?)null)
-                    .SetProperty(record => record.CreatedByEmployeeId, (string?)null)
-                    .SetProperty(record => record.SnapshotJson, "{}"), cancellationToken);
-            if (count != 1)
-                throw new InvalidOperationException("A legacy demo application changed during replacement; retry after reviewing it.");
-            db.AuditEntries.Add(new MortgageApplicationAuditRecord
-            {
-                ApplicationId = item.Id, RecordedAtUtc = now,
-                ActorId = Actor, Action = "Fictional prototype application replaced"
-            });
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-    }
 
     private static decimal AnnualIncome(int index) =>
         index % 4 == 0 ? 24_000m + index * 1_000m : 32_000m + index * 3_000m;

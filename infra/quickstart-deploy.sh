@@ -520,49 +520,6 @@ if [[ "$automated" == true ]]; then
   fi
 fi
 
-# Refuse known legacy notification layouts before deploying over an existing group.
-# Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-if [[ "$group_exists" == true ]]; then
-  # Capture the validated existing apps for subsequent prototype deployment and prerequisite checks steps.
-  existing_apps="$(az containerapp list --resource-group "$resource_group" --output json)"
-  # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-  if ! jq -e 'type == "array"' <<< "$existing_apps" >/dev/null; then
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "Could not verify existing Container Apps; refusing deployment." >&2
-    # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-    exit 1
-  fi
-  # Capture the validated existing jobs for subsequent prototype deployment and prerequisite checks steps.
-  existing_jobs="$(az containerapp job list --resource-group "$resource_group" --output json)"
-  # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-  if ! jq -e 'type == "array"' <<< "$existing_jobs" >/dev/null; then
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "Could not verify existing Container Apps Jobs; refusing deployment." >&2
-    # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-    exit 1
-  fi
-  # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-  if jq -e 'any(.[]; .name == "mortgage-demo-env-outbox-publisher")' <<< "$existing_jobs" >/dev/null; then
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "A legacy scheduled publisher job exists. Use the reviewed deployment workflow to migrate it safely." >&2
-    # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-    exit 1
-  fi
-  # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.
-  if jq -e 'any(.[]; .name == "mortgage-api")' <<< "$existing_apps" >/dev/null &&
-     # Perform the next required step in prototype deployment and prerequisite checks.
-     ! jq -e 'any(.[]; .name == "mortgage-api" and
-       any(.properties.template.containers[0].env[]?; .name == "Notifications__WorkerModel" and .value == "separate")) and
-       any(.[]; .name == "notifications-worker")' <<< "$existing_apps" >/dev/null; then
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "An older notification publisher is still hosted in mortgage-api. Deployment stopped before making changes." >&2
-    # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
-    echo "Complete one-time setup and reconcile the API and continuous publisher before relying on notifications." >&2
-    # Stop prototype deployment and prerequisite checks when the current validation or operation cannot safely continue.
-    exit 1
-  fi
-fi
-
 # Show the exact target and overwrite/cost risks before an interactive deployment proceeds.
 # Provide the operator with status or guidance for prototype deployment and prerequisite checks.
 echo "Resource group: $resource_group ($location; exists: $group_exists)"
@@ -802,15 +759,11 @@ if [[ "$automated" == true && ( "$customer_principal" != "$expected_customer_pri
   exit 1
 fi
 
-# Remove the API's previous queue receiver grant before setting up the separate publisher.
-# Capture the validated mortgage principal for subsequent prototype deployment and prerequisite checks steps.
+# Capture the mortgage identity principal and notification queue for the GitHub permission condition.
 mortgage_principal="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
   --query properties.outputs.mortgagesIdentityPrincipalId.value --output tsv)"
-# Capture the validated queue id for subsequent prototype deployment and prerequisite checks steps.
 queue_id="$(az deployment group show --name mortgage-foundation --resource-group "$resource_group" \
   --query properties.outputs.notificationQueueId.value --output tsv)"
-# Perform the next required step in prototype deployment and prerequisite checks.
-bash infra/deployment/remove-legacy-receiver.sh "$mortgage_principal" "$queue_id"
 
 # Configure only the intended group and queue permissions for the existing GitHub identity.
 # Gate prototype deployment and prerequisite checks on the prerequisite expressed in this condition.

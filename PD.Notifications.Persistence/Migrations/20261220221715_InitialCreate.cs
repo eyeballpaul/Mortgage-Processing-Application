@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace PD.Notifications.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class _20261202185714_AddEmailDeliveryState : Migration
+public partial class _20261220221715_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -39,6 +39,19 @@ public partial class _20261202185714_AddEmailDeliveryState : Migration
             {
                 table.PrimaryKey("PK_EmailDeliveries", x => x.EventId);
             });
+
+        migrationBuilder.CreateTable(
+            name: "SimulatedNotifications",
+            columns: table => new
+            {
+                EventId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                ApplicationId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                RecordedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SimulatedNotifications", x => x.EventId);
+            });
     }
 
     /// <inheritdoc />
@@ -49,5 +62,8 @@ public partial class _20261202185714_AddEmailDeliveryState : Migration
 
         migrationBuilder.DropTable(
             name: "EmailDeliveries");
+
+        migrationBuilder.DropTable(
+            name: "SimulatedNotifications");
     }
 }

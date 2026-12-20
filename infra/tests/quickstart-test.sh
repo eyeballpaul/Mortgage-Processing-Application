@@ -39,8 +39,6 @@ case "$*" in
   "containerapp list --resource-group test-rg --output json")
     if [[ "${TEST_WEB_DOMAIN:-false}" == true ]]; then
       echo '[{"name":"ca-pd-mortgage-staff-web","properties":{"template":{"scale":{"minReplicas":0,"maxReplicas":1}}}}]'
-    elif [[ "${TEST_LEGACY_APP:-false}" == true ]]; then
-      echo '[{"name":"mortgage-api","properties":{"template":{"containers":[{"env":[]}]}}}]'
     else
       echo '[]'
     fi ;;
@@ -48,12 +46,7 @@ case "$*" in
     echo '{"properties":{"managedEnvironmentId":"/subscriptions/subscription-id/resourceGroups/test-rg/providers/Microsoft.App/managedEnvironments/mortgage-demo-env"}}' ;;
   "containerapp show --resource-group test-rg --name ca-pd-mortgage-staff-web --output json")
     echo '{"properties":{"configuration":{"ingress":{"customDomains":[{"name":"staff.example.com","bindingType":"SniEnabled","certificateId":"/certificates/staff"}]}}}}' ;;
-  "containerapp job list --resource-group test-rg --output json")
-    if [[ "${TEST_LEGACY_PUBLISHER_JOB:-false}" == true ]]; then
-      echo '[{"name":"mortgage-demo-env-outbox-publisher"}]'
-    else
-      echo '[]'
-    fi ;;
+  "containerapp job list --resource-group test-rg --output json") echo '[]' ;;
   "sql server list --resource-group test-rg --output json")
     if [[ "${TEST_EXISTING_SERVER:-false}" == "true" ]]; then
       echo '[{"name":"sql-server"}]'
@@ -513,7 +506,7 @@ fi
 
 # Set up or exercise the behavior covered by this regression test.
 for failure in TEST_FAIL_ROLE TEST_FAIL_PATCH TEST_SKIP_PATCH TEST_FAIL_GH; do
-  # Tenant mismatches and legacy notification layouts block deployment before ARM changes.
+  # Tenant mismatches and GitHub failures block deployment before ARM changes.
   # Set up or exercise the behavior covered by this regression test.
   reset_state
   # Check the expected outcome or safety condition for this regression scenario.
@@ -555,26 +548,6 @@ if grep -q 'deployment group create' "$TEST_LOG"; then
   echo "Tenant mismatch deployed resources." >&2;
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
-
-# Indexed Entra redirect settings are rejected before deployment or Graph writes.
-# Set up or exercise the behavior covered by this regression test.
-reset_state
-# Check the expected outcome or safety condition for this regression scenario.
-if printf '%s' "$inputs" | TEST_LEGACY_APP=true bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
-  # Report the test result or a focused failure reason to the test runner.
-  echo "Expected legacy consumer to block deployment." >&2;
-    # Fail this scenario immediately when its expected safety property is violated.
-    exit 1
-fi
-# Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q 'older notification publisher' "$test_dir/output"
-# Check the expected outcome or safety condition for this regression scenario.
-if grep -q '^deployment group create' "$TEST_LOG"; then
-  # Report the test result or a focused failure reason to the test runner.
-  echo "Changed infrastructure while a legacy consumer was present." >&2;
-    # Fail this scenario immediately when its expected safety property is violated.
-    exit 1
-fi
 
 # Unattended mode reuses existing app-role grants and makes no interactive GitHub or group changes.
 # Set up or exercise the behavior covered by this regression test.
@@ -700,7 +673,6 @@ fi
 # Missing retained identities or app roles are hard preflight failures.
 # Set up or exercise the behavior covered by this regression test.
 for failure in TEST_MISSING_IDENTITY TEST_AUTOMATED_ASSIGNMENT; do
-  # A legacy scheduled publisher is never silently replaced by the continuous worker.
   # Set up or exercise the behavior covered by this regression test.
   reset_state
   # Check the expected outcome or safety condition for this regression scenario.
@@ -730,26 +702,6 @@ for failure in TEST_MISSING_IDENTITY TEST_AUTOMATED_ASSIGNMENT; do
       exit 1
   fi
 done
-
-# Set up or exercise the behavior covered by this regression test.
-reset_state
-# Check the expected outcome or safety condition for this regression scenario.
-if printf '%s' "$existing_auto_inputs" | TEST_AUTOMATED_ASSIGNMENT=true TEST_LEGACY_PUBLISHER_JOB=true \
-  bash "$root/infra/quickstart-deploy.sh" > "$test_dir/output" 2>&1; then
-  # Report the test result or a focused failure reason to the test runner.
-  echo "Expected a legacy scheduled publisher to block quickstart." >&2
-  # Set up or exercise the behavior covered by this regression test.
-  exit 1
-fi
-# Verify the resulting state and ensure this regression scenario behaves as expected.
-grep -q 'legacy scheduled publisher job exists' "$test_dir/output"
-# Check the expected outcome or safety condition for this regression scenario.
-if grep -q '^deployment group create' "$TEST_LOG"; then
-  # Report the test result or a focused failure reason to the test runner.
-  echo "Quickstart changed infrastructure while the legacy publisher job was present." >&2
-  # Set up or exercise the behavior covered by this regression test.
-  exit 1
-fi
 
 reset_state
 TEST_AUTOMATED_ASSIGNMENT=true TEST_DEPLOY_FAILURE_NAME=mortgage-bootstrap TEST_DEPLOY_FAILURE_COUNT=2 \

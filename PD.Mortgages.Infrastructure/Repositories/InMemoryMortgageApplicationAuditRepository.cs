@@ -25,28 +25,6 @@ public sealed class InMemoryMortgageApplicationAuditRepository : IMortgageApplic
         return Task.CompletedTask;
     }
 
-    public Task AppendLegacyAsync(Guid applicationId, IReadOnlyCollection<MortgageApplicationAuditEntry> entries, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_sync)
-        {
-            if (!_events.TryGetValue(applicationId, out var events))
-            {
-                events = [];
-                _events.Add(applicationId, events);
-            }
-
-            foreach (var entry in entries)
-            {
-                if (!events.Contains(entry))
-                {
-                    events.Add(entry);
-                }
-            }
-        }
-
-        return Task.CompletedTask;
-    }
 
     public Task<MortgageApplicationAuditPage> GetPageAsync(Guid applicationId, int page, int pageSize, CancellationToken cancellationToken = default)
     {

@@ -311,13 +311,13 @@ done < <(jq -r '.[] | select(.category == "dns") | .name' <<< "$resources")
 
 # An old Azure public zone may remain during migration, but it must be empty.
 if jq -e 'any(.[]; .category == "retain" and (.type | ascii_downcase) == "microsoft.network/dnszones")' <<< "$resources" >/dev/null; then
-  legacy_records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" \
+  zone_records="$(az network dns record-set list --resource-group "$AZURE_RESOURCE_GROUP" \
     --zone-name "$PROTOTYPE_DNS_ZONE" --output json)"
   if ! jq -e 'type == "array" and length == 2 and
     ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/ns")] | length == 1) and
     ([.[] | select(.name == "@" and (.type | ascii_downcase) == "microsoft.network/dnszones/soa")] | length == 1)
-  ' <<< "$legacy_records" >/dev/null; then
-    echo "The old Azure public DNS zone contains records; inspect them before deleting resources." >&2
+  ' <<< "$zone_records" >/dev/null; then
+    echo "The retained Azure public DNS zone contains records; inspect them before deleting resources." >&2
     exit 1
   fi
 fi

@@ -206,11 +206,10 @@ verify_mortgage_identity() {
   # Gate shared service deployment mappings and checks on the prerequisite expressed in this condition.
   if ! jq -e --arg id "$identity_id" --arg client "$identity_client" '
     any((.identity.userAssignedIdentities // {}) | keys[]; ascii_downcase == ($id | ascii_downcase)) and
-    any(.properties.template.containers[0].env[]?; .name == "AZURE_CLIENT_ID" and .value == $client) and
-    any(.properties.template.containers[0].env[]?; .name == "Notifications__WorkerModel" and .value == "separate")
+    any(.properties.template.containers[0].env[]?; .name == "AZURE_CLIENT_ID" and .value == $client)
   ' <<< "$app" >/dev/null; then
     # Provide the operator with status or guidance for shared service deployment mappings and checks.
-    echo "Mortgage API identity or separate-worker configuration is not ready; reconcile the application infrastructure before releasing this image." >&2
+    echo "Mortgage API identity configuration is not ready; reconcile the application infrastructure before releasing this image." >&2
     # Stop shared service deployment mappings and checks when the current validation or operation cannot safely continue.
     return 1
   fi

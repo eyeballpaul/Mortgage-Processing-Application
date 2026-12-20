@@ -114,7 +114,7 @@ public sealed class MortgageApplicationTests
     }
 
     [Fact]
-    public void LegacyDraftRequiresProductSnapshotBeforeSubmission()
+    public void SubmissionRequiresTheSelectedProductSnapshot()
     {
         var application = new MortgageApplication();
         application.UpdateQualification(300_000m, 30_000m);
@@ -123,12 +123,12 @@ public sealed class MortgageApplicationTests
         application.RecordConsents(true, "terms-1", "customer-1");
         TestEligibilityClient.Record(application);
         application.SelectProduct("fixed-2", Product());
-        var legacy = (MortgageApplicationSnapshot.FromDomain(application) with { SelectedProduct = null }).ToDomain();
+        var withoutSnapshot = (MortgageApplicationSnapshot.FromDomain(application) with { SelectedProduct = null }).ToDomain();
 
-        Assert.Throws<InvalidOperationException>(() => legacy.Submit());
-        legacy.SelectProduct("fixed-2", Product());
-        legacy.Submit();
-        Assert.Equal(ApplicationStatus.Submitted, legacy.Status);
+        Assert.Throws<InvalidOperationException>(() => withoutSnapshot.Submit());
+        withoutSnapshot.SelectProduct("fixed-2", Product());
+        withoutSnapshot.Submit();
+        Assert.Equal(ApplicationStatus.Submitted, withoutSnapshot.Status);
     }
 
     [Fact]
@@ -313,7 +313,6 @@ public sealed class MortgageApplicationTests
         Assert.Equal(application.UpdatedAtUtc, submitted.OccurredAtUtc);
         var audit = Assert.Single(application.PendingAuditEntries);
         Assert.Equal("Jane", audit.ActorDisplayName);
-        Assert.Empty(application.LegacyAuditTrail);
 
         application.MarkPersisted();
 

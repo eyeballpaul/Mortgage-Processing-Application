@@ -8,10 +8,7 @@ using PD.Mortgages.Infrastructure.Persistence;
 
 namespace PD.Mortgages.Infrastructure.Repositories;
 
-public sealed class SqlMortgageApplicationRepository(
-    MortgageDbContext dbContext,
-    IMortgageApplicationAuditRepository auditRepository,
-    TimeProvider clock)
+public sealed class SqlMortgageApplicationRepository(MortgageDbContext dbContext, TimeProvider clock)
     : IMortgageApplicationRepository, IMortgageDraftLifecycle, IMortgageCustomerAccountsRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -110,12 +107,6 @@ public sealed class SqlMortgageApplicationRepository(
         if (record.Version != application.PersistedVersion)
         {
             throw new MortgageConcurrencyException();
-        }
-
-        if (application.LegacyAuditTrail.Count > 0)
-        {
-            await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
-            application.ClearLegacyAuditTrail();
         }
 
         var updatedRecord = ToRecord(application);

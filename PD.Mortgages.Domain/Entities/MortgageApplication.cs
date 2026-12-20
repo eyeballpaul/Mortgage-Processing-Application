@@ -7,7 +7,6 @@ namespace PD.Mortgages.Domain.Entities;
 public sealed class MortgageApplication
 {
     private readonly List<MortgageDocument> _documents = [];
-    private readonly List<MortgageApplicationAuditEntry> _legacyAuditTrail = [];
     private readonly List<MortgageApplicationAuditEntry> _pendingAuditEntries = [];
     private readonly List<MortgageApplicationEvent> _pendingEvents = [];
     private readonly List<CustomerConsent> _consentHistory = [];
@@ -53,9 +52,6 @@ public sealed class MortgageApplication
     public Guid? SubmissionKey { get; private set; }
     public long? SubmissionExpectedVersion { get; private set; }
     public IReadOnlyCollection<MortgageDocument> Documents => _documents.AsReadOnly();
-    /// <summary>Audit entries still stored inside older snapshots; repositories move them to the audit store on save.</summary>
-    public IReadOnlyCollection<MortgageApplicationAuditEntry> LegacyAuditTrail => _legacyAuditTrail.AsReadOnly();
-
     /// <summary>Audit entries recorded since the aggregate was last persisted.</summary>
     public IReadOnlyCollection<MortgageApplicationAuditEntry> PendingAuditEntries => _pendingAuditEntries.AsReadOnly();
 
@@ -199,7 +195,6 @@ public sealed class MortgageApplication
         string? selectedProductId,
         SelectedMortgageProductSnapshot? selectedProduct,
         IEnumerable<MortgageDocument> documents,
-        IEnumerable<MortgageApplicationAuditEntry> auditTrail,
         string? createdByEmployeeId = null,
         IEnumerable<CustomerConsent>? consentHistory = null,
         Guid? submissionKey = null,
@@ -234,7 +229,6 @@ public sealed class MortgageApplication
             SubmissionExpectedVersion = submissionExpectedVersion
         };
         application._documents.AddRange(documents);
-        application._legacyAuditTrail.AddRange(auditTrail);
         if (consentHistory is not null)
         {
             application._consentHistory.AddRange(consentHistory);
@@ -269,8 +263,6 @@ public sealed class MortgageApplication
 
         _pendingAuditEntries.Add(new MortgageApplicationAuditEntry(UtcNow, actorId, action) { ActorDisplayName = actorDisplayName });
     }
-
-    public void ClearLegacyAuditTrail() => _legacyAuditTrail.Clear();
 
     /// <summary>
     /// Called by a repository after the aggregate, its pending audit entries and its pending events

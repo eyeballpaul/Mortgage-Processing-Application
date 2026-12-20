@@ -134,13 +134,8 @@ def main():
         if exists(training_storage, ready_blob):
             download(training_storage, ready_blob, ready_file)
             ready = json.loads(ready_file.read_text())
-            legacy_ready = {"classifier": CLASSIFIER, "sampleSha256": fingerprint}
-            current_ready = {**legacy_ready, "confidenceThreshold": CONFIDENCE_THRESHOLD}
-            previous_ready = {**legacy_ready, "confidenceThreshold": 0.70}
-            # Legacy markers were written only after evaluation at 0.85.
-            if existing is None or (ready != current_ready and
-                                    not (CONFIDENCE_THRESHOLD <= 0.70 and ready == previous_ready) and
-                                    not (CONFIDENCE_THRESHOLD <= 0.85 and ready == legacy_ready)):
+            expected_ready = {"classifier": CLASSIFIER, "sampleSha256": fingerprint, "confidenceThreshold": CONFIDENCE_THRESHOLD}
+            if existing is None or ready != expected_ready:
                 raise RuntimeError("Classifier or sample version differs from the verified training state.")
             print("Prototype classifier is already trained and evaluated.")
             return

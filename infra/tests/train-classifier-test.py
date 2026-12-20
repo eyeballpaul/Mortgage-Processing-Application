@@ -97,13 +97,13 @@ class TrainingSafetyTests(unittest.TestCase):
                             trainer.main()
                         self.assertEqual(readiness, [])
 
-    def test_existing_readiness_accepts_previous_threshold_and_stricter_legacy(self):
+    def test_existing_readiness_requires_the_current_threshold(self):
         fingerprint = hashlib.sha256(trainer.GENERATOR.read_bytes()).hexdigest()
-        legacy = {"classifier": trainer.CLASSIFIER, "sampleSha256": fingerprint}
-        for marker, accepted in ((legacy, True), ({**legacy, "confidenceThreshold": 0.65}, True),
-                                 ({**legacy, "confidenceThreshold": 0.70}, True),
-                                 ({**legacy, "confidenceThreshold": 0.64}, False),
-                                 ({**legacy, "confidenceThreshold": 0.85}, False)):
+        base = {"classifier": trainer.CLASSIFIER, "sampleSha256": fingerprint}
+        for marker, accepted in (({**base, "confidenceThreshold": trainer.CONFIDENCE_THRESHOLD}, True),
+                                 (base, False),
+                                 ({**base, "confidenceThreshold": 0.70}, False),
+                                 ({**base, "confidenceThreshold": 0.85}, False)):
             with self.subTest(marker=marker):
                 def fake_download(storage, blob, target):
                     target.write_text(json.dumps(marker))

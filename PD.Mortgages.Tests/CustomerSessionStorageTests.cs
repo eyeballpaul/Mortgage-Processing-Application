@@ -37,15 +37,13 @@ public sealed class CustomerSessionStorageTests
         using var context = new MortgageDbContext(options);
 
         Assert.False(context.Database.HasPendingModelChanges());
-        Assert.Equal(5, context.Database.GetMigrations().Count());
+        Assert.Single(context.Database.GetMigrations());
         var script = context.GetService<IMigrator>().GenerateScript();
         Assert.Contains("CREATE TABLE [MortgageApplications]", script);
+        Assert.Contains("[OwnerId] nvarchar(256) COLLATE Latin1_General_100_BIN2 NULL", script);
         Assert.Contains("CREATE TABLE [MortgageApplicationAuditEntries]", script);
-        Assert.Contains("EXEC sp_rename N'[SubmissionOutbox]', N'MortgageOutbox', 'OBJECT';", script);
-        Assert.Contains("ALTER TABLE [MortgageOutbox] ADD [Payload] nvarchar(max) NULL;", script);
-        Assert.Contains("ALTER TABLE [MortgageOutbox] ALTER COLUMN [Payload] nvarchar(max) NOT NULL;", script);
-        Assert.Contains("DROP TABLE [SimulatedNotifications];", script);
-        Assert.Contains("ALTER TABLE [MortgageApplications] ADD [OwnerId] nvarchar(256) COLLATE Latin1_General_100_BIN2 NULL;", script);
+        Assert.Contains("CREATE TABLE [MortgageOutbox]", script);
+        Assert.DoesNotContain("SimulatedNotifications", script);
         Assert.DoesNotContain("MortgageSessionCache", script);
     }
 

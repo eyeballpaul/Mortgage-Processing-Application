@@ -12,20 +12,20 @@ using PD.Notifications.Persistence;
 namespace PD.Notifications.Persistence.Migrations;
 
 [DbContext(typeof(NotificationsDbContext))]
-[Migration("20261202185714_AddEmailDeliveryState")]
-partial class _20261202185714_AddEmailDeliveryState
+[Migration("20261220221715_InitialCreate")]
+partial class _20261220221715_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-        modelBuilder.Entity("PD.Notifications.Worker.EmailDailyUsage", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.EmailDailyUsage", b =>
             {
                 b.Property<DateOnly>("DayUtc")
                     .HasColumnType("date");
@@ -38,7 +38,7 @@ partial class _20261202185714_AddEmailDeliveryState
                 b.ToTable("EmailDailyUsage");
             });
 
-        modelBuilder.Entity("PD.Notifications.Worker.EmailDeliveryRecord", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.EmailDeliveryRecord", b =>
             {
                 b.Property<Guid>("EventId")
                     .ValueGeneratedOnAdd()
@@ -70,7 +70,7 @@ partial class _20261202185714_AddEmailDeliveryState
                 b.ToTable("EmailDeliveries");
             });
 
-        modelBuilder.Entity("PD.Notifications.Worker.SimulatedNotificationRecord", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.SimulatedNotificationRecord", b =>
             {
                 b.Property<Guid>("EventId")
                     .ValueGeneratedOnAdd()

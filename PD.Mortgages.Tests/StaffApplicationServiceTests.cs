@@ -244,18 +244,18 @@ public sealed class StaffApplicationServiceTests
     }
 
     [Fact]
-    public async Task StaffAuditHistoryMigratesLegacyEventsFromApplicationRecord()
+    public async Task StaffAuditHistoryIncludesEntriesRecordedBeforeFirstSave()
     {
         var repository = new InMemoryMortgageApplicationRepository();
         var application = MortgageApplication.CreateForEmployee("staff-42");
-        application.RecordAudit("staff-42", "Legacy event");
+        application.RecordAudit("staff-42", "Application created by staff");
         await repository.AddAsync(application, TestContext.Current.CancellationToken);
         var service = CreateService(repository, new TestApplicationActor("staff-42", true, true));
 
         var audit = await service.GetAuditTrailForStaffAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
         var repeatedAudit = await service.GetAuditTrailForStaffAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
 
-        Assert.Equal("Legacy event", Assert.Single(audit.Events).Action);
+        Assert.Equal("Application created by staff", Assert.Single(audit.Events).Action);
         Assert.Equal(1, repeatedAudit.TotalCount);
     }
 

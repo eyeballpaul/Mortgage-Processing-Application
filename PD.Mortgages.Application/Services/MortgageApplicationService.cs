@@ -75,8 +75,6 @@ public sealed class MortgageApplicationService(
         else
         {
             StaffApplicationAccess.EnsureVisible(application);
-                if (application.LegacyAuditTrail.Count > 0)
-                await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
         }
         var result = await auditRepository.GetPageAsync(id, page, pageSize, cancellationToken);
         return new MortgageApplicationAuditPageDto(
@@ -116,8 +114,6 @@ public sealed class MortgageApplicationService(
             throw new InvalidOperationException("Only in-progress applications can be deleted.");
         }
 
-        if (application.LegacyAuditTrail.Count > 0)
-            await auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
         var auditEntry = new MortgageApplicationAuditEntry(clock.GetUtcNow().UtcDateTime, GetActorId(), "Draft deleted") { ActorDisplayName = applicationActor.DisplayName };
         if (!await draftLifecycle.TryDeleteDraftAsync(id, expectedVersion, auditEntry, null, cancellationToken))
         {

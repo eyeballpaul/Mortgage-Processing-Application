@@ -12,8 +12,8 @@ using PD.Mortgages.Infrastructure.Persistence;
 namespace PD.Mortgages.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(MortgageDbContext))]
-[Migration("20261220213527_GenericMortgageOutbox")]
-partial class _20261220213527_GenericMortgageOutbox
+[Migration("20261220221714_InitialCreate")]
+partial class _20261220221714_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -96,6 +96,11 @@ partial class _20261220213527_GenericMortgageOutbox
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<string>("OwnerId")
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
                 b.Property<string>("SnapshotJson")
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
@@ -117,6 +122,8 @@ partial class _20261220213527_GenericMortgageOutbox
                 b.HasIndex("CreatedByEmployeeId");
 
                 b.HasIndex("DeletedAtUtc", "DocumentsCleanedAtUtc");
+
+                b.HasIndex("OwnerId", "DeletedAtUtc");
 
                 b.HasIndex("Status", "UpdatedAtUtc");
 
@@ -162,23 +169,6 @@ partial class _20261220213527_GenericMortgageOutbox
                 b.HasIndex("PublishedAtUtc", "LeaseUntilUtc", "OccurredAtUtc");
 
                 b.ToTable("MortgageOutbox");
-            });
-
-        modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.SimulatedNotificationRecord", b =>
-            {
-                b.Property<Guid>("EventId")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<Guid>("ApplicationId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<DateTime>("RecordedAtUtc")
-                    .HasColumnType("datetime2");
-
-                b.HasKey("EventId");
-
-                b.ToTable("SimulatedNotifications");
             });
 
         modelBuilder.Entity("PD.Mortgages.Infrastructure.Persistence.MortgageApplicationAuditRecord", b =>

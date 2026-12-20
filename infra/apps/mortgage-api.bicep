@@ -178,7 +178,6 @@ resource mortgageApi 'Microsoft.App/containerApps@2026-07-01' = {
             { /* Identifies the setting for the ASP.NET Core hosting environment. */ name: 'ASPNETCORE_ENVIRONMENT', /* Configures the ASP.NET Core hosting environment. */ value: 'Production' }
             { /* Identifies the setting for the forwarded header handling behind the proxy. */ name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', /* Configures the forwarded header handling behind the proxy. */ value: 'true' }
             { /* Identifies the setting for the managed identity selected by the Azure credential. */ name: 'AZURE_CLIENT_ID', /* Configures the managed identity selected by the Azure credential. */ value: mortgagesIdentityClientId }
-            { /* Identifies the setting for the notification worker hosting mode. */ name: 'Notifications__WorkerModel', /* Configures the notification worker hosting mode. */ value: 'separate' }
             { /* Identifies the messaging namespace setting. */ name: 'Notifications__ServiceBusNamespace', /* Supplies the Service Bus namespace. */ value: serviceBusFqdn }
             { /* Identifies the publisher wake-up queue setting. */ name: 'OutboxPublisher__WakeQueueName', /* Supplies the dedicated wake-up queue. */ value: 'queue-outbox-wakeups' }
             // These IDs identify the trusted tenant, API and calling apps.

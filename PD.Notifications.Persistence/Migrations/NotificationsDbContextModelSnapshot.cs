@@ -16,18 +16,18 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202185714_AddEmailDeliveryState";
+    public override string LastMigrationId => "20261220221715_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-        modelBuilder.Entity("PD.Notifications.Worker.EmailDailyUsage", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.EmailDailyUsage", b =>
             {
                 b.Property<DateOnly>("DayUtc")
                     .HasColumnType("date");
@@ -40,7 +40,7 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("EmailDailyUsage");
             });
 
-        modelBuilder.Entity("PD.Notifications.Worker.EmailDeliveryRecord", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.EmailDeliveryRecord", b =>
             {
                 b.Property<Guid>("EventId")
                     .ValueGeneratedOnAdd()
@@ -72,7 +72,7 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("EmailDeliveries");
             });
 
-        modelBuilder.Entity("PD.Notifications.Worker.SimulatedNotificationRecord", b =>
+        modelBuilder.Entity("PD.Notifications.Persistence.SimulatedNotificationRecord", b =>
             {
                 b.Property<Guid>("EventId")
                     .ValueGeneratedOnAdd()

@@ -137,11 +137,6 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
         {
             current = await GetByIdAsync(application.Id, cancellationToken)
                 ?? throw new KeyNotFoundException($"Mortgage application '{application.Id}' was not found.");
-            if (application.LegacyAuditTrail.Count > 0)
-            {
-                await _auditRepository.AppendLegacyAsync(application.Id, application.LegacyAuditTrail.ToList(), cancellationToken);
-                application.ClearLegacyAuditTrail();
-            }
             UpdateCore(application);
             updated = true;
             await AppendPendingAuditAsync(application, cancellationToken);
@@ -301,11 +296,6 @@ public sealed class InMemoryMortgageApplicationRepository : IMortgageApplication
 
     private MortgageApplication Copy(MortgageApplication application)
     {
-        // Keep any not-yet-migrated legacy audit entries so they survive an in-memory round trip like a stored snapshot would.
-        var snapshot = MortgageApplicationSnapshot.FromDomain(application) with
-        {
-            AuditTrail = application.LegacyAuditTrail.ToList()
-        };
-        return snapshot.ToDomain(_clock);
+        return MortgageApplicationSnapshot.FromDomain(application).ToDomain(_clock);
     }
 }

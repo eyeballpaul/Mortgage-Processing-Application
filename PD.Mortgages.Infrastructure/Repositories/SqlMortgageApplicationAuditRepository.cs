@@ -13,34 +13,6 @@ public sealed class SqlMortgageApplicationAuditRepository(MortgageDbContext dbCo
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task AppendLegacyAsync(
-        Guid applicationId,
-        IReadOnlyCollection<MortgageApplicationAuditEntry> entries,
-        CancellationToken cancellationToken = default)
-    {
-        if (entries.Count == 0)
-        {
-            return;
-        }
-
-        var existingEntries = await dbContext.AuditEntries.AsNoTracking()
-            .Where(record => record.ApplicationId == applicationId)
-            .Select(record => new MortgageApplicationAuditEntry(record.RecordedAtUtc, record.ActorId, record.Action) { ActorDisplayName = record.ActorDisplayName })
-            .ToListAsync(cancellationToken);
-        var knownEntries = existingEntries.ToHashSet();
-        var missingEntries = entries
-            .Where(knownEntries.Add)
-            .Select(entry => ToRecord(applicationId, entry))
-            .ToList();
-
-        if (missingEntries.Count == 0)
-        {
-            return;
-        }
-
-        dbContext.AuditEntries.AddRange(missingEntries);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
 
     public async Task<MortgageApplicationAuditPage> GetPageAsync(
         Guid applicationId,

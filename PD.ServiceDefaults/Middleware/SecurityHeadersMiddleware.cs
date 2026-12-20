@@ -31,7 +31,7 @@ public class SecurityHeadersMiddleware
         // Prevent clickjacking attacks
         context.Response.Headers["X-Frame-Options"] = "DENY";
 
-        // Legacy XSS protection header
+        // Browser XSS filter header, kept for user agents that still honour it
         context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
 
         // HSTS: enforce HTTPS for 1 year including subdomains

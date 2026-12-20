@@ -49,9 +49,8 @@ case "$*" in
       image="test.azurecr.io/$repository@$TEST_DIGEST"
       if [[ "${TEST_DRIFT_SERVICE:-}" == "$logical" ]]; then image="test.azurecr.io/$repository:drift"; fi
       jq -n --arg name "$name" --arg image "$image" --arg baseline "$baseline" --arg digest "$digest" \
-        --arg worker "${TEST_WORKER_MODEL:-separate}" \
         '{id:("/app/" + $name),tags:{"pd-deployed-commit":$baseline,"pd-deployed-digest":$digest},
-          identity:{userAssignedIdentities:{"/identity":{}}},properties:{configuration:{activeRevisionsMode:"Single"},template:{containers:[{image:$image,env:[{name:"AZURE_CLIENT_ID",value:"client"},{name:"Notifications__WorkerModel",value:$worker}]}]}}}'
+          identity:{userAssignedIdentities:{"/identity":{}}},properties:{configuration:{activeRevisionsMode:"Single"},template:{containers:[{image:$image,env:[{name:"AZURE_CLIENT_ID",value:"client"}]}]}}}'
     fi ;;
   "containerapp revision list "*)
     name="$5"
@@ -261,22 +260,6 @@ fi
 if grep -q '^containerapp update ' "$TEST_LOG"; then
   # Report the specific failure or outcome so the test cannot pass silently.
   echo "An unverified run updated an app." >&2;
-  # Fail this scenario immediately when its expected safety property is violated.
-  exit 1; fi
-
-# Set up or exercise the behavior covered by this regression test.
-: > "$TEST_LOG"
-# Check the expected outcome or safety condition for this regression scenario.
-if TEST_WORKER_MODEL=legacy RELEASE_SERVICE=mortgage-api bash infra/deployment/release-service.sh > "$test_dir/output" 2>&1; then
-  # Report the test result or a focused failure reason to the test runner.
-  echo "A legacy mortgage consumer was accepted." >&2;
-    # Fail this scenario immediately when its expected safety property is violated.
-    exit 1
-fi
-# Check the expected outcome or safety condition for this regression scenario.
-if grep -q '^containerapp update ' "$TEST_LOG"; then
-  # Report the specific failure or outcome so the test cannot pass silently.
-  echo "Legacy app was updated." >&2;
   # Fail this scenario immediately when its expected safety property is violated.
   exit 1; fi
 

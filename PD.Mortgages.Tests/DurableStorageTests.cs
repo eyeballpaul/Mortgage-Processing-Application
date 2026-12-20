@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types;
 using PD.Mortgages.Domain.Types.Enums;
@@ -11,59 +9,6 @@ namespace PD.Mortgages.Tests;
 
 public sealed class DurableStorageTests
 {
-    [Fact]
-    public void ExistingSnapshotEnumValuesRemainReadableAfterDomainTypesRename()
-    {
-        const string json = """
-            {
-              "status": 1,
-              "employmentType": 1,
-              "decisionInPrinciple": {
-                "outcome": 2,
-                "requestedLoanAmount": 200000,
-                "assessedAtUtc": "2025-01-01T00:00:00Z"
-              },
-              "documents": [],
-              "auditTrail": []
-            }
-            """;
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var snapshot = JsonSerializer.Deserialize<MortgageApplicationSnapshot>(json, options)!;
-
-        Assert.Equal(ApplicationStatus.Submitted, snapshot.Status);
-        Assert.Equal(EmploymentType.SelfEmployed, snapshot.EmploymentType);
-        Assert.Equal(DecisionInPrincipleOutcome.AboveIndicativeRange, snapshot.DecisionInPrinciple!.Outcome);
-
-        var resaved = JsonSerializer.SerializeToNode(snapshot, options)!.AsObject();
-        Assert.Equal(1, resaved["status"]!.GetValue<int>());
-        Assert.Equal(1, resaved["employmentType"]!.GetValue<int>());
-        Assert.Equal(2, resaved["decisionInPrinciple"]!["outcome"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void OlderSnapshotsKeepHistoricalConsentRecordsWhenResaved()
-    {
-        var application = new MortgageApplication();
-        application.RecordConsents(true, "terms-1", "customer-1");
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var json = JsonSerializer.SerializeToNode(MortgageApplicationSnapshot.FromDomain(application), options)!.AsObject();
-        json["removedConsent"] = true;
-        json["consentHistory"]!.AsArray().Add(JsonSerializer.SerializeToNode(
-            new CustomerConsent((ConsentPurpose)1, true, "terms-1", DateTime.UnixEpoch, "customer-1"), options));
-
-        var snapshot = json.Deserialize<MortgageApplicationSnapshot>(options)!;
-        var restored = snapshot.ToDomain();
-        restored.RecordConsents(false, "terms-2", "customer-1");
-        var resaved = JsonSerializer.SerializeToNode(MortgageApplicationSnapshot.FromDomain(restored), options)!.AsObject();
-
-        Assert.True(restored.ConsentsRecorded);
-        Assert.False(restored.CreditCheckConsent);
-        Assert.Equal(3, restored.ConsentHistory.Count);
-        Assert.Equal(1, resaved["consentHistory"]![1]!["purpose"]!.GetValue<int>());
-        Assert.Equal("customer-1", resaved["consentHistory"]![1]!["actorId"]!.GetValue<string>());
-        Assert.False(resaved.ContainsKey("removedConsent"));
-    }
-
     [Fact]
     public async Task InMemoryRepositoryRoundTripsApplicationStateAndOwner()
     {
@@ -96,7 +41,7 @@ public sealed class DurableStorageTests
     }
 
     [Fact]
-    public async Task InMemoryAuditRepositoryPagesNewestFirstAndMigratesLegacyEventsOnlyOnce()
+    public async Task InMemoryAuditRepositoryPagesNewestFirst()
     {
         {
             var repository = new InMemoryMortgageApplicationAuditRepository();
@@ -105,8 +50,8 @@ public sealed class DurableStorageTests
                 .Select(index => new MortgageApplicationAuditEntry(DateTime.UtcNow.AddSeconds(index), "staff-42", $"Event {index}"))
                 .ToList();
 
-            await repository.AppendLegacyAsync(applicationId, events, TestContext.Current.CancellationToken);
-            await repository.AppendLegacyAsync(applicationId, events, TestContext.Current.CancellationToken);
+            foreach (var entry in events)
+                await repository.AppendAsync(applicationId, entry, TestContext.Current.CancellationToken);
             var firstPage = await repository.GetPageAsync(applicationId, 1, 25, TestContext.Current.CancellationToken);
             var secondPage = await repository.GetPageAsync(applicationId, 2, 25, TestContext.Current.CancellationToken);
 

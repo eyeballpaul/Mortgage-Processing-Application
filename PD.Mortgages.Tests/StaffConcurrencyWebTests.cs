@@ -41,7 +41,7 @@ public sealed class StaffConcurrencyWebTests
     }
 
     [Fact]
-    public async Task AuditLookupAcceptsReferenceAndLegacyId()
+    public async Task AuditLookupAcceptsReferenceAndFullId()
     {
         var transport = new ConflictHandler();
         using var factory = CreateFactory(transport);

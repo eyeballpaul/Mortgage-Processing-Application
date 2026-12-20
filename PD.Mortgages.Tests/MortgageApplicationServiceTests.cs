@@ -234,9 +234,9 @@ public sealed class MortgageApplicationServiceTests
         var service = CreateService(repository, storage: storage);
         var application = await service.CreateAsync(TestContext.Current.CancellationToken);
         var documentId = Guid.NewGuid();
-        var legacy = (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!;
-        legacy.AddDocument(documentId, "test.pdf", 8);
-        await repository.UpdateAsync(legacy, TestContext.Current.CancellationToken);
+        var stored = (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!;
+        stored.AddDocument(documentId, "test.pdf", 8);
+        await repository.UpdateAsync(stored, TestContext.Current.CancellationToken);
         await storage.SaveAsync(application.Id, documentId, "%PDF-1.7"u8.ToArray(), TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<MortgageConcurrencyException>(() => service.DeleteAsync(application.Id, application.Version, TestContext.Current.CancellationToken));

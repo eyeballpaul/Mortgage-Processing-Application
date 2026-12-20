@@ -230,6 +230,6 @@ output namespaceName string = serviceBus.name
 // Return the queue name for publishers, consumers and the scaling rule.
 // Returns the deployment’s queue name for downstream use.
 output queueName string = queue.name
-// Return the resource ID so deployment scripts can check legacy role assignments.
+// Return the resource ID so deployment scripts can check role assignments.
 // Returns the deployment’s queue id for downstream use.
 output queueId string = queue.id
