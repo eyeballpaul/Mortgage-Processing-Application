@@ -114,7 +114,7 @@ printf 'yes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir
 # Check the expected outcome or safety condition for this regression scenario.
 [[ "$(grep -c '^role assignment create ' "$TEST_LOG" || true)" == 0 ]]
 
-# Upgrade the known previous matrix, preserving the assignment identity.
+# Extend a condition that lacks the Document Intelligence grants, preserving the assignment identity.
 jq 'map(if .id == "/assignment" then .condition |= (sub("\\) OR \\(\\(\\(ActionMatches.*$"; "") | ltrimstr("(")) else . end)' \
   "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
 mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments"
@@ -142,14 +142,14 @@ if grep -q '^role assignment update ' "$TEST_LOG"; then
   exit 1
 fi
 
-# Unknown historical conditions require explicit review and are preserved verbatim.
-jq 'map(if .id == "/assignment" then .condition = "((historical) OR (previous-notification-grants))" else . end)' \
+# Unrecognised conditions require explicit review and are preserved verbatim.
+jq 'map(if .id == "/assignment" then .condition = "((operator-authored) OR (other-grants))" else . end)' \
   "$TEST_DIR/assignments" > "$TEST_DIR/assignments.new"
 mv "$TEST_DIR/assignments.new" "$TEST_DIR/assignments"
 : > "$TEST_LOG"
 printf 'preserve\nyes\n' | bash "$root/infra/setup-deployment-permissions.sh" > "$test_dir/output"
 jq -e 'any(.[]; .id == "/assignment" and (.condition |
-  startswith("(((historical) OR (previous-notification-grants))) OR (") and
+  startswith("(((operator-authored) OR (other-grants))) OR (") and
   contains("66666666-2222-3333-4444-555555555555")))' "$TEST_DIR/assignments" >/dev/null
 grep -q '^role assignment update ' "$TEST_LOG"
 : > "$TEST_LOG"

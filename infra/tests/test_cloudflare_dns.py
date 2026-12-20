@@ -93,7 +93,7 @@ class CloudflareDNSTests(unittest.TestCase):
             self.dns.cleanup()
         self.assertEqual(before, len(self.dns.changes))
 
-    def test_legacy_value_comments_remain_usable(self):
+    def test_value_only_comments_remain_usable(self):
         fqdn = "staff.env.azurecontainerapps.io"
         self.dns.put("staff", "CNAME", fqdn)
         self.dns.records[0]["comment"] = cloudflare.ownership_comments("staff-web", fqdn)[1]

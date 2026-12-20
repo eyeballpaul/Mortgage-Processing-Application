@@ -274,7 +274,7 @@ if grep -q 'resource delete .*dnsZones/prototype.example' "$TEST_LOG"; then
   exit 1
 fi
 
-# Cloudflare is checked even when the legacy Azure zone is already absent.
+# Cloudflare is checked even when no Azure public zone is present.
 reset_state
 if TEST_FAIL_DNS_CHECK=true PROTOTYPE_DNS_ZONE=prototype.example \
   bash "$root/infra/deployment/delete-prototype.sh" > "$test_dir/output" 2>&1; then
@@ -372,7 +372,7 @@ if grep -q 'resource delete .*CognitiveServices/accounts' "$TEST_LOG"; then
   exit 1
 fi
 
-# The renamed data resources are deleted, while the explicitly named AI account remains.
+# Resources under the pd-mortgage names are deleted, while the explicitly named AI account remains.
 reset_state
 jq '
   "/subscriptions/subscription-id/resourceGroups/test-rg/providers/" as $p |

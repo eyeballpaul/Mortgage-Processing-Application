@@ -52,7 +52,7 @@ jq -n '[["ca-pd-mortgage-products-api",3],["ca-pd-mortgage-eligibility-api",3],
   map({name:.[0],properties:{template:{scale:{minReplicas:1,maxReplicas:.[1]}}}})' > "$dir/apps"
 [[ "$(mode_read)" == warm ]]
 if DEPLOYMENT_MODE=cold mode_initialize > "$dir/output" 2>&1; then
-  echo "Creation changed the mode of renamed apps." >&2; exit 1
+  echo "Creation changed the mode of the pd-mortgage apps." >&2; exit 1
 fi
 
 jq '.[0].properties.template.scale.minReplicas = 0' "$dir/apps" > "$dir/next"

@@ -432,7 +432,7 @@ elif [[ -n "${PROTOTYPE_DNS_ZONE:-}" ]]; then
     echo "Staff app is missing and its callbacks cannot be safely removed; inspect the app registration before retrying." >&2
     exit 1
   fi
-  echo "Staff app is missing; inspect the app registration for any older generated-host callbacks." >&2
+  echo "Staff app is missing; inspect the app registration for any remaining generated-host callbacks." >&2
 fi
 
 # Remove owned public records before deleting their Container App targets.
@@ -496,11 +496,11 @@ if jq -e 'any(.[]; .category != "retain")' <<< "$remaining" >/dev/null; then
   exit 1
 fi
 # Provide the operator with status or guidance for guarded prototype cleanup.
-echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account, configured Resend vault and any legacy Azure public DNS zone remain."
+echo "Recognized resources deleted. The resource group, managed identities, Document Intelligence account, configured Resend vault and any retained Azure public DNS zone remain."
 # Provide the operator with status or guidance for guarded prototype cleanup.
 echo "Check Cost Management for delayed charges, soft-deleted data, and resources outside this group."
 # Gate guarded prototype cleanup on the prerequisite being checked here.
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   # Provide the operator with status or guidance for guarded prototype cleanup.
-  printf '## Prototype resources deleted\n\nResource group, managed identities, Document Intelligence account, configured Resend vault and any legacy Azure public DNS zone retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
+  printf '## Prototype resources deleted\n\nResource group, managed identities, Document Intelligence account, configured Resend vault and any retained Azure public DNS zone retained. Check Cost Management for remaining charges and resources outside the group.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

@@ -251,12 +251,12 @@ case "$(jq 'length' <<< "$matching_admin")" in
           echo "The existing administrator assignment is not conditioned with version 2.0; it was not changed." >&2
           exit 1
         }
-        # A previously approved extension may have followed an older condition.
+        # An operator-reviewed extension already ends with the Document Intelligence grants.
         if jq -en --arg existing "$existing_condition" --arg extra "$ai_extra" '
           ($existing | gsub("\\s"; "") | ascii_downcase) |
           endswith((")OR(" + $extra + ")") | gsub("\\s"; "") | ascii_downcase)
         ' >/dev/null; then
-          echo "The Document Intelligence extension is already present; the earlier condition was not modified."
+          echo "The Document Intelligence extension is already present; the condition was not modified."
           exit 0
         fi
         echo "The existing group-scoped condition is not a recognized setup format."
