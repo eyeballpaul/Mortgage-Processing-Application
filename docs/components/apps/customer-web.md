@@ -202,7 +202,9 @@ the app, verify sign-in, then revoke the old secret. For production use,
 replace prototype client secrets with an appropriate stronger credential.
 
 Customer account identity uses the validated tenant and object IDs, accepting
-both standard and Microsoft-mapped claim names. Registration, sign-in and
+both standard and Microsoft-mapped claim names. The navigation shows the
+signed-in customer's display name when the identity provider supplies it, or
+"Signed in" when no name is available. Registration, sign-in and
 linking one draft were exercised against a live external tenant on 19 December
 2026. Sign-out, cross-account isolation and the complete customer journey
 still require live validation.

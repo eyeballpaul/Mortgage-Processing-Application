@@ -57,8 +57,15 @@ public sealed class CustomerApplicationStartTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim("tid", CustomerTenant), new Claim("oid", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")], Scheme.Name));
+            var claims = new List<Claim>
+            {
+                new("tid", CustomerTenant), new("oid", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+            };
+            if (Request.Headers.TryGetValue("X-Test-Raw-Name", out var rawName))
+                claims.Add(new Claim("name", rawName.ToString()));
+            if (Request.Headers.TryGetValue("X-Test-Mapped-Name", out var mappedName))
+                claims.Add(new Claim(ClaimTypes.Name, mappedName.ToString()));
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
         }
     }
@@ -82,7 +89,29 @@ public sealed class CustomerApplicationStartTests
         if (signedIn)
             Assert.Matches("Your applications[\\s\\S]*Help[\\s\\S]*Sign out", navigation);
         else
+        {
             Assert.Matches("Help[\\s\\S]*Sign in / register", navigation);
+            Assert.DoesNotContain("header-user", navigation);
+        }
+    }
+
+    [Theory]
+    [InlineData("Alex <Example>", null, "Signed in as Alex &lt;Example&gt;")]
+    [InlineData(null, "Mapped Name", "Signed in as Mapped Name")]
+    [InlineData(null, null, "Signed in")]
+    public async Task CustomerNavigationShowsAvailableSignedInName(string? rawName, string? mappedName, string expected)
+    {
+        using var factory = new WebApplicationFactory<WizardController>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureServices(ConfigureCustomerAuthentication);
+        });
+        using var client = factory.CreateClient();
+        if (rawName is not null) client.DefaultRequestHeaders.Add("X-Test-Raw-Name", rawName);
+        if (mappedName is not null) client.DefaultRequestHeaders.Add("X-Test-Mapped-Name", mappedName);
+        var page = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        var userLabel = Regex.Match(page, "<span\\b[^>]*\\bclass=\"header-user\"[^>]*>([^<]*)</span>");
+        Assert.Equal(expected, userLabel.Groups[1].Value);
     }
 
     [Theory]

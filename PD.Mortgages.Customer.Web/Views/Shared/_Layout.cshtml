@@ -3,6 +3,9 @@
     var hasApplication = Context.Session.GetString("CurrentApplicationId") is not null;
     var isApplicationArea = ViewContext.RouteData.Values["controller"]?.ToString() == "Wizard";
     var step = ViewContext.ViewData["WizardStep"] as int? ?? Context.Session.GetInt32("CurrentApplicationStep") ?? 1;
+    var displayName = User.FindFirst("name")?.Value;
+    if (string.IsNullOrWhiteSpace(displayName))
+        displayName = User.Identity?.Name;
 }
 <!DOCTYPE html>
 <html lang="en-GB">
@@ -43,6 +46,7 @@
                 <a asp-controller="Home" asp-action="Index" asp-fragment="help">Help</a>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
+                    <span class="header-user">@(string.IsNullOrWhiteSpace(displayName) ? "Signed in" : $"Signed in as {displayName.Trim()}")</span>
                     <form asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-outline-primary btn-sm" type="submit">Sign out</button></form>
                 }
                 else

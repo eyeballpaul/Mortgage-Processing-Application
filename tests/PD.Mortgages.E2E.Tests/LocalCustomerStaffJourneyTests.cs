@@ -148,6 +148,15 @@ public sealed class LocalCustomerStaffJourneyTests
             $"Customer sign-in could not start (HTTP {signInResponse.Status}). Check the customer app logs and local identity configuration.");
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Review your application" }))
             .ToBeVisibleAsync(new() { Timeout = headless ? 30_000 : 600_000 });
+        if (headless)
+        {
+            await Assertions.Expect(customer.GetByText("Signed in as Fictional test user", new() { Exact = true })).ToBeVisibleAsync();
+            await customer.SetViewportSizeAsync(320, 812);
+            await Assertions.Expect(customer.GetByText("Signed in as Fictional test user", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(customer.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync();
+            Assert.True(await customer.Locator(".header-inner").EvaluateAsync<bool>("element => element.scrollWidth <= element.clientWidth"));
+            await customer.SetViewportSizeAsync(1280, 720);
+        }
         if (afterLostSubmission is not null)
             Console.WriteLine("The following simulated submission response loss warning is expected.");
         await customer.GetByRole(AriaRole.Button, new() { Name = "Submit application" }).ClickAsync();
