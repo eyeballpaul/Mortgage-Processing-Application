@@ -1,7 +1,7 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Web.Models;
+namespace PD.Mortgages.Customer.Web.Models;
 
 public sealed class ProductsViewModel
 {

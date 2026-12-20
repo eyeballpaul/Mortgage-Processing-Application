@@ -1,6 +1,8 @@
+using PD.Mortgages.Transport;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Contracts;
 

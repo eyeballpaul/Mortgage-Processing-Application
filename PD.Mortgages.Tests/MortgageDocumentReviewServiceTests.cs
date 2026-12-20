@@ -1,4 +1,7 @@
+using PD.Mortgages.Transport;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
@@ -26,8 +29,8 @@ public sealed class MortgageDocumentReviewServiceTests
         var verified = await service.GetReviewsAsync(application.Id, TestContext.Current.CancellationToken);
         Assert.Equal("staff-1", Assert.Single(verified.Reviews).VerifiedBy);
         Assert.Equal("Alex Example", Assert.Single(verified.Reviews).VerifiedByName);
-        var transported = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
-            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(verified));
+        var transported = PD.Mortgages.Transport.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Transport.MortgageContractMapper.ToContract(verified));
         Assert.Equal("Alex Example", Assert.Single(transported.Reviews).VerifiedByName);
         var audit = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
         Assert.Contains(audit.Events, entry => entry.Action == "Document verified");

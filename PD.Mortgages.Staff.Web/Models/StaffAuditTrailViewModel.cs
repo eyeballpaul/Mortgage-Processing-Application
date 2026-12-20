@@ -1,4 +1,4 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Staff.Web.Models;

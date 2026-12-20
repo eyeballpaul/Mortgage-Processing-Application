@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Products.Contracts;
 

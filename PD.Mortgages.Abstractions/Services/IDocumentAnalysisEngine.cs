@@ -1,6 +1,8 @@
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Application.Services;
+namespace PD.Mortgages.Abstractions.Services;
 
 public sealed record DocumentAnalysisResult(
     MortgageDocumentType Type,

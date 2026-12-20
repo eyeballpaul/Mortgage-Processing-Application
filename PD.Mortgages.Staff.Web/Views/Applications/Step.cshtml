@@ -1,5 +1,5 @@
 @model StaffApplicationStepViewModel
-@using PD.Mortgages.Application.Services
+@using PD.Mortgages.Abstractions.Services
 @{
     var titles = new[] { "Property", "Applicant", "Finances", "Consent", "Decision", "Mortgage", "Documents", "Review" };
     ViewData["Title"] = titles[Model.Step - 1] + " · Application";

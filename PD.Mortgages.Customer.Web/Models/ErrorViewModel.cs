@@ -1,4 +1,4 @@
-namespace PD.Mortgages.Web.Models;
+namespace PD.Mortgages.Customer.Web.Models;
 
 public class ErrorViewModel
 {

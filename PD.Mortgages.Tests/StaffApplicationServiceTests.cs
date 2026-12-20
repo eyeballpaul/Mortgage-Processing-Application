@@ -1,7 +1,10 @@
+using PD.Mortgages.Transport;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
 using PD.Mortgages.Domain.Types.Enums;
@@ -184,12 +187,12 @@ public sealed class StaffApplicationServiceTests
         Assert.Equal(firstDemo, demoId);
         var found = Assert.Single((await service.SearchForStaffAsync(reference, null, 1, 25, TestContext.Current.CancellationToken)).Applications);
         Assert.Equal("Alex Example", found.CreatedByEmployeeName);
-        var mapped = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
-            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(found));
+        var mapped = PD.Mortgages.Transport.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Transport.MortgageContractMapper.ToContract(found));
         Assert.Equal("Alex Example", mapped.CreatedByEmployeeName);
         var audit = await service.GetAuditTrailForStaffAsync(created.Id, 1, 25, TestContext.Current.CancellationToken);
-        var roundTripAudit = PD.Mortgages.Application.Models.MortgageContractMapper.ToApplication(
-            PD.Mortgages.Application.Models.MortgageContractMapper.ToContract(audit));
+        var roundTripAudit = PD.Mortgages.Transport.MortgageContractMapper.ToApplication(
+            PD.Mortgages.Transport.MortgageContractMapper.ToContract(audit));
         Assert.Equal("Alex Example", Assert.Single(roundTripAudit.Events).ActorDisplayName);
     }
 

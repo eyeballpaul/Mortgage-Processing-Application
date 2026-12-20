@@ -1,4 +1,4 @@
-@model PD.Mortgages.Application.Models.MortgageApplicationDto
+@model PD.Mortgages.Abstractions.Models.MortgageApplicationDto
 @using PD.Mortgages.Domain.Types.Enums
 @{
     var decision = Model.DecisionInPrinciple ?? throw new InvalidOperationException("The application has no Decision in Principle result.");

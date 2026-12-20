@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
-using PD.Mortgages.Application.Services;
+using PD.Mortgages.Abstractions.Services;
 
 namespace PD.Mortgages.Client;
 

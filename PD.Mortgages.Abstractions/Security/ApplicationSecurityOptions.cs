@@ -1,4 +1,6 @@
-namespace PD.Mortgages.Application.Security;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
+namespace PD.Mortgages.Abstractions.Security;
 
 public sealed class ApplicationSecurityOptions
 {

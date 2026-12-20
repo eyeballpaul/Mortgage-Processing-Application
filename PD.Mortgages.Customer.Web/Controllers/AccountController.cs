@@ -3,11 +3,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PD.Mortgages.Application.Services;
-using PD.Mortgages.Web.Services;
+using PD.Mortgages.Abstractions.Services;
+using PD.Mortgages.Customer.Web.Services;
 using System.Security.Claims;
 
-namespace PD.Mortgages.Web.Controllers;
+namespace PD.Mortgages.Customer.Web.Controllers;
 
 [Route("account")]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]

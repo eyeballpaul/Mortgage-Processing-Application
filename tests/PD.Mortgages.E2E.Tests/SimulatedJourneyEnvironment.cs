@@ -27,6 +27,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Client;
 

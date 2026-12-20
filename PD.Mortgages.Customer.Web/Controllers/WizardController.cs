@@ -1,13 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.RateLimiting;
-using PD.Mortgages.Application.Models;
-using PD.Mortgages.Application.Services;
-using PD.Mortgages.Web.Models;
-using PD.Mortgages.Web.Services;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
+using PD.Mortgages.Customer.Web.Models;
+using PD.Mortgages.Customer.Web.Services;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Web.Controllers;
+namespace PD.Mortgages.Customer.Web.Controllers;
 
 public sealed class CustomerConcurrencyFilterAttribute : ExceptionFilterAttribute
 {

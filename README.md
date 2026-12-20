@@ -43,9 +43,9 @@ navigation; the individual project folders remain at the repository root.
 In the User Interfaces group, the customer and staff web projects are
 [PD.Mortgages.Customer.Web](PD.Mortgages.Customer.Web/) and
 [PD.Mortgages.Staff.Web](PD.Mortgages.Staff.Web/).
-The customer project's assembly and source namespace remain
-`PD.Mortgages.Web` to preserve its existing application identity and telemetry.
-Azure app and image names are unchanged. See the
+The customer project's assembly and source namespace are
+`PD.Mortgages.Customer.Web`; its `mortgage_web_requests_total` request counter
+and Azure app and image names are unchanged. See the
 [project grouping](docs/architecture.md#project-grouping) for what each group contains.
 The Aspire host is now [PD.AppHost](PD.AppHost/); its user-secrets ID is
 unchanged, so existing local settings remain available under the same account.

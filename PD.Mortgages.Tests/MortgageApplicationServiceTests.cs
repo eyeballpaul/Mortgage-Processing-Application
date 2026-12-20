@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Domain.Entities;

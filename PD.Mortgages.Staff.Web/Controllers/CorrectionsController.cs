@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using PD.Mortgages.Application.Models;
-using PD.Mortgages.Application.Services;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Staff.Web.Models;
 

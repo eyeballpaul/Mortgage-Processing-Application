@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Web.Models;
+namespace PD.Mortgages.Customer.Web.Models;
 
 public sealed class FinancesViewModel
 {

@@ -2,10 +2,10 @@ using System.Net.Http.Headers;
 using Azure.Core;
 using Azure.Identity;
 using PD.Mortgages.Client;
-using PD.Mortgages.Web.Services;
+using PD.Mortgages.Customer.Web.Services;
 using System.Security.Claims;
 
-namespace PD.Mortgages.Web.Security;
+namespace PD.Mortgages.Customer.Web.Security;
 
 public sealed class CustomerMortgageApiCredentials(
     IWizardSession session, IConfiguration configuration, IHostEnvironment environment,

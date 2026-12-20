@@ -6,7 +6,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using PD.Mortgages.CustomerSessions;
 using PD.Mortgages.Infrastructure.Persistence;
-using PD.Mortgages.Web.Configuration;
+using PD.Mortgages.Customer.Web.Configuration;
 
 namespace PD.Mortgages.Tests;
 

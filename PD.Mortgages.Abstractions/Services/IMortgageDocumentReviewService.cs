@@ -1,7 +1,8 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Security;
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Application.Services;
+namespace PD.Mortgages.Abstractions.Services;
 
 public interface IMortgageDocumentReviewService
 {

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace PD.Mortgages.Web.Services;
+namespace PD.Mortgages.Customer.Web.Services;
 
 public sealed class WizardSession(IHttpContextAccessor httpContextAccessor) : IWizardSession
 {

@@ -1,8 +1,8 @@
-using PD.Mortgages.Application.Models;
-using PD.Mortgages.Application.Services;
-using PD.Mortgages.Web.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
+using PD.Mortgages.Customer.Web.Models;
 
-namespace PD.Mortgages.Web.Services;
+namespace PD.Mortgages.Customer.Web.Services;
 
 public sealed class WizardViewModelFactory
 {

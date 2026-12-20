@@ -19,7 +19,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Client;
 using PD.Mortgages.Contracts;
@@ -132,7 +133,7 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
         Assert.True(updated.Version > created.Version);
         var staffView = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
         await staff.SaveQualificationAsync(staffView.Id, 300000, 30000, staffView.Version, TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<PD.Mortgages.Application.Services.MortgageConcurrencyException>(() =>
+        await Assert.ThrowsAsync<PD.Mortgages.Abstractions.Services.MortgageConcurrencyException>(() =>
             staff.SaveQualificationAsync(staffView.Id, 400000, 40000, staffView.Version, TestContext.Current.CancellationToken));
         ownerHttp.DefaultRequestHeaders.Add("X-Expected-Version", created.Version.ToString());
         using var stale = await ownerHttp.PutAsJsonAsync($"{root}/qualification", request, cancellationToken: TestContext.Current.CancellationToken);

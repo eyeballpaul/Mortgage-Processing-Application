@@ -13,7 +13,7 @@ public sealed class RequestTelemetryMiddleware(RequestDelegate next, IHostEnviro
     private readonly Counter<long> _requestCounter = Counters.GetOrAdd(environment.ApplicationName, serviceName =>
         new Meter(serviceName).CreateCounter<long>(serviceName switch
         {
-            "PD.Mortgages.Web" or "PD.Mortgages.Customer.Web" => "mortgage_web_requests_total",
+            "PD.Mortgages.Customer.Web" or "PD.Mortgages.Customer.Web" => "mortgage_web_requests_total",
             "PD.Products.Api" => "product_api_requests_total",
             "PD.Mortgages.Api" => "mortgage_api_requests_total",
             "PD.Eligibility.Api" => "eligibility_api_requests_total",

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace PD.Mortgages.Web.Health;
+namespace PD.Mortgages.Customer.Web.Health;
 
 public sealed class CustomerSessionHealthCheck(IDistributedCache cache) : IHealthCheck
 {

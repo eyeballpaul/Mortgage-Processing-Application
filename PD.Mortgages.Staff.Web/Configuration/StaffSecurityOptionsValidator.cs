@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Options;
-using PD.Mortgages.Application.Security;
+using PD.Mortgages.Abstractions.Security;
 
 namespace PD.Mortgages.Staff.Web.Configuration;
 

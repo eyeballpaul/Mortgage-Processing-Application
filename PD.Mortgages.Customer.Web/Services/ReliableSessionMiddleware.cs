@@ -1,4 +1,4 @@
-namespace PD.Mortgages.Web.Services;
+namespace PD.Mortgages.Customer.Web.Services;
 
 public sealed class ReliableSessionMiddleware(RequestDelegate next)
 {

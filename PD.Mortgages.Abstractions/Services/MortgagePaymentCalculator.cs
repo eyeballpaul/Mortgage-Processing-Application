@@ -1,4 +1,6 @@
-namespace PD.Mortgages.Application.Services;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Security;
+namespace PD.Mortgages.Abstractions.Services;
 
 public static class MortgagePaymentCalculator
 {

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace PD.Mortgages.Web.Models;
+namespace PD.Mortgages.Customer.Web.Models;
 
 public sealed class QualificationViewModel : IValidatableObject
 {

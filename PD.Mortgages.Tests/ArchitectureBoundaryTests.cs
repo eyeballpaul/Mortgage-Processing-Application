@@ -1,7 +1,9 @@
+using PD.Mortgages.Transport;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Client;
 using PD.Mortgages.Staff.Web.Controllers;
-using PD.Mortgages.Web.Controllers;
+using PD.Mortgages.Customer.Web.Controllers;
 
 namespace PD.Mortgages.Tests;
 
@@ -16,7 +18,7 @@ public sealed class ArchitectureBoundaryTests
             typeof(ApplicationsController).Assembly,
             typeof(MortgageApiClient).Assembly,
             typeof(IMortgageApplicationService).Assembly,
-            typeof(PD.Mortgages.Application.Models.MortgageContractMapper).Assembly
+            typeof(PD.Mortgages.Transport.MortgageContractMapper).Assembly
         };
         var forbidden = new[] { "PD.Mortgages.Application", "PD.Mortgages.Domain", "PD.Mortgages.Infrastructure" };
 

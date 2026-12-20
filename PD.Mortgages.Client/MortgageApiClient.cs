@@ -1,11 +1,12 @@
+using PD.Mortgages.Transport;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
-using PD.Mortgages.Application.Models;
-using PD.Mortgages.Application.Services;
+using PD.Mortgages.Abstractions.Models;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Contracts;
 using PD.Mortgages.Domain.Types.Enums;
 

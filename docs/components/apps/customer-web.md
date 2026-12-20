@@ -9,7 +9,7 @@ browser session actor, customer sign-in and submission receipt for recovery.
 - Azure app: `ca-pd-mortgage-customer-web`
 - Local Aspire name: `mortgages-web`
 - Project: `PD.Mortgages.Customer.Web`
-- Source namespace: `PD.Mortgages.Web`
+- Source namespace: `PD.Mortgages.Customer.Web`
 
 ## Runtime topology
 

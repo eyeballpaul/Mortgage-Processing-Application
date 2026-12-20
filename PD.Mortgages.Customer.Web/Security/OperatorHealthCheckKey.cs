@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace PD.Mortgages.Web.Security;
+namespace PD.Mortgages.Customer.Web.Security;
 
 public sealed class OperatorHealthCheckKey
 {

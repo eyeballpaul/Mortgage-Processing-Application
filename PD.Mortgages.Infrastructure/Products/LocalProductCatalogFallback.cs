@@ -1,4 +1,4 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 
 namespace PD.Mortgages.Infrastructure.Products;
 

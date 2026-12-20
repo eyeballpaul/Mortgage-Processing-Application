@@ -1,6 +1,7 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Security;
+using PD.Mortgages.Abstractions.Models;
 
-namespace PD.Mortgages.Application.Services;
+namespace PD.Mortgages.Abstractions.Services;
 
 public interface ICustomerAccountService
 {

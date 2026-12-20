@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
-using PD.Mortgages.Web.Services;
+using PD.Mortgages.Customer.Web.Services;
 
 namespace PD.Mortgages.Tests;
 

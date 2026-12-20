@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using PD.Mortgages.Application.Services;
-using PD.Mortgages.Web.Models;
-using PD.Mortgages.Web.Services;
+using PD.Mortgages.Abstractions.Services;
+using PD.Mortgages.Customer.Web.Models;
+using PD.Mortgages.Customer.Web.Services;
 
-namespace PD.Mortgages.Web.Controllers;
+namespace PD.Mortgages.Customer.Web.Controllers;
 
 public sealed class HomeController(IMortgageApplicationService applicationService, IWizardSession wizardSession) : Controller
 {

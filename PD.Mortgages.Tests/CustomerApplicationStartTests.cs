@@ -15,11 +15,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Client;
 using PD.Mortgages.Domain.Types.Enums;
-using PD.Mortgages.Web.Controllers;
+using PD.Mortgages.Customer.Web.Controllers;
 
 namespace PD.Mortgages.Tests;
 

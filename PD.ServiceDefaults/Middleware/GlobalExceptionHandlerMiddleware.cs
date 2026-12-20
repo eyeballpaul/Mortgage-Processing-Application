@@ -20,16 +20,6 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next, Microsoft.Ex
         }
     }
 
-    private static bool IsKnownApiException(string? typeName)
-    {
-        // Mortgage API has specific exception handling via MortgageApiExceptionHandler
-        return typeName switch
-        {
-            "PD.Mortgages.Application.Services.MortgageConcurrencyException" => true,
-            "PD.Mortgages.Application.Services.EligibilityUnavailableException" => true,
-            _ => false
-        };
-    }
 
     private static Task HandleExceptionAsync(HttpContext context, Exception exception, string correlationId, Microsoft.Extensions.Logging.ILogger logger)
     {
@@ -80,7 +70,7 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next, Microsoft.Ex
             InvalidOperationException => (StatusCodes.Status400BadRequest, "https://api.example.com/errors/operation", "Operation Failed"),
             _ when exceptionTypeName == "PD.Mortgages.Application.Services.EligibilityUnavailableException" => 
                 (StatusCodes.Status503ServiceUnavailable, "https://api.example.com/errors/service-unavailable", "Service Temporarily Unavailable"),
-            _ when exceptionTypeName == "PD.Mortgages.Application.Services.MortgageConcurrencyException" => 
+            _ when exceptionTypeName == "PD.Mortgages.Abstractions.Services.MortgageConcurrencyException" => 
                 (StatusCodes.Status409Conflict, "urn:pd-mortgages:concurrency-conflict", "Conflict"),
             _ when IsDatabaseFailure(exception) => (StatusCodes.Status503ServiceUnavailable, "https://api.example.com/errors/service-unavailable", "Service Temporarily Unavailable"),
             _ => (StatusCodes.Status500InternalServerError, "https://api.example.com/errors/internal", "Internal Server Error")
@@ -100,7 +90,7 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next, Microsoft.Ex
                 InvalidOperationException or ArgumentException => exception.Message,
                 _ when exceptionTypeName == "PD.Mortgages.Application.Services.EligibilityUnavailableException" => 
                     "The service is temporarily unavailable. Please try again later.",
-                _ when exceptionTypeName == "PD.Mortgages.Application.Services.MortgageConcurrencyException" => 
+                _ when exceptionTypeName == "PD.Mortgages.Abstractions.Services.MortgageConcurrencyException" => 
                     exception.Message,
                 _ when IsDatabaseFailure(exception) => "The service is temporarily unavailable. Please try again later.",
                 _ => "An unexpected error occurred. Please try again later."

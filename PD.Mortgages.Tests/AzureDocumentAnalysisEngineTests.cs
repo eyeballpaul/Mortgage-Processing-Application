@@ -4,6 +4,7 @@ using System.Text.Json;
 using Azure.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Types.Enums;
 using PD.Mortgages.Infrastructure.DocumentAnalysis;

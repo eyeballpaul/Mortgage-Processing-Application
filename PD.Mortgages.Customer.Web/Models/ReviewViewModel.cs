@@ -1,6 +1,6 @@
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 
-namespace PD.Mortgages.Web.Models;
+namespace PD.Mortgages.Customer.Web.Models;
 
 public sealed class ReviewViewModel
 {

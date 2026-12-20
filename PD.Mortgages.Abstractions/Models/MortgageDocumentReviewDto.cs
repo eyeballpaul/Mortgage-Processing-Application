@@ -1,6 +1,8 @@
+using PD.Mortgages.Abstractions.Security;
+using PD.Mortgages.Abstractions.Services;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Application.Models;
+namespace PD.Mortgages.Abstractions.Models;
 
 public sealed record MortgageDocumentReviewDto(
     Guid DocumentId,

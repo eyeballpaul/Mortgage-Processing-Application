@@ -1,4 +1,4 @@
-namespace PD.Mortgages.Web.Configuration;
+namespace PD.Mortgages.Customer.Web.Configuration;
 
 public static class ProductionConfigurationValidator
 {

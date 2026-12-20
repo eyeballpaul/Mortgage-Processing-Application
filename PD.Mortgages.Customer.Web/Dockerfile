@@ -13,4 +13,4 @@ RUN dotnet publish "PD.Mortgages.Customer.Web/PD.Mortgages.Customer.Web.csproj" 
 FROM runtime AS final
 WORKDIR /app
 COPY --from=build /app/publish .
-ENTRYPOINT ["dotnet", "PD.Mortgages.Web.dll"]
+ENTRYPOINT ["dotnet", "PD.Mortgages.Customer.Web.dll"]

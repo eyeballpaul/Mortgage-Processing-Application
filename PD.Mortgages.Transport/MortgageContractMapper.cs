@@ -1,7 +1,8 @@
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Contracts;
 using PD.Mortgages.Domain.Types.Enums;
 
-namespace PD.Mortgages.Application.Models;
+namespace PD.Mortgages.Transport;
 
 public static class MortgageContractMapper
 {

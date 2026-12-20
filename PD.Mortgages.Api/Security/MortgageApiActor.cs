@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
 
 namespace PD.Mortgages.Api.Security;

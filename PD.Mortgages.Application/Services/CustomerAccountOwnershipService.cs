@@ -1,5 +1,7 @@
+using PD.Mortgages.Abstractions.Services;
+using PD.Mortgages.Abstractions.Security;
 using PD.Mortgages.Application.Security;
-using PD.Mortgages.Application.Models;
+using PD.Mortgages.Abstractions.Models;
 using PD.Mortgages.Domain.Repositories;
 using PD.Mortgages.Domain.Types.Enums;
 
