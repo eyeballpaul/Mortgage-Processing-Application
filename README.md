@@ -315,9 +315,10 @@ If PowerShell Preview is installed instead, use `pwsh-preview` in place of
 
 GitHub CI runs the customer-to-staff journey in headless Chromium using
 isolated loopback-only test hosts, simulated customer and staff identities,
-and in-memory storage. It needs no cloud credentials or test accounts and
-discards its fictional data when the test ends. It does not validate real
-Entra sign-in, MFA, SQL Server, or Azure services.
+and in-memory storage. It checks that customer and staff download links return
+the uploaded fictional PDF unchanged. It needs no cloud credentials or test
+accounts and discards its fictional data when the test ends. It does not
+validate real Entra sign-in, MFA, SQL Server, or Azure services.
 
 To run the same test locally after building the E2E project and installing
 Chromium as above:
@@ -333,9 +334,10 @@ simulated authentication exists only in the test project, not the deployed apps.
 ### Interactive local customer-to-staff browser journey
 
 This opt-in test creates one fictional application and PDF, submits them,
-classifies and verifies the document as staff, then checks the customer
-checklist. It requires a graphical desktop and interactive customer and staff
-test accounts; no passwords or browser session state are saved by the test.
+checks both customer and staff downloads, classifies and verifies the document
+as staff, then checks the customer checklist. It requires a graphical desktop
+and interactive customer and staff test accounts; no passwords or browser
+session state are saved by the test.
 It only accepts `https://localhost:7136` and `https://localhost:7241`, and
 leaves the test application and its audit history in the persistent local
 database for inspection. It does not analyse the document or call an external

@@ -98,8 +98,9 @@ public sealed class LocalCustomerStaffJourneyTests
             Buffer = pdf
         });
         await customer.GetByRole(AriaRole.Button, new() { Name = "Upload document" }).ClickAsync();
-        await Assertions.Expect(customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true }))
-            .ToBeVisibleAsync();
+        await AssertDownloadAsync(customer,
+            customer.GetByRole(AriaRole.Link, new() { Name = $"Download {documentName}", Exact = true }),
+            documentName, pdf);
 
         await using var staffBrowser = await BrowserSession.StartAsync(headless: headless, ignoreHttpsErrors: headless);
         var staff = staffBrowser.Page;
@@ -115,6 +116,8 @@ public sealed class LocalCustomerStaffJourneyTests
         await row.GetByRole(AriaRole.Link, new() { Name = "Review documents" }).ClickAsync();
 
         var document = staff.Locator("article.staff-document-card").Filter(new() { HasText = documentName });
+        await AssertDownloadAsync(staff, document.GetByRole(AriaRole.Link, new() { Name = "View document" }),
+            documentName, pdf);
         await document.GetByLabel("Assigned type").SelectOptionAsync("ProofOfIncome");
         await document.GetByRole(AriaRole.Button, new() { Name = "Change type" }).ClickAsync();
         await document.GetByLabel("Gross pay").FillAsync("5000");
@@ -130,6 +133,16 @@ public sealed class LocalCustomerStaffJourneyTests
 
     private static async Task ContinueAsync(IPage page) =>
         await page.GetByRole(AriaRole.Button, new() { Name = "Continue", Exact = true }).ClickAsync();
+
+    private static async Task AssertDownloadAsync(IPage page, ILocator link, string fileName, byte[] expected)
+    {
+        var download = await page.RunAndWaitForDownloadAsync(() => link.ClickAsync());
+        Assert.Equal(fileName, download.SuggestedFilename);
+        await using var stream = await download.CreateReadStreamAsync();
+        using var contents = new MemoryStream();
+        await stream.CopyToAsync(contents);
+        Assert.Equal(expected, contents.ToArray());
+    }
 
     private static Uri LocalOrigin(string variableName, int expectedPort)
     {
