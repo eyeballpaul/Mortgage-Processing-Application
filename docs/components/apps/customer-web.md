@@ -166,7 +166,10 @@ prototype reset.
 The earlier manual linking flow was exercised with a live external tenant.
 On 20 December 2026, automatic linking and a fictional customer-to-staff
 submission, PNG upload, document review and correction journey were also
-exercised on Azure. Failure recovery remains unvalidated live.
+exercised on Azure. A later two-account check verified the first account's
+application was not listed or openable by the second and its document was
+not downloadable from a separate draft. Failure recovery remains unvalidated
+live; an isolated SQL browser test covers a simulated lost submission response.
 
 ## Configure customer sign-in
 
@@ -181,8 +184,9 @@ The customer tenant is separate from the staff workforce tenant. Follow
    `https://localhost:7136/signin-oidc` for local testing if needed. Configure
    the front-channel logout URL as the corresponding `/signout-oidc` URL.
 3. Create a sign-up/sign-in user flow using email with password and associate
-   the application with it. Create a client secret and record its expiry.
-   Keep its value out of source control and logs.
+   the application with it. Collect **Display Name** as a required user
+   attribute. Create a client secret and record its expiry. Keep its value out
+   of source control and logs.
 4. In GitHub repository **Settings → Secrets and variables → Actions**, set
    variables `CUSTOMER_IDENTITY_TENANT_ID`, `CUSTOMER_IDENTITY_CLIENT_ID` and
    `CUSTOMER_IDENTITY_INSTANCE` (for example
@@ -216,9 +220,18 @@ signed-in customer's display name when the identity provider supplies it, or
 "Signed in" when no name is available. Registration, sign-in and manual
 linking of one draft were exercised against a live external tenant on
 19 December 2026. The fictional journey on 20 December exercised automatic
-linking and submission; sign-out, cross-account isolation and failure
-recovery were not validated. The customer header showed "Signed in as unknown"
-for the test account; its display-name source needs investigation.
+linking and submission. A later live check exercised sign-out and limited
+cross-account isolation; failure recovery was tested only in an isolated
+environment. Both test accounts initially showed "Signed in as unknown":
+the customer user flow collected email only, and the first account's directory
+display name was "unknown". On 20 December, the flow was updated to require
+**Display Name**, and the first account's profile was corrected. Its header
+showed the updated name after signing out and in. The new registration flow
+has not yet been exercised end to end. Microsoft documents attribute
+collection in its
+[customer user-flow guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-user-flow-sign-up-sign-in-customers).
+Changing sign-up collection does not correct existing profiles; update those
+in the customer tenant and sign in again to refresh their claims.
 
 Before real customer data is used, assess MFA, account recovery and abuse
 prevention; data minimisation and retention; document malware scanning; privacy

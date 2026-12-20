@@ -35,8 +35,14 @@ a live external tenant on 19 December 2026. On 20 December, a fictional
 journey on the Azure custom domain exercised customer sign-in and automatic
 draft linking, submission, PNG upload and customer/staff download, staff
 document verification, and staff correction and financial review with customer
-visibility. Failure recovery, sign-out, cross-account isolation, other file
-types and real email delivery were not validated in that run.
+visibility. A later check on 20 December signed the first customer out and
+used a second customer account: the first account's application was absent
+from its list, opening it returned 404, and requesting its document while a
+separate draft was active returned 404. This is a limited live isolation
+check, not exhaustive authorization testing. A disposable SQL browser test
+also verified recovery from a simulated lost submission response and a single
+submission, audit event and outbox entry. That failure was not injected into
+Azure. Other file types and real email delivery remain unvalidated live.
 This prototype is not approved for real customer data: MFA and recovery,
 privacy and retention controls, abuse prevention and malware scanning need
 separate production design and validation.

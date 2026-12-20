@@ -14,9 +14,10 @@ real customer data. Report vulnerabilities through the
   submission; the API accepts account assertions only from the authorized
   customer web workload. A fictional live journey exercised sign-in,
   automatic linking, submission, a PNG upload, staff review and correction on
-  20 December 2026. Cross-account isolation and failure recovery were not
-  validated in that run. See [ADR-0022](adr/0022-customer-account-journey.md)
-  for the scope and outstanding checks.
+  20 December 2026. A later check with a second customer tested application
+  and document isolation; failure recovery was tested only in an isolated
+  environment. See [ADR-0022](adr/0022-customer-account-journey.md) for the
+  scope and outstanding checks.
   Staff sign in through Entra and require the configured staff role; Mortgage
   API validates caller and delegated identity claims.
 - SQL and Blob use private endpoints and managed identities. Service Bus

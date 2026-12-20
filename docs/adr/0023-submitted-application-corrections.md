@@ -54,4 +54,5 @@ and financial correction, staff reassessment and confirmation, correction
 history, and customer-visible current details and review status. The
 original decision and product terms remained visible; the audit history
 showed one submission event. This does not validate real-lender behavior,
-cross-account isolation, failure recovery or every correction scenario.
+failure recovery or every correction scenario. A separate limited live
+cross-account check is described in [ADR-0022](0022-customer-account-journey.md).
