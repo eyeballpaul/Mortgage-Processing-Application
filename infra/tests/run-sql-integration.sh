@@ -2,13 +2,15 @@
 set -euo pipefail
 
 with_servicebus=false
-if [[ $# -gt 0 ]]; then
-  if [[ $# -ne 1 || "$1" != "--with-servicebus" ]]; then
-    echo "Usage: bash infra/tests/run-sql-integration.sh [--with-servicebus]" >&2
-    exit 2
-  fi
-  with_servicebus=true
-fi
+with_browser=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --with-servicebus) with_servicebus=true ;;
+    --with-browser) with_browser=true ;;
+    *) echo "Usage: bash infra/tests/run-sql-integration.sh [--with-servicebus] [--with-browser]" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 export MSSQL_SA_PASSWORD="SqlTest!$(openssl rand -hex 24)"
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
@@ -78,6 +80,14 @@ export MORTGAGE_TEST_SQL_CONNECTION="Server=127.0.0.1,$port;User ID=sa;Password=
 dotnet test --project PD.Mortgages.Tests/PD.Mortgages.Tests.csproj \
   --configuration Release --no-build --no-restore \
   --filter-trait "Category=SqlServer" --fail-skips on --zero-tests-policy strict
+
+if [[ "$with_browser" == "true" ]]; then
+  export E2E_SIMULATED_SQL=true
+  export E2E_SQL_CONNECTION="Server=127.0.0.1,$port;Database=mortgage_browser_test_$(openssl rand -hex 16);User ID=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+  dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj \
+    --configuration Release --no-build --no-restore \
+    --filter-trait 'Category=SqlBrowser' --fail-skips on --zero-tests-policy strict
+fi
 
 if [[ "$with_servicebus" == "true" ]]; then
   script_dir=$(cd "$(dirname "$0")" && pwd)

@@ -314,11 +314,14 @@ If PowerShell Preview is installed instead, use `pwsh-preview` in place of
 ### Automated customer-to-staff browser journey
 
 GitHub CI runs the customer-to-staff journey in headless Chromium using
-isolated loopback-only test hosts, simulated customer and staff identities,
-and in-memory storage. It checks that customer and staff download links return
-the uploaded fictional PDF unchanged. It needs no cloud credentials or test
-accounts and discards its fictional data when the test ends. It does not
-validate real Entra sign-in, MFA, SQL Server, or Azure services.
+isolated loopback-only test hosts and simulated customer and staff identities.
+One run uses in-memory storage; another uses a uniquely named database on a
+disposable SQL Server and temporary local document storage. Both check that
+customer and staff download links return the uploaded fictional PDF unchanged.
+The SQL run also checks the submitted application and outbox event in the
+database. The tests need no cloud credentials or test accounts and discard
+their fictional data when finished. They do not validate real Entra sign-in,
+MFA, Azure Blob Storage, or other Azure services.
 
 To run the same test locally after building the E2E project and installing
 Chromium as above:
@@ -330,6 +333,9 @@ E2E_SIMULATED_LOCAL=true dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.M
 The test hosts use a temporary self-signed certificate for their loopback web
 apps; certificate verification is disabled only for those test browsers. The
 simulated authentication exists only in the test project, not the deployed apps.
+To run the SQL-backed browser journey locally as well, use the disposable
+integration-test script described below; it requires Docker and the SQL Server
+license. Customer sessions and product data remain simulated in both runs.
 
 ### Interactive local customer-to-staff browser journey
 
@@ -380,6 +386,7 @@ GitHub CI runs SQL integration tests, including submission, notification
 storage, recovery, migration and fictional seed tests, and an additional
 publisher-to-worker test through the Service Bus emulator. These use a
 temporary SQL Server and a dedicated emulator queue, not Azure or real email.
+The same job runs the SQL-backed browser journey against that server.
 Both container images are pinned by digest. Their published host ports bind
 only to the runner's loopback interface, and the containers are removed after
 the run; the SQL password is generated for that run.
@@ -388,14 +395,17 @@ To run the same checks locally, start Docker and run:
 
 ```bash
 dotnet build PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --configuration Release
-bash infra/tests/run-sql-integration.sh --with-servicebus
+dotnet build tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --configuration Release
+pwsh tests/PD.Mortgages.E2E.Tests/bin/Release/net11.0/playwright.ps1 install chromium
+bash infra/tests/run-sql-integration.sh --with-servicebus --with-browser
 ```
 
 This accepts the [SQL Server license](https://go.microsoft.com/fwlink/?LinkId=746388)
 and [Service Bus emulator license](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt).
 It creates and removes disposable containers and their dedicated network.
-Omit `--with-servicebus` to run only the SQL tests and accept only the SQL
-Server license.
+Omit `--with-servicebus` to skip the emulator and accept only the SQL Server
+license; omit `--with-browser` to skip the SQL-backed browser journey. The
+browser journey only accepts a uniquely named database on IPv4 loopback.
 
 To run the tests against separately configured services instead, SQL tests
 require `MORTGAGE_TEST_SQL_CONNECTION` to point to a **disposable** SQL

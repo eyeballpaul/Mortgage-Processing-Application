@@ -129,8 +129,14 @@ jobs:
       - name: Build SQL integration tests
         run: dotnet build PD.Mortgages.Tests/PD.Mortgages.Tests.csproj --configuration Release
 
-      - name: Run SQL and Service Bus emulator integration tests
-        run: bash infra/tests/run-sql-integration.sh --with-servicebus
+      - name: Build SQL browser journey
+        run: dotnet build tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --configuration Release
+
+      - name: Install Chromium
+        run: pwsh tests/PD.Mortgages.E2E.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run SQL, browser and Service Bus emulator integration tests
+        run: bash infra/tests/run-sql-integration.sh --with-servicebus --with-browser
 
   build-images:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'

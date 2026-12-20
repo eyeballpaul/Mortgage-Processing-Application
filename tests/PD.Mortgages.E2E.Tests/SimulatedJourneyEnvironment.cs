@@ -8,6 +8,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -34,16 +36,17 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
     private readonly X509Certificate2 _certificate = CreateCertificate();
     private Uri _apiUrl = null!;
     private string _developmentKey = null!;
+    private string? _documentRoot;
 
     public Uri CustomerUrl { get; private set; } = null!;
     public Uri StaffUrl { get; private set; } = null!;
 
-    public static async Task<SimulatedJourneyEnvironment> StartAsync()
+    public static async Task<SimulatedJourneyEnvironment> StartAsync(string? sqlConnection = null)
     {
         var environment = new SimulatedJourneyEnvironment();
         try
         {
-            environment.Start();
+            environment.Start(sqlConnection);
             return environment;
         }
         catch
@@ -53,8 +56,21 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         }
     }
 
-    private void Start()
+    private void Start(string? sqlConnection)
     {
+        if (sqlConnection is not null)
+        {
+            var builder = new SqlConnectionStringBuilder(sqlConnection);
+            if (!Regex.IsMatch(builder.DataSource, @"^127\.0\.0\.1,[0-9]{1,5}$") ||
+                !Regex.IsMatch(builder.InitialCatalog, @"^mortgage_browser_test_[0-9a-f]{32}$") ||
+                !string.IsNullOrEmpty(builder.AttachDBFilename) ||
+                !string.IsNullOrEmpty(builder.FailoverPartner))
+            {
+                throw new InvalidOperationException("The SQL browser journey requires a uniquely named disposable database on IPv4 loopback.");
+            }
+            _documentRoot = Directory.CreateTempSubdirectory("mortgage-browser-").FullName;
+        }
+
         var tenant = Guid.NewGuid().ToString();
         var customer = Guid.NewGuid().ToString();
         var staff = Guid.NewGuid().ToString();
@@ -75,7 +91,10 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
             ["MortgageApi:DevelopmentKey"] = developmentKey,
             ["EligibilityService:BaseUrl"] = eligibilityUrl.AbsoluteUri,
             ["EligibilityService:ApiKey"] = developmentKey,
-            ["Persistence:Provider"] = "InMemory",
+            ["Persistence:Provider"] = sqlConnection is null ? "InMemory" : "SqlServer",
+            ["Persistence:RootPath"] = _documentRoot,
+            ["Persistence:RunMigrationsOnStartup"] = "true",
+            ["ConnectionStrings:mortgages"] = sqlConnection,
             ["DocumentStorage:Provider"] = "File",
             ["ProductService:UseMock"] = "true",
             ["PrototypeDemo:SeedMortgages"] = "false",
@@ -212,9 +231,17 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        for (var index = _hosts.Count - 1; index >= 0; index--)
-            await _hosts[index].DisposeAsync();
-        _certificate.Dispose();
+        try
+        {
+            for (var index = _hosts.Count - 1; index >= 0; index--)
+                await _hosts[index].DisposeAsync();
+        }
+        finally
+        {
+            _certificate.Dispose();
+            if (_documentRoot is not null && Directory.Exists(_documentRoot))
+                Directory.Delete(_documentRoot, recursive: true);
+        }
     }
 
     private static X509Certificate2 CreateCertificate()

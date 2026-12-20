@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using PD.Mortgages.Domain.Types.Enums;
+using PD.Mortgages.Infrastructure.Persistence;
+
 namespace PD.Mortgages.E2E.Tests;
 
 [CollectionDefinition("Isolated browser journey", DisableParallelization = true)]
@@ -11,6 +15,9 @@ public sealed class LocalCustomerStaffJourneyTests
 
     public static bool SimulatedEnabled =>
         string.Equals(Environment.GetEnvironmentVariable("E2E_SIMULATED_LOCAL"), "true", StringComparison.OrdinalIgnoreCase);
+
+    public static bool SimulatedSqlEnabled =>
+        string.Equals(Environment.GetEnvironmentVariable("E2E_SIMULATED_SQL"), "true", StringComparison.OrdinalIgnoreCase);
 
     [Fact(SkipUnless = nameof(InteractiveEnabled), Skip = "Set E2E_INTERACTIVE_LOCAL=true to run the interactive localhost journey.")]
     public async Task CustomerSubmitsDocumentAndStaffVerifiesIt()
@@ -28,7 +35,38 @@ public sealed class LocalCustomerStaffJourneyTests
         await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true);
     }
 
-    private static async Task RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
+    [Fact(SkipUnless = nameof(SimulatedSqlEnabled), Skip = "Set E2E_SIMULATED_SQL=true to run the disposable SQL browser journey.")]
+    [Trait("Category", "SqlBrowser")]
+    public async Task SqlCustomerSubmitsDocumentAndStaffVerifiesIt()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("E2E_SQL_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString), "E2E_SQL_CONNECTION must point to a disposable local SQL database.");
+        await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString);
+        await environment.VerifyStaffAuthorizationAsync();
+        var documentName = await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true);
+
+        var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connectionString).Options;
+        await using var database = new MortgageDbContext(options);
+        var application = Assert.Single(await database.Applications.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ApplicationStatus.Submitted, application.Status);
+        Assert.Contains(documentName, application.SnapshotJson);
+        Assert.Single(await database.SubmissionOutbox.Where(entry => entry.ApplicationId == application.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [Trait("Category", "SqlBrowser")]
+    [InlineData("Server=sql.example.invalid,1433;Database=mortgage_browser_test_0123456789abcdef0123456789abcdef")]
+    [InlineData("Server=127.0.0.1,1433;Database=master")]
+    public async Task SqlBrowserJourneyRejectsUnsafeDatabases(string connectionString)
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString);
+        });
+    }
+
+    private static async Task<string> RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var documentName = $"fictional-income-{suffix}.pdf";
@@ -129,6 +167,7 @@ public sealed class LocalCustomerStaffJourneyTests
         await customer.ReloadAsync();
         await Assertions.Expect(customer.GetByText("Proof of income: Reviewed and verified", new() { Exact = true }))
             .ToBeVisibleAsync();
+        return documentName;
     }
 
     private static async Task ContinueAsync(IPage page) =>
