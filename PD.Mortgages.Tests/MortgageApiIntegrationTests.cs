@@ -145,6 +145,40 @@ public sealed class MortgageApiIntegrationTests : IClassFixture<MortgageApiInteg
     }
 
     [Fact]
+    public async Task CorrectionEndpointsRequireStaffAndCompleteVersionedRequests()
+    {
+        using var ownerHttp = factory.Customer(Guid.NewGuid());
+        using var staffHttp = factory.Staff();
+        var staff = new MortgageApiClient(staffHttp, new ExistingHeadersCredentials());
+        var application = await staff.CreateForStaffAsync(TestContext.Current.CancellationToken);
+        var url = $"/api/v1/mortgages/staff/{application.Id}/corrections";
+        var body = new
+        {
+            values = new { firstName = "Jane", lastName = "Doe", email = "jane@example.com", phoneNumber = "07123456789",
+                propertyValue = 300000, deposit = 30000, annualIncome = 100000, monthlyCommitments = 1000, employmentType = "Employed" },
+            reason = "Corrected details"
+        };
+        Assert.Equal(HttpStatusCode.Forbidden, (await ownerHttp.GetAsync(url, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ownerHttp.PostAsJsonAsync(url, body, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ownerHttp.PostAsync($"{url}/reassess", null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ownerHttp.PostAsync($"{url}/confirm-review", null, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await staffHttp.PostAsJsonAsync(url, body, TestContext.Current.CancellationToken)).StatusCode);
+        staffHttp.DefaultRequestHeaders.Add("X-Expected-Version", application.Version.ToString());
+        var incomplete = new
+        {
+            values = new { firstName = "Jane", lastName = "Doe", email = "jane@example.com", phoneNumber = "07123456789",
+                propertyValue = 300000, annualIncome = 100000, monthlyCommitments = 1000, employmentType = "Employed" },
+            reason = "Corrected details"
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await staffHttp.PostAsJsonAsync(url, incomplete, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await staffHttp.PostAsJsonAsync(url, body, TestContext.Current.CancellationToken)).StatusCode);
+        var owner = new MortgageApiClient(ownerHttp, new ExistingHeadersCredentials());
+        var customerDraft = await owner.CreateAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await staffHttp.GetAsync(
+            $"/api/v1/mortgages/staff/{customerDraft.Id}/corrections", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task DocumentReviewsAreStaffOnlyAndUseApplicationVersion()
     {
         using var ownerHttp = factory.Customer(Guid.NewGuid());

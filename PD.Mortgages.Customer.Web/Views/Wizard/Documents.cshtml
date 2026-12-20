@@ -7,6 +7,25 @@
     <p class="eyebrow">Your documents</p>
     <h1>Add any supporting documents</h1>
     <p class="text-secondary">Your application is submitted. You can upload documents now or return later. We accept PDF, PNG and JPEG files up to 5 MB each, with a limit of 10 files or 25 MB total.</p>
+    @if (Model.LastCorrectedAt is { } correctedAt)
+    {
+        <div class="alert alert-info" role="status">
+            Our team corrected your application details on @correctedAt.ToLocalTime().ToString("d MMM yyyy").
+            @if (Model.FinancialCorrectionReviewRequired) { <span>The updated financial details are awaiting review.</span> }
+            else if (Model.FinancialCorrectionFollowUpRequired) { <span>The review of your updated details requires further follow-up.</span> }
+        </div>
+        <h2 class="h5">Current application details</h2>
+        <dl class="summary-list">
+            <dt>Name</dt><dd>@Model.FirstName @Model.LastName</dd>
+            <dt>Email</dt><dd>@Model.Email</dd>
+            <dt>Phone</dt><dd>@Model.PhoneNumber</dd>
+            <dt>Property value</dt><dd>@Model.PropertyValue?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+            <dt>Deposit</dt><dd>@Model.Deposit?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+            <dt>Annual income</dt><dd>@Model.AnnualIncome?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+            <dt>Monthly commitments</dt><dd>@Model.MonthlyCommitments?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+            <dt>Employment</dt><dd>@Model.EmploymentType?.GetDisplayName()</dd>
+        </dl>
+    }
     <div class="notice-box mb-4">
         <strong>Demo storage information</strong>
         <p class="mb-0">Files use the configured demo storage and are kept separately from application and audit records. Do not upload real personal or financial documents.</p>

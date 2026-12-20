@@ -116,7 +116,12 @@ public static class MortgageContractMapper
             IsVerified = document.IsVerified
         }).ToList(), value.CreatedByEmployeeId, value.Version,
         value.SelectedProduct is { } product ? ToContract(product) : null)
-        { CreatedByEmployeeName = value.CreatedByEmployeeName };
+        {
+            CreatedByEmployeeName = value.CreatedByEmployeeName,
+            LastCorrectedAt = value.LastCorrectedAt,
+            FinancialCorrectionReviewRequired = value.FinancialCorrectionReviewRequired,
+            FinancialCorrectionFollowUpRequired = value.FinancialCorrectionFollowUpRequired
+        };
 
     public static MortgageApplicationDto ToApplication(ApplicationResponse value) => new(
         value.Id, value.CreatedAtUtc, value.UpdatedAtUtc, ToApplication(value.Status), value.FirstName, value.LastName,
@@ -132,7 +137,64 @@ public static class MortgageContractMapper
             IsVerified = document.IsVerified
         }).ToList(), value.CreatedByEmployeeId, value.Version,
         value.SelectedProduct is { } product ? ToApplication(product) : null)
-        { CreatedByEmployeeName = value.CreatedByEmployeeName };
+        {
+            CreatedByEmployeeName = value.CreatedByEmployeeName,
+            LastCorrectedAt = value.LastCorrectedAt,
+            FinancialCorrectionReviewRequired = value.FinancialCorrectionReviewRequired,
+            FinancialCorrectionFollowUpRequired = value.FinancialCorrectionFollowUpRequired
+        };
+
+    public static CorrectionValuesContract ToContract(ApplicationCorrectionValuesDto value) => new(
+        value.FirstName, value.LastName, value.Email, value.PhoneNumber, value.PropertyValue, value.Deposit,
+        value.AnnualIncome, value.MonthlyCommitments, ToContract(value.EmploymentType));
+
+    public static ApplicationCorrectionValuesDto ToApplication(CorrectionValuesContract value) => new(
+        value.FirstName, value.LastName, value.Email, value.PhoneNumber, value.PropertyValue, value.Deposit,
+        value.AnnualIncome, value.MonthlyCommitments, ToApplication(value.EmploymentType));
+
+    public static ApplicationCorrectionHistoryResponse ToContract(ApplicationCorrectionHistoryDto value) => new(
+        value.Version,
+        value.Corrections.Select(correction => new ApplicationCorrectionResponse(correction.Id, correction.CorrectedAt,
+            correction.StaffId, correction.StaffName, correction.Reason, ToContract(correction.Before),
+            ToContract(correction.After), correction.FinancialDetailsChanged)).ToList(),
+        value.FinancialReviewRequired,
+        value.FinancialReview is { } review ? new FinancialCorrectionReviewResponse(review.CorrectionId,
+            new DecisionResponse(ToContract(review.Decision.Outcome), review.Decision.RequestedLoanAmount,
+                review.Decision.IndicativeMaximumBorrowing, review.Decision.AssessedAtUtc),
+            review.ProductEligible, review.CurrentProduct is null ? null : ToContract(review.CurrentProduct),
+            review.AssessedAt, review.AssessedBy, review.AssessedByName, review.ConfirmedAt,
+            review.ConfirmedBy, review.ConfirmedByName) : null)
+    {
+        PreviousFinancialReviews = value.PreviousFinancialReviews.Select(ToReviewContract).ToList()
+    };
+
+    public static ApplicationCorrectionHistoryDto ToApplication(ApplicationCorrectionHistoryResponse value) => new(
+        value.Version,
+        value.Corrections.Select(correction => new ApplicationCorrectionDto(correction.Id, correction.CorrectedAt,
+            correction.StaffId, correction.StaffName, correction.Reason, ToApplication(correction.Before),
+            ToApplication(correction.After), correction.FinancialDetailsChanged)).ToList(),
+        value.FinancialReviewRequired,
+        value.FinancialReview is { } review ? new FinancialCorrectionReviewDto(review.CorrectionId,
+            new DecisionInPrincipleDto(ToApplication(review.Decision.Outcome), review.Decision.RequestedLoanAmount,
+                review.Decision.IndicativeMaximumBorrowing, review.Decision.AssessedAtUtc),
+            review.ProductEligible, review.CurrentProduct is null ? null : ToApplication(review.CurrentProduct),
+            review.AssessedAt, review.AssessedBy, review.AssessedByName, review.ConfirmedAt,
+            review.ConfirmedBy, review.ConfirmedByName) : null)
+    {
+        PreviousFinancialReviews = value.PreviousFinancialReviews.Select(ToReviewApplication).ToList()
+    };
+
+    private static FinancialCorrectionReviewResponse ToReviewContract(FinancialCorrectionReviewDto review) => new(
+        review.CorrectionId, new DecisionResponse(ToContract(review.Decision.Outcome), review.Decision.RequestedLoanAmount,
+            review.Decision.IndicativeMaximumBorrowing, review.Decision.AssessedAtUtc),
+        review.ProductEligible, review.CurrentProduct is null ? null : ToContract(review.CurrentProduct),
+        review.AssessedAt, review.AssessedBy, review.AssessedByName, review.ConfirmedAt, review.ConfirmedBy, review.ConfirmedByName);
+
+    private static FinancialCorrectionReviewDto ToReviewApplication(FinancialCorrectionReviewResponse review) => new(
+        review.CorrectionId, new DecisionInPrincipleDto(ToApplication(review.Decision.Outcome), review.Decision.RequestedLoanAmount,
+            review.Decision.IndicativeMaximumBorrowing, review.Decision.AssessedAtUtc),
+        review.ProductEligible, review.CurrentProduct is null ? null : ToApplication(review.CurrentProduct),
+        review.AssessedAt, review.AssessedBy, review.AssessedByName, review.ConfirmedAt, review.ConfirmedBy, review.ConfirmedByName);
 
     public static ApplicationPageResponse ToContract(MortgageApplicationSearchPageDto value) => new(
         value.Applications.Select(ToContract).ToList(), value.TotalCount, value.Page, value.PageSize);

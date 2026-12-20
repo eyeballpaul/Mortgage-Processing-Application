@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
+using PD.Mortgages.Application.Models;
 using PD.Mortgages.Application.Security;
 using PD.Mortgages.Application.Services;
 using PD.Mortgages.Domain.Entities;
@@ -14,6 +15,158 @@ namespace PD.Mortgages.Tests;
 
 public sealed class StaffApplicationServiceTests
 {
+    [Fact]
+    public async Task SubmittedCorrectionsPreserveSubmissionAndRequireConfirmedFinancialReview()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = SubmittedApplication();
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var staff = new TestApplicationActor("staff-42", true, true) { DisplayName = "Alex Example" };
+        var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
+        var corrections = new MortgageCorrectionService(repository, repository.AuditRepository, staff, new TestEligibilityClient(), catalog);
+        var before = (await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken)).Version;
+        var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456789",
+            300_000, 30_000, 100_000, 1_000, EmploymentType.Employed);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => corrections.CorrectAsync(application.Id, values with { PhoneNumber = "07123456780" }, " ",
+            before, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => corrections.CorrectAsync(application.Id, values, "No changes",
+            before, TestContext.Current.CancellationToken));
+        await corrections.CorrectAsync(application.Id, values with { PhoneNumber = "07123456780" }, "Corrected phone",
+            before, TestContext.Current.CancellationToken);
+        var contact = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        var entry = Assert.Single(contact.Corrections);
+        Assert.Equal("07123456789", entry.Before.PhoneNumber);
+        Assert.Equal("07123456780", entry.After.PhoneNumber);
+        Assert.Equal("Corrected phone", entry.Reason);
+        Assert.Equal("Alex Example", entry.StaffName);
+        Assert.False(contact.FinancialReviewRequired);
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() => corrections.CorrectAsync(application.Id, values with { Deposit = 40_000 }, "Stale",
+            before, TestContext.Current.CancellationToken));
+
+        await corrections.CorrectAsync(application.Id, values with { PhoneNumber = "07123456780", AnnualIncome = 90_000 },
+            "Corrected income", contact.Version, TestContext.Current.CancellationToken);
+        var pending = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.True(pending.FinancialReviewRequired);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => corrections.ConfirmReviewAsync(application.Id, pending.Version, TestContext.Current.CancellationToken));
+        await corrections.ReassessAsync(application.Id, pending.Version, TestContext.Current.CancellationToken);
+        var reviewed = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.True(reviewed.FinancialReviewRequired);
+        Assert.NotNull(reviewed.FinancialReview);
+        Assert.Null(reviewed.FinancialReview.ConfirmedAt);
+        await corrections.ConfirmReviewAsync(application.Id, reviewed.Version, TestContext.Current.CancellationToken);
+        var confirmed = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.False(confirmed.FinancialReviewRequired);
+        Assert.NotNull(confirmed.FinancialReview!.ConfirmedAt);
+        var stored = (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!;
+        Assert.Equal(ApplicationStatus.Submitted, stored.Status);
+        Assert.Equal(application.UpdatedAtUtc, stored.UpdatedAtUtc);
+        Assert.Equal(application.SubmissionKey, stored.SubmissionKey);
+        Assert.Equal(application.SubmissionExpectedVersion, stored.SubmissionExpectedVersion);
+        Assert.Equal(application.DecisionInPrinciple, stored.DecisionInPrinciple);
+        Assert.Equal(application.SelectedProduct, stored.SelectedProduct);
+        Assert.Equal(application.CreditCheckConsent, stored.CreditCheckConsent);
+        Assert.True(stored.FinancialReviewFollowUpRequired);
+        var audit = await repository.AuditRepository.GetPageAsync(application.Id, 1, 25, TestContext.Current.CancellationToken);
+        Assert.Contains(audit.Events, item => item.Action == "Submitted details corrected: annual income");
+        Assert.Contains(audit.Events, item => item.Action == "Financial correction review confirmed");
+
+        await corrections.CorrectAsync(application.Id, values with { PhoneNumber = "07123456780", AnnualIncome = 80_000 },
+            "Corrected again", confirmed.Version, TestContext.Current.CancellationToken);
+        var afterSecondCorrection = (await repository.GetByIdAsync(application.Id, TestContext.Current.CancellationToken))!;
+        Assert.Single(afterSecondCorrection.PreviousFinancialReviews);
+        Assert.True(afterSecondCorrection.FinancialReviewRequired);
+        Assert.Null(afterSecondCorrection.FinancialReview);
+        await Assert.ThrowsAsync<MortgageConcurrencyException>(() =>
+            corrections.ConfirmReviewAsync(application.Id, reviewed.Version, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            corrections.ConfirmReviewAsync(application.Id, afterSecondCorrection.Version, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SubmittedCorrectionAssessmentOutageLeavesReviewPending()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = SubmittedApplication();
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var staff = new TestApplicationActor("staff-42", true, true);
+        var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
+        var corrections = new MortgageCorrectionService(repository, repository.AuditRepository, staff,
+            new UnavailableCorrectionEligibilityClient(), catalog);
+        var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456789",
+            300_000, 30_000, 90_000, 1_000, EmploymentType.Employed);
+        await corrections.CorrectAsync(application.Id, values, "Corrected income", application.Version, TestContext.Current.CancellationToken);
+        var pending = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<EligibilityUnavailableException>(() =>
+            corrections.ReassessAsync(application.Id, pending.Version, TestContext.Current.CancellationToken));
+        var unchanged = await corrections.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(pending.Version, unchanged.Version);
+        Assert.True(unchanged.FinancialReviewRequired);
+        Assert.Null(unchanged.FinancialReview);
+    }
+
+    private sealed class UnavailableCorrectionEligibilityClient : IEligibilityClient
+    {
+        public Task<DecisionInPrincipleResult> AssessAsync(decimal propertyValue, decimal deposit, decimal annualIncome,
+            bool creditCheckConsent, CancellationToken cancellationToken) => throw new EligibilityUnavailableException();
+    }
+
+    [Fact]
+    public void FinancialCorrectionFollowUpReflectsReviewAndCurrentProduct()
+    {
+        var application = SubmittedApplication(creditCheckConsent: true);
+        var values = new ApplicationCorrectionValues("Jane", "Doe", "jane@example.com", "07123456789",
+            300_000, 30_000, 90_000, 1_000, EmploymentType.Employed);
+        application.CorrectSubmittedDetails(values, "Corrected income", "staff-42", null);
+        var decision = new DecisionInPrincipleResult(DecisionInPrincipleOutcome.WithinIndicativeRange,
+            270_000, 405_000, DateTime.UtcNow, "1");
+        application.RecordFinancialCorrectionReview(decision, true, application.SelectedProduct, "staff-42", null);
+        application.ConfirmFinancialCorrectionReview("staff-42", null);
+        Assert.False(application.FinancialReviewFollowUpRequired);
+
+        application.CorrectSubmittedDetails(values with { AnnualIncome = 80_000 }, "Corrected again", "staff-42", null);
+        application.RecordFinancialCorrectionReview(decision, false, null, "staff-42", null);
+        application.ConfirmFinancialCorrectionReview("staff-42", null);
+        Assert.True(application.FinancialReviewFollowUpRequired);
+    }
+
+    [Fact]
+    public async Task SubmittedCorrectionOperationsRejectCustomersAndDrafts()
+    {
+        var repository = new InMemoryMortgageApplicationRepository();
+        var application = SubmittedApplication();
+        await repository.AddAsync(application, TestContext.Current.CancellationToken);
+        var catalog = new MockProductCatalogClient(new LocalProductCatalogFallback());
+        var customer = new MortgageCorrectionService(repository, repository.AuditRepository,
+            new TestApplicationActor("customer", true, false), new TestEligibilityClient(), catalog);
+        var values = new ApplicationCorrectionValuesDto("Jane", "Doe", "jane@example.com", "07123456780",
+            300_000, 30_000, 100_000, 1_000, EmploymentType.Employed);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customer.GetCorrectionsAsync(application.Id, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customer.CorrectAsync(application.Id, values, "Correct", application.Version, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customer.ReassessAsync(application.Id, application.Version, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => customer.ConfirmReviewAsync(application.Id, application.Version, TestContext.Current.CancellationToken));
+        var draft = MortgageApplication.CreateForEmployee("staff-42");
+        await repository.AddAsync(draft, TestContext.Current.CancellationToken);
+        var staff = new MortgageCorrectionService(repository, repository.AuditRepository,
+            new TestApplicationActor("staff-42", true, true), new TestEligibilityClient(), catalog);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => staff.CorrectAsync(draft.Id, values, "Correct", draft.Version, TestContext.Current.CancellationToken));
+    }
+
+    private static MortgageApplication SubmittedApplication(bool creditCheckConsent = false)
+    {
+        var application = MortgageApplication.CreateForEmployee("staff-42");
+        application.UpdateApplicant("Jane", "Doe", "jane@example.com", "07123456789");
+        application.UpdateQualification(300_000, 30_000);
+        application.UpdateFinances(100_000, 1_000, EmploymentType.Employed);
+        application.RecordConsents(creditCheckConsent, "test-terms", "staff-42");
+        application.RecordIndicativeDecision(creditCheckConsent
+            ? new(DecisionInPrincipleOutcome.WithinIndicativeRange, 270_000, 450_000, DateTime.UtcNow, "1")
+            : new(DecisionInPrincipleOutcome.CreditCheckNotSelected, 270_000, null, DateTime.UtcNow, "1"));
+        application.SelectProduct("fixed-2", new("fixed-2", "Fixed", 4, 0, 4, 2, 90, "original"));
+        application.Submit(Guid.NewGuid());
+        return application;
+    }
+
     [Fact]
     public async Task StaffNamesAndApplicationReferencesSurvivePersistenceAndTransport()
     {

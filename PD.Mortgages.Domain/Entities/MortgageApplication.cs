@@ -8,6 +8,8 @@ public sealed class MortgageApplication
     private readonly List<MortgageDocument> _documents = [];
     private readonly List<MortgageApplicationAuditEntry> _auditTrail = [];
     private readonly List<CustomerConsent> _consentHistory = [];
+    private readonly List<ApplicationCorrection> _corrections = [];
+    private readonly List<FinancialCorrectionReview> _previousFinancialReviews = [];
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public long Version { get; private set; }
@@ -36,6 +38,120 @@ public sealed class MortgageApplication
     public IReadOnlyCollection<MortgageDocument> Documents => _documents.AsReadOnly();
     public IReadOnlyCollection<MortgageApplicationAuditEntry> AuditTrail => _auditTrail.AsReadOnly();
     public IReadOnlyCollection<CustomerConsent> ConsentHistory => _consentHistory.AsReadOnly();
+    public IReadOnlyCollection<ApplicationCorrection> Corrections => _corrections.AsReadOnly();
+    public bool FinancialReviewRequired { get; private set; }
+    public FinancialCorrectionReview? FinancialReview { get; private set; }
+    public IReadOnlyCollection<FinancialCorrectionReview> PreviousFinancialReviews => _previousFinancialReviews.AsReadOnly();
+    public bool FinancialReviewFollowUpRequired => !FinancialReviewRequired && FinancialReview is { ConfirmedAtUtc: not null } review &&
+        (!review.ProductEligible || review.Decision.Outcome != DecisionInPrincipleOutcome.WithinIndicativeRange ||
+         review.CurrentProduct != SelectedProduct);
+
+    public void RestoreCorrections(
+        IEnumerable<ApplicationCorrection> corrections, bool financialReviewRequired, FinancialCorrectionReview? financialReview,
+        IEnumerable<FinancialCorrectionReview> previousFinancialReviews)
+    {
+        if (_corrections.Count != 0 || _previousFinancialReviews.Count != 0 || FinancialReviewRequired || FinancialReview is not null)
+            throw new InvalidOperationException("Correction history has already been restored.");
+        _corrections.AddRange(corrections);
+        _previousFinancialReviews.AddRange(previousFinancialReviews);
+        FinancialReviewRequired = financialReviewRequired;
+        FinancialReview = financialReview;
+    }
+
+    public void CorrectSubmittedDetails(ApplicationCorrectionValues values, string reason, string staffId, string? staffName)
+    {
+        EnsureSubmittedForCorrection();
+        ArgumentNullException.ThrowIfNull(values);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+            throw new ArgumentException("Enter a reason for the correction, up to 500 characters.", nameof(reason));
+        if (string.IsNullOrWhiteSpace(staffId))
+            throw new ArgumentException("A staff identity is required.", nameof(staffId));
+        ValidateApplicant(values.FirstName, values.LastName, values.Email, values.PhoneNumber);
+        if (values.PropertyValue is < 50_000 or > 5_000_000 || values.Deposit < 0 ||
+            values.Deposit >= values.PropertyValue || values.AnnualIncome is < 10_000 or > 10_000_000 ||
+            values.MonthlyCommitments is < 0 or > 100_000 || !Enum.IsDefined(values.EmploymentType))
+            throw new ArgumentException("Enter valid property and financial details.", nameof(values));
+
+        var before = CurrentCorrectionValues();
+        var after = values with
+        {
+            FirstName = values.FirstName.Trim(), LastName = values.LastName.Trim(),
+            Email = values.Email.Trim(), PhoneNumber = values.PhoneNumber.Trim()
+        };
+        if (before == after)
+            throw new ArgumentException("Change at least one detail before saving.", nameof(values));
+        var financialChange = before.PropertyValue != after.PropertyValue || before.Deposit != after.Deposit ||
+            before.AnnualIncome != after.AnnualIncome || before.MonthlyCommitments != after.MonthlyCommitments ||
+            before.EmploymentType != after.EmploymentType;
+        _corrections.Add(new ApplicationCorrection(Guid.NewGuid(), DateTime.UtcNow, staffId, staffName,
+            reason.Trim(), before, after, financialChange));
+        FirstName = after.FirstName;
+        LastName = after.LastName;
+        Email = after.Email;
+        PhoneNumber = after.PhoneNumber;
+        PropertyValue = after.PropertyValue;
+        Deposit = after.Deposit;
+        AnnualIncome = after.AnnualIncome;
+        MonthlyCommitments = after.MonthlyCommitments;
+        EmploymentType = after.EmploymentType;
+        if (financialChange)
+        {
+            FinancialReviewRequired = true;
+            if (FinancialReview is not null) _previousFinancialReviews.Add(FinancialReview);
+            FinancialReview = null;
+        }
+        Version++;
+    }
+
+    public void RecordFinancialCorrectionReview(DecisionInPrincipleResult decision, bool productEligible,
+        SelectedMortgageProductSnapshot? currentProduct, string staffId, string? staffName)
+    {
+        EnsureSubmittedForCorrection();
+        if (!FinancialReviewRequired || _corrections.LastOrDefault(correction => correction.FinancialDetailsChanged) is not { } correction)
+            throw new InvalidOperationException("There is no financial correction requiring review.");
+        if (string.IsNullOrWhiteSpace(staffId))
+            throw new ArgumentException("A staff identity is required.", nameof(staffId));
+        ArgumentNullException.ThrowIfNull(decision);
+        var values = CurrentCorrectionValues();
+        if (decision.RequestedLoanAmount != values.PropertyValue - values.Deposit ||
+            string.IsNullOrWhiteSpace(decision.RuleVersion) || !Enum.IsDefined(decision.Outcome) ||
+            (CreditCheckConsent
+                ? decision.Outcome == DecisionInPrincipleOutcome.CreditCheckNotSelected || decision.IndicativeMaximumBorrowing is null or < 0
+                : decision.Outcome != DecisionInPrincipleOutcome.CreditCheckNotSelected || decision.IndicativeMaximumBorrowing is not null) ||
+            productEligible != (currentProduct is not null) ||
+            (currentProduct is not null && currentProduct.Id != SelectedProductId))
+            throw new ArgumentException("The review does not match the corrected application.", nameof(decision));
+
+        if (FinancialReview is not null) _previousFinancialReviews.Add(FinancialReview);
+        FinancialReview = new FinancialCorrectionReview(correction.Id, decision, productEligible, currentProduct,
+            DateTime.UtcNow, staffId, staffName);
+        Version++;
+    }
+
+    public void ConfirmFinancialCorrectionReview(string staffId, string? staffName)
+    {
+        EnsureSubmittedForCorrection();
+        if (!FinancialReviewRequired || FinancialReview is null || FinancialReview.ConfirmedAtUtc is not null)
+            throw new InvalidOperationException("Run the financial review before confirming it.");
+        if (string.IsNullOrWhiteSpace(staffId))
+            throw new ArgumentException("A staff identity is required.", nameof(staffId));
+        FinancialReview = FinancialReview with { ConfirmedAtUtc = DateTime.UtcNow, ConfirmedBy = staffId, ConfirmedByName = staffName };
+        FinancialReviewRequired = false;
+        Version++;
+    }
+
+    private ApplicationCorrectionValues CurrentCorrectionValues() =>
+        FirstName is not null && LastName is not null && Email is not null && PhoneNumber is not null &&
+        PropertyValue is { } property && Deposit is { } deposit && AnnualIncome is { } income &&
+        MonthlyCommitments is { } commitments && EmploymentType is { } employment
+            ? new(FirstName, LastName, Email, PhoneNumber, property, deposit, income, commitments, employment)
+            : throw new InvalidOperationException("The submitted application has incomplete details.");
+
+    private void EnsureSubmittedForCorrection()
+    {
+        if (Status is not (ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation))
+            throw new InvalidOperationException("Only submitted applications awaiting review can be corrected.");
+    }
 
     public static MortgageApplication Rehydrate(
         Guid id,

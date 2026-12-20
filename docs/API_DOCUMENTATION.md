@@ -46,6 +46,10 @@ for complete response and authorization details.
 | `GET /staff/{id}` | Read as staff |
 | `GET /staff` | Staff search; accepts `search`, `status`, `page`, `pageSize` |
 | `GET /staff/{id}/audit` | Staff audit history; accepts `page`, `pageSize` |
+| `GET /staff/{id}/corrections` | Staff-only correction and financial review history |
+| `POST /staff/{id}/corrections` | Correct submitted details with a reason; staff only |
+| `POST /staff/{id}/corrections/reassess` | Run an indicative assessment and product check after a financial correction; staff only |
+| `POST /staff/{id}/corrections/confirm-review` | Confirm review of the latest assessment; staff only |
 | `DELETE /{id}` | Delete a draft |
 | `PUT /{id}/applicant` | Save `firstName`, `lastName`, `email`, `phoneNumber` |
 | `PUT /{id}/qualification` | Save `propertyValue` and `deposit` |
@@ -92,6 +96,11 @@ staff-only, can consume the F0 analysis allowance and returns `204` when the
 suggestion has been saved. Staff must inspect and verify suggestions. See the
 [Document Intelligence operations page](components/infrastructure/document-intelligence.md)
 for data handling and prototype limitations.
+
+Correction mutations also require `X-Expected-Version`. Correction requests
+must include every editable value and a reason; consent and product selection
+are excluded. The customer response exposes only correction date and review
+flags, not staff correction history. See the [staff correction workflow](components/apps/staff-web.md#correcting-submitted-details).
 
 For example, after authentication and draft creation, a qualification update
 has this shape:

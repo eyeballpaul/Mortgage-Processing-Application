@@ -1,0 +1,145 @@
+@model StaffCorrectionViewModel
+@{
+    ViewData["Title"] = "Correct submitted details";
+}
+<div class="section-topline">
+    <div>
+        <p class="eyebrow">Application @ApplicationReference.Format(Model.Id)</p>
+        <h1>Correct submitted details</h1>
+    </div>
+    <a class="btn btn-outline-secondary" asp-controller="Applications" asp-action="Edit" asp-route-id="@Model.Id">Back to application</a>
+</div>
+<div class="wide-card staff-editor-card">
+    <p>The original submission and each correction are retained. The customer will see that details were corrected.</p>
+    <p>Changes to property or finances require a fresh indicative assessment and product review. Consent and the product selected at submission cannot be changed here.</p>
+    <p>Changing an email address here does not change the customer's sign-in account.</p>
+    <form asp-action="Save" asp-route-id="@Model.Id" method="post">
+        <input asp-for="Id" type="hidden" />
+        <input asp-for="ExpectedVersion" type="hidden" />
+        <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
+        <h2>Applicant details</h2>
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="FirstName" class="form-label"></label><input asp-for="FirstName" class="form-control" /><span asp-validation-for="FirstName" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="LastName" class="form-label"></label><input asp-for="LastName" class="form-control" /><span asp-validation-for="LastName" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" /><span asp-validation-for="Email" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="PhoneNumber" class="form-label"></label><input asp-for="PhoneNumber" class="form-control" /><span asp-validation-for="PhoneNumber" class="field-validation"></span></div>
+        </div>
+        <h2 class="mt-4">Property and finances</h2>
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="PropertyValue" class="form-label"></label><input asp-for="PropertyValue" class="form-control" /><span asp-validation-for="PropertyValue" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="Deposit" class="form-label"></label><input asp-for="Deposit" class="form-control" /><span asp-validation-for="Deposit" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="AnnualIncome" class="form-label"></label><input asp-for="AnnualIncome" class="form-control" /><span asp-validation-for="AnnualIncome" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="MonthlyCommitments" class="form-label"></label><input asp-for="MonthlyCommitments" class="form-control" /><span asp-validation-for="MonthlyCommitments" class="field-validation"></span></div>
+            <div class="col-md-6"><label asp-for="EmploymentType" class="form-label"></label><select asp-for="EmploymentType" asp-items="Html.GetEnumSelectList<EmploymentType>()" class="form-select"><option value="">Choose employment status</option></select><span asp-validation-for="EmploymentType" class="field-validation"></span></div>
+        </div>
+        <div class="mt-4">
+            <label asp-for="Reason" class="form-label"></label>
+            <textarea asp-for="Reason" class="form-control" rows="3" maxlength="500"></textarea>
+            <span asp-validation-for="Reason" class="field-validation"></span>
+        </div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Save correction</button></div>
+    </form>
+
+    <section class="staff-form-section" aria-labelledby="financial-review-heading">
+        <h2 id="financial-review-heading">Financial correction review</h2>
+        @if (Model.History.FinancialReviewRequired)
+        {
+            <div class="alert alert-warning" role="status">Financial details changed. Review is required; the original decision and product terms remain historical.</div>
+            <form asp-action="Reassess" asp-route-id="@Model.Id" method="post">
+                <input type="hidden" name="expectedVersion" value="@Model.History.Version" />
+                <button class="btn btn-outline-primary" type="submit">Run fresh assessment and product check</button>
+            </form>
+        }
+        else if (Model.History.FinancialReview is null)
+        {
+            <p>No financial correction needs review.</p>
+        }
+        @if (Model.History.FinancialReview is { } review)
+        {
+            <p>Assessed @review.AssessedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm") by @StaffActorDisplay.Format(review.AssessedBy, review.AssessedByName, User).</p>
+            <dl class="summary-list">
+                <dt>Indicative decision</dt><dd>@review.Decision.Outcome.GetDisplayName()</dd>
+                <dt>Requested loan</dt><dd>@review.Decision.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+                <dt>Indicative maximum</dt><dd>@(review.Decision.IndicativeMaximumBorrowing?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) ?? "Not assessed")</dd>
+                <dt>Submitted product</dt><dd>@(review.ProductEligible ? "Currently eligible" : "No longer eligible or available — follow up required")</dd>
+            </dl>
+            @if (review.CurrentProduct is { } currentProduct && currentProduct != Model.Application.SelectedProduct)
+            {
+                <p class="alert alert-warning">Current product details or catalog version differ from those recorded at submission. Review them before proceeding; the original terms have not been changed.</p>
+                <p>Current terms: @currentProduct.Name, @currentProduct.InterestRate.ToString("0.00")% interest, @currentProduct.Aprc.ToString("0.00")% APRC, @currentProduct.Fee.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) fee, @currentProduct.FixedTermYears year(s), maximum LTV @currentProduct.MaximumLoanToValue%.</p>
+            }
+            @if (review.ConfirmedAt is null)
+            {
+                <form asp-action="Confirm" asp-route-id="@Model.Id" method="post">
+                    <input type="hidden" name="expectedVersion" value="@Model.History.Version" />
+                    <button class="btn btn-primary" type="submit">Confirm I reviewed this result</button>
+                </form>
+            }
+            else
+            {
+                <p>Review confirmed @review.ConfirmedAt.Value.ToLocalTime().ToString("d MMM yyyy, HH:mm") by @StaffActorDisplay.Format(review.ConfirmedBy, review.ConfirmedByName, User).</p>
+                @if (Model.Application.FinancialCorrectionFollowUpRequired)
+                {
+                    <p class="alert alert-warning">Follow-up is required before proceeding with this application.</p>
+                }
+            }
+        }
+    </section>
+
+    <section class="staff-form-section" aria-labelledby="correction-history-heading">
+        <h2 id="correction-history-heading">Correction history</h2>
+        @if (Model.History.Corrections.Count == 0)
+        {
+            <p>No corrections have been made.</p>
+        }
+        @foreach (var correction in Model.History.Corrections.Reverse())
+        {
+            <h3 class="h5">@correction.CorrectedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm") · @StaffActorDisplay.Format(correction.StaffId, correction.StaffName, User)</h3>
+            <p><strong>Reason:</strong> @correction.Reason</p>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Detail</th><th>Before</th><th>After</th></tr></thead>
+                    <tbody>
+                        @if (correction.Before.FirstName != correction.After.FirstName) { <tr><th>First name</th><td>@correction.Before.FirstName</td><td>@correction.After.FirstName</td></tr> }
+                        @if (correction.Before.LastName != correction.After.LastName) { <tr><th>Last name</th><td>@correction.Before.LastName</td><td>@correction.After.LastName</td></tr> }
+                        @if (correction.Before.Email != correction.After.Email) { <tr><th>Email</th><td>@correction.Before.Email</td><td>@correction.After.Email</td></tr> }
+                        @if (correction.Before.PhoneNumber != correction.After.PhoneNumber) { <tr><th>Phone</th><td>@correction.Before.PhoneNumber</td><td>@correction.After.PhoneNumber</td></tr> }
+                        @if (correction.Before.PropertyValue != correction.After.PropertyValue) { <tr><th>Property value</th><td>@correction.Before.PropertyValue</td><td>@correction.After.PropertyValue</td></tr> }
+                        @if (correction.Before.Deposit != correction.After.Deposit) { <tr><th>Deposit</th><td>@correction.Before.Deposit</td><td>@correction.After.Deposit</td></tr> }
+                        @if (correction.Before.AnnualIncome != correction.After.AnnualIncome) { <tr><th>Annual income</th><td>@correction.Before.AnnualIncome</td><td>@correction.After.AnnualIncome</td></tr> }
+                        @if (correction.Before.MonthlyCommitments != correction.After.MonthlyCommitments) { <tr><th>Monthly commitments</th><td>@correction.Before.MonthlyCommitments</td><td>@correction.After.MonthlyCommitments</td></tr> }
+                        @if (correction.Before.EmploymentType != correction.After.EmploymentType) { <tr><th>Employment</th><td>@correction.Before.EmploymentType.GetDisplayName()</td><td>@correction.After.EmploymentType.GetDisplayName()</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+    @if (Model.History.PreviousFinancialReviews.Count > 0)
+    {
+        <section class="staff-form-section" aria-labelledby="previous-reviews-heading">
+            <h2 id="previous-reviews-heading">Previous financial reviews</h2>
+            @foreach (var previousReview in Model.History.PreviousFinancialReviews.Reverse())
+            {
+                <p>@previousReview.AssessedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm") · @StaffActorDisplay.Format(previousReview.AssessedBy, previousReview.AssessedByName, User) ·
+                    @previousReview.Decision.Outcome.GetDisplayName() · @(previousReview.ProductEligible ? "Product eligible at review" : "Product not eligible at review") ·
+                    @if (previousReview.ConfirmedAt is { } confirmedAt)
+                    {
+                        <span>Confirmed @confirmedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm") by @StaffActorDisplay.Format(previousReview.ConfirmedBy, previousReview.ConfirmedByName, User)</span>
+                    }
+                    else
+                    {
+                        <span>Not confirmed</span>
+                    }
+                </p>
+                <dl class="summary-list">
+                    <dt>Requested loan</dt><dd>@previousReview.Decision.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+                    <dt>Indicative maximum</dt><dd>@(previousReview.Decision.IndicativeMaximumBorrowing?.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) ?? "Not assessed")</dd>
+                </dl>
+                @if (previousReview.CurrentProduct is { } previousProduct)
+                {
+                    <p>Product at review: @previousProduct.Name, @previousProduct.InterestRate.ToString("0.00")% interest, @previousProduct.Aprc.ToString("0.00")% APRC, @previousProduct.Fee.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")) fee, @previousProduct.FixedTermYears year(s), maximum LTV @previousProduct.MaximumLoanToValue%, catalog version @previousProduct.CatalogVersion.</p>
+                }
+            }
+        </section>
+    }
+</div>

@@ -232,6 +232,8 @@ public sealed class ApplicationsController(IMortgageApplicationService applicati
         SelectedProductId = application.SelectedProductId,
         SelectedProduct = application.SelectedProduct,
         DecisionInPrinciple = application.DecisionInPrinciple,
-        Documents = application.Documents
+        Documents = application.Documents,
+        FinancialCorrectionReviewRequired = application.FinancialCorrectionReviewRequired,
+        FinancialCorrectionFollowUpRequired = application.FinancialCorrectionFollowUpRequired
     };
 }

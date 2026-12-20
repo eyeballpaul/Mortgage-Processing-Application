@@ -494,6 +494,13 @@ public sealed class MortgageApplicationService(
                 application.SelectedProduct.Aprc,
                 application.SelectedProduct.FixedTermYears,
                 application.SelectedProduct.MaximumLoanToValue,
-                application.SelectedProduct.CatalogVersion)) { CreatedByEmployeeName = application.CreatedByEmployeeName };
+                application.SelectedProduct.CatalogVersion))
+                {
+                    CreatedByEmployeeName = application.CreatedByEmployeeName,
+                    LastCorrectedAt = application.Corrections.LastOrDefault() is { } correction
+                        ? new DateTimeOffset(DateTime.SpecifyKind(correction.CorrectedAtUtc, DateTimeKind.Utc)) : null,
+                    FinancialCorrectionReviewRequired = application.FinancialReviewRequired,
+                    FinancialCorrectionFollowUpRequired = application.FinancialReviewFollowUpRequired
+                };
 
 }

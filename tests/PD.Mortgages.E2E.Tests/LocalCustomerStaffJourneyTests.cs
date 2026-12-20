@@ -75,6 +75,32 @@ public sealed class LocalCustomerStaffJourneyTests
         Assert.Equal(committedApplicationId, await AssertSingleSubmissionAsync(connectionString));
     }
 
+    [Fact(SkipUnless = nameof(SimulatedSqlEnabled), Skip = "Set E2E_SIMULATED_SQL=true to run the disposable SQL browser journey.")]
+    [Trait("Category", "SqlBrowser")]
+    public async Task SqlStaffCorrectsSubmittedApplicationAndReviewsFinancialChanges()
+    {
+        var serverConnection = Environment.GetEnvironmentVariable("E2E_SQL_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(serverConnection), "E2E_SQL_CONNECTION must point to a disposable local SQL database.");
+        var connectionString = SimulatedJourneyEnvironment.CreateIsolatedSqlConnection(serverConnection);
+        await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString);
+        await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true, correctSubmittedDetails: true);
+        var applicationId = await AssertSingleSubmissionAsync(connectionString);
+        var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connectionString).Options;
+        await using var database = new MortgageDbContext(options);
+        var record = await database.Applications.SingleAsync(item => item.Id == applicationId, TestContext.Current.CancellationToken);
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<MortgageApplicationSnapshot>(record.SnapshotJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.NotNull(snapshot);
+        var correction = Assert.Single(snapshot.Corrections);
+        Assert.Equal(80_000, correction.Before.AnnualIncome);
+        Assert.Equal(90_000, correction.After.AnnualIncome);
+        Assert.Equal("Corrected after customer contact", correction.Reason);
+        Assert.False(snapshot.FinancialReviewRequired);
+        Assert.NotNull(snapshot.FinancialReview?.ConfirmedAtUtc);
+        Assert.Contains(await database.AuditEntries.Where(entry => entry.ApplicationId == applicationId)
+            .ToListAsync(TestContext.Current.CancellationToken), entry => entry.Action.Contains("annual income", StringComparison.Ordinal));
+    }
+
     private static async Task<Guid> AssertSingleSubmissionAsync(string connectionString)
     {
         var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connectionString).Options;
@@ -105,7 +131,8 @@ public sealed class LocalCustomerStaffJourneyTests
     private sealed record JourneyResult(string Reference, string DocumentName, string DocumentPath);
 
     private static async Task<JourneyResult> RunJourneyAsync(
-        Uri customerUrl, Uri staffUrl, bool headless, Func<Task>? afterLostSubmission = null)
+        Uri customerUrl, Uri staffUrl, bool headless, Func<Task>? afterLostSubmission = null,
+        bool correctSubmittedDetails = false)
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var documentName = $"fictional-income-{suffix}.pdf";
@@ -228,6 +255,28 @@ public sealed class LocalCustomerStaffJourneyTests
         await customer.ReloadAsync();
         await Assertions.Expect(customer.GetByText("Proof of income: Reviewed and verified", new() { Exact = true }))
             .ToBeVisibleAsync();
+        if (correctSubmittedDetails)
+        {
+            await staff.GetByRole(AriaRole.Link, new() { Name = "Back to application" }).ClickAsync();
+            await staff.GetByRole(AriaRole.Link, new() { Name = "Correct submitted details" }).ClickAsync();
+            await staff.GetByLabel("Phone number").FillAsync("07700900002");
+            await staff.GetByLabel("Annual household income").FillAsync("90000");
+            await staff.GetByLabel("Reason for correction").FillAsync("Corrected after customer contact");
+            await staff.GetByRole(AriaRole.Button, new() { Name = "Save correction" }).ClickAsync();
+            await Assertions.Expect(staff.GetByText("Financial details changed.", new() { Exact = false })).ToBeVisibleAsync();
+            await Assertions.Expect(staff.GetByText("Reason: Corrected after customer contact", new() { Exact = true })).ToBeVisibleAsync();
+            await customer.ReloadAsync();
+            await Assertions.Expect(customer.GetByText("The updated financial details are awaiting review.")).ToBeVisibleAsync();
+            await Assertions.Expect(customer.GetByText("07700900002", new() { Exact = true })).ToBeVisibleAsync();
+            await staff.GetByRole(AriaRole.Button, new() { Name = "Run fresh assessment and product check" }).ClickAsync();
+            await Assertions.Expect(staff.GetByRole(AriaRole.Button, new() { Name = "Confirm I reviewed this result" }))
+                .ToBeVisibleAsync(new() { Timeout = 90_000 });
+            await staff.GetByRole(AriaRole.Button, new() { Name = "Confirm I reviewed this result" }).ClickAsync();
+            await Assertions.Expect(staff.GetByText("Financial correction review confirmed.", new() { Exact = true })).ToBeVisibleAsync();
+            await customer.ReloadAsync();
+            await Assertions.Expect(customer.GetByText("The updated financial details are awaiting review.")).ToHaveCountAsync(0);
+            await Assertions.Expect(customer.GetByText("Our team corrected your application details", new() { Exact = false })).ToBeVisibleAsync();
+        }
         return new JourneyResult(reference, documentName, documentPath);
     }
 

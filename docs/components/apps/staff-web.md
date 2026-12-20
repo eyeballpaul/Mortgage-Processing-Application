@@ -100,6 +100,22 @@ Documents are optional before submission. The progress display shows the
 number added, not whether documents were reviewed or deliberately skipped.
 Review and submission remain separate from the customer sign-in journey.
 
+### Correcting submitted details
+
+Open a submitted application and choose **Correct submitted details**. Enter a
+reason and save the correction. The original values, each subsequent change,
+staff identity and time remain in staff-only correction history. Customers see
+the current details and a notice that a correction was made. Changing an email
+here does not change the customer's sign-in identity.
+
+Property and financial changes require staff to run a fresh indicative
+assessment and product check, review the result and explicitly confirm it.
+The original submission decision and product terms remain historical. Changed
+or unavailable product terms, a result outside the indicative range, and a
+decision without a credit check require follow-up; confirmation does not mean
+approval. The prototype flags follow-up but has no separate resolution
+workflow or automatic customer notification.
+
 ## Administration
 
 The **Admin** page requires both `MortgageStaff` and `MortgageAdmin` roles on

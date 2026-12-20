@@ -73,6 +73,7 @@ builder.Services.AddOptions<MortgageWorkflowOptions>().BindConfiguration(Mortgag
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IApplicationActor, MortgageApiActor>();
 builder.Services.AddScoped<IMortgageApplicationService, MortgageApplicationService>();
+builder.Services.AddScoped<IMortgageCorrectionService, MortgageCorrectionService>();
 builder.Services.AddScoped<ICustomerAccountService, CustomerAccountOwnershipService>();
 builder.Services.AddScoped<IMortgageDocumentReviewService, MortgageDocumentReviewService>();
 builder.Services.AddScoped<IMortgageDocumentAnalysisService, MortgageDocumentAnalysisService>();

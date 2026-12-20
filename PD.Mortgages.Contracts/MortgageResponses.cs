@@ -31,4 +31,7 @@ public sealed record ApplicationResponse(
     IReadOnlyList<DocumentResponse> Documents, string? CreatedByEmployeeId, long Version, ProductResponse? SelectedProduct)
 {
     public string? CreatedByEmployeeName { get; init; }
+    public DateTimeOffset? LastCorrectedAt { get; init; }
+    public bool FinancialCorrectionReviewRequired { get; init; }
+    public bool FinancialCorrectionFollowUpRequired { get; init; }
 }

@@ -38,6 +38,28 @@ Authorization: Bearer {{staffToken}}
 GET {{baseUrl}}/api/v1/mortgages/staff/{{applicationId}}/audit?page=1&pageSize=25
 Authorization: Bearer {{staffToken}}
 
+### Read correction history as staff
+GET {{baseUrl}}/api/v1/mortgages/staff/{{applicationId}}/corrections
+Authorization: Bearer {{staffToken}}
+
+### Correct submitted details; include all fields, and refresh version after each mutation
+POST {{baseUrl}}/api/v1/mortgages/staff/{{applicationId}}/corrections
+Authorization: Bearer {{staffToken}}
+X-Expected-Version: {{version}}
+Content-Type: application/json
+
+{"values":{"firstName":"Jane","lastName":"Doe","email":"jane@example.com","phoneNumber":"07123456789","propertyValue":300000,"deposit":30000,"annualIncome":100000,"monthlyCommitments":1000,"employmentType":"Employed"},"reason":"Corrected after customer contact"}
+
+### Run a fresh assessment and then confirm the result using its new version
+POST {{baseUrl}}/api/v1/mortgages/staff/{{applicationId}}/corrections/reassess
+Authorization: Bearer {{staffToken}}
+X-Expected-Version: {{version}}
+
+###
+POST {{baseUrl}}/api/v1/mortgages/staff/{{applicationId}}/corrections/confirm-review
+Authorization: Bearer {{staffToken}}
+X-Expected-Version: {{version}}
+
 ### Save property and deposit
 PUT {{baseUrl}}/api/v1/mortgages/{{applicationId}}/qualification
 Authorization: Bearer {{customerToken}}

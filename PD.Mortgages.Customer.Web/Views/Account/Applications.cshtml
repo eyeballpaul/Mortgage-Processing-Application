@@ -17,6 +17,10 @@
                     <span>
                         <strong>Application @ApplicationReference.Format(application.Id)</strong>
                         <small>@application.Status.GetDisplayName() · Updated @application.UpdatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</small>
+                        @if (application.LastCorrectedAt is { } correctedAt)
+                        {
+                            <small>Our team corrected details on @correctedAt.ToLocalTime().ToString("d MMM yyyy"). Open the application to see the current details.</small>
+                        }
                         @if (application.Status == ApplicationStatus.InProgress)
                         {
                             <small>Next: continue your saved application.</small>

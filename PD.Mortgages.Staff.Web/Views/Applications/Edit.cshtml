@@ -22,7 +22,28 @@
 <div class="wide-card staff-editor-card">
     @if (readOnly)
     {
-        <div class="alert alert-info" role="status">This application has been submitted and is read-only.</div>
+        <div class="alert alert-info" role="status">
+            @if (Model.Status is ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation)
+            {
+                <span>This application has been submitted. Use the correction process to update its details.</span>
+            }
+            else
+            {
+                <span>This application is read-only.</span>
+            }
+        </div>
+        @if (Model.FinancialCorrectionReviewRequired)
+        {
+            <div class="alert alert-warning" role="status">Corrected financial details require a fresh assessment and product review. The decision below is from the original submission.</div>
+        }
+        else if (Model.FinancialCorrectionFollowUpRequired)
+        {
+            <div class="alert alert-warning" role="status">The financial correction review identified a result requiring follow-up. The decision below is from the original submission.</div>
+        }
+        @if (Model.Status is ApplicationStatus.Submitted or ApplicationStatus.AwaitingInformation)
+        {
+            <p><a class="btn btn-outline-primary" asp-controller="Corrections" asp-action="Index" asp-route-id="@Model.Id">Correct submitted details</a></p>
+        }
     }
     <form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post">
         <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
@@ -92,11 +113,11 @@
                 <dt>Application created</dt><dd>@Model.CreatedAtUtc.ToLocalTime().ToString("d MMM yyyy, HH:mm")</dd>
                 <dt>Created by</dt><dd>@StaffActorDisplay.Format(Model.CreatedByEmployeeId, Model.CreatedByEmployeeName, User)</dd>
                 <dt>Current status</dt><dd>@(Model.Status is { } status ? status.GetDisplayName() : "")</dd>
-                <dt>Requested loan</dt><dd>@(Model.DecisionInPrinciple is null ? "Not assessed" : Model.DecisionInPrinciple.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")))</dd>
-                <dt>Decision in Principle</dt><dd>@(Model.DecisionInPrinciple is { } decision ? decision.Outcome.GetDisplayName() : "Not assessed")</dd>
+                <dt>@(readOnly ? "Requested loan at submission" : "Requested loan")</dt><dd>@(Model.DecisionInPrinciple is null ? "Not assessed" : Model.DecisionInPrinciple.RequestedLoanAmount.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB")))</dd>
+                <dt>@(readOnly ? "Decision in Principle at submission" : "Decision in Principle")</dt><dd>@(Model.DecisionInPrinciple is { } decision ? decision.Outcome.GetDisplayName() : "Not assessed")</dd>
                 @if (Model.DecisionInPrinciple?.IndicativeMaximumBorrowing is decimal maximumBorrowing)
                 {
-                    <dt>Indicative maximum borrowing</dt><dd>@maximumBorrowing.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
+                    <dt>@(readOnly ? "Indicative maximum borrowing at submission" : "Indicative maximum borrowing")</dt><dd>@maximumBorrowing.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))</dd>
                 }
             </dl>
             <h3 class="staff-audit-heading">Customer documents</h3>

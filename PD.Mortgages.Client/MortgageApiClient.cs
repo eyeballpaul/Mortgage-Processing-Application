@@ -11,7 +11,7 @@ using PD.Mortgages.Domain.Types.Enums;
 
 namespace PD.Mortgages.Client;
 
-public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService, IMortgageDocumentAnalysisService, ICustomerAccountService
+public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials credentials) : IMortgageApplicationService, IMortgageDocumentReviewService, IMortgageDocumentAnalysisService, ICustomerAccountService, IMortgageCorrectionService
 {
     private const string Root = "api/v1/mortgages";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -37,6 +37,20 @@ public sealed class MortgageApiClient(HttpClient client, IMortgageApiCredentials
 
     public async Task<MortgageApplicationDto> GetForStaffAsync(Guid id, CancellationToken cancellationToken = default) =>
         MortgageContractMapper.ToApplication(await SendAsync<ApplicationResponse>(HttpMethod.Get, $"{Root}/staff/{id}", null, cancellationToken));
+
+    public async Task<ApplicationCorrectionHistoryDto> GetCorrectionsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        MortgageContractMapper.ToApplication(await SendAsync<ApplicationCorrectionHistoryResponse>(
+            HttpMethod.Get, $"{Root}/staff/{id}/corrections", null, cancellationToken));
+
+    public Task CorrectAsync(Guid id, ApplicationCorrectionValuesDto values, string reason, long expectedVersion, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, $"{Root}/staff/{id}/corrections",
+            new CorrectApplicationRequest(MortgageContractMapper.ToContract(values), reason), cancellationToken, expectedVersion);
+
+    public Task ReassessAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, $"{Root}/staff/{id}/corrections/reassess", null, cancellationToken, expectedVersion);
+
+    public Task ConfirmReviewAsync(Guid id, long expectedVersion, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, $"{Root}/staff/{id}/corrections/confirm-review", null, cancellationToken, expectedVersion);
 
     public async Task<MortgageDocumentReviewsDto> GetReviewsAsync(Guid applicationId, CancellationToken cancellationToken = default) =>
         MortgageContractMapper.ToApplication(await SendAsync<DocumentReviewsResponse>(HttpMethod.Get,

@@ -32,6 +32,10 @@ public sealed record MortgageApplicationSnapshot(
     long? SubmissionExpectedVersion = null)
 {
     public string? CreatedByEmployeeName { get; init; }
+    public IReadOnlyList<ApplicationCorrection> Corrections { get; init; } = [];
+    public bool FinancialReviewRequired { get; init; }
+    public FinancialCorrectionReview? FinancialReview { get; init; }
+    public IReadOnlyList<FinancialCorrectionReview> PreviousFinancialReviews { get; init; } = [];
 
     public static MortgageApplicationSnapshot FromDomain(MortgageApplication application) => new(
         application.Id,
@@ -59,7 +63,14 @@ public sealed record MortgageApplicationSnapshot(
         application.CreatedByEmployeeId,
         application.ConsentHistory.ToList(),
         application.SubmissionKey,
-        application.SubmissionExpectedVersion) { CreatedByEmployeeName = application.CreatedByEmployeeName };
+        application.SubmissionExpectedVersion)
+    {
+        CreatedByEmployeeName = application.CreatedByEmployeeName,
+        Corrections = application.Corrections.ToList(),
+        FinancialReviewRequired = application.FinancialReviewRequired,
+        FinancialReview = application.FinancialReview,
+        PreviousFinancialReviews = application.PreviousFinancialReviews.ToList()
+    };
 
     public MortgageApplication ToDomain()
     {
@@ -91,6 +102,7 @@ public sealed record MortgageApplicationSnapshot(
         SubmissionKey,
         SubmissionExpectedVersion);
         application.RecordCreatorDisplayName(CreatedByEmployeeName);
+        application.RestoreCorrections(Corrections, FinancialReviewRequired, FinancialReview, PreviousFinancialReviews);
         return application;
     }
 }

@@ -26,4 +26,7 @@ public sealed record MortgageApplicationDto(
     MortgageProductDto? SelectedProduct = null)
 {
     public string? CreatedByEmployeeName { get; init; }
+    public DateTimeOffset? LastCorrectedAt { get; init; }
+    public bool FinancialCorrectionReviewRequired { get; init; }
+    public bool FinancialCorrectionFollowUpRequired { get; init; }
 }

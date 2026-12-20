@@ -59,6 +59,8 @@ public sealed class StaffApplicationViewModel : IValidatableObject
     public IReadOnlyList<MortgageProductDto> EligibleProducts { get; set; } = [];
     public DecisionInPrincipleDto? DecisionInPrinciple { get; set; }
     public IReadOnlyList<MortgageDocumentDto> Documents { get; set; } = [];
+    public bool FinancialCorrectionReviewRequired { get; set; }
+    public bool FinancialCorrectionFollowUpRequired { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
