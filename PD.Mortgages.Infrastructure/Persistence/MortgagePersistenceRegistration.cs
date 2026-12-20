@@ -30,15 +30,6 @@ public static class MortgagePersistenceRegistration
             return;
         }
 
-        if (string.Equals(options.Provider, "File", StringComparison.OrdinalIgnoreCase))
-        {
-            services.AddSingleton<FileMortgageApplicationRepository>();
-            services.AddSingleton<IMortgageApplicationRepository>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
-            services.AddSingleton<IMortgageCustomerAccountsRepository>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
-            services.AddSingleton<IMortgageDraftLifecycle>(provider => provider.GetRequiredService<FileMortgageApplicationRepository>());
-            services.AddSingleton<IMortgageApplicationAuditRepository, FileMortgageApplicationAuditRepository>();
-            return;
-        }
 
         if (string.Equals(options.Provider, "InMemory", StringComparison.OrdinalIgnoreCase))
         {
