@@ -287,6 +287,27 @@ The API's [HTTP examples](PD.Mortgages.Api/PD.Mortgages.Api.http) illustrate all
 
 Tests include API authorization, cross-session isolation, submission, staff audit attribution, document validation, draft lifecycle, concurrent edits, and migration shape. Test tokens are signed locally, not issued by Entra; an actual staff login and Azure deployment require the tenant setup above.
 
+The standalone Playwright browser smoke tests are run from **Actions → Browser
+journey smoke tests → Run workflow** after the customer and staff apps are
+available. Supply each app's HTTPS origin. They check the customer landing page
+and both external sign-in redirects without signing in or creating application
+data. They require no credentials. These are entry-point checks, not the
+authenticated submission/document-review journey; that requires a dedicated
+isolated test environment and non-production customer and staff identities.
+The main CI workflow compiles this project; the browser smoke workflow runs it
+on demand against the supplied environment.
+For local runs, restore and build
+`tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj`, install Chromium
+with its generated `playwright.ps1 install chromium` script (PowerShell is
+required), set `E2E_CUSTOMER_BASE_URL` and `E2E_STAFF_BASE_URL`, then run:
+
+```bash
+pwsh tests/PD.Mortgages.E2E.Tests/bin/Debug/net11.0/playwright.ps1 install chromium
+export E2E_CUSTOMER_BASE_URL="https://customer.example"
+export E2E_STAFF_BASE_URL="https://staff.example"
+dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj
+```
+
 SQL notification integration tests are skipped unless `MORTGAGE_TEST_SQL_CONNECTION` points to a **disposable** SQL Server whose login can create and delete databases. They create and delete uniquely named test databases; do not point them at Azure or a server with important data. Never commit the connection string.
 
 The additional emulator integration test is optional and is skipped unless

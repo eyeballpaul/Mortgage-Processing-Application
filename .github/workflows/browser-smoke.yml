@@ -1,0 +1,43 @@
+name: Browser journey smoke tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      customer_base_url:
+        description: HTTPS origin of the customer app
+        type: string
+        required: true
+      staff_base_url:
+        description: HTTPS origin of the staff app
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    env:
+      E2E_CUSTOMER_BASE_URL: ${{ inputs.customer_base_url }}
+      E2E_STAFF_BASE_URL: ${{ inputs.staff_base_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.x
+
+      - name: Restore
+        run: dotnet restore tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj
+
+      - name: Build
+        run: dotnet build tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --configuration Release --no-restore
+
+      - name: Install Chromium
+        run: pwsh tests/PD.Mortgages.E2E.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run read-only browser smoke tests
+        run: dotnet test --project tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --configuration Release --no-build --no-restore

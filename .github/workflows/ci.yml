@@ -44,6 +44,9 @@ jobs:
       - name: Build
         run: dotnet build PD.Mortgages.slnx --configuration Release --no-restore
 
+      - name: Build browser smoke tests
+        run: dotnet build tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj --configuration Release
+
       - name: Test
         run: dotnet test --solution PD.Mortgages.slnx --configuration Release --no-build --no-restore --verbosity normal
 
@@ -74,14 +77,20 @@ jobs:
       - name: Check vulnerable NuGet packages
         shell: pwsh
         run: |
-          $output = dotnet list PD.Mortgages.slnx package --vulnerable --include-transitive 2>&1
-          $output
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
-          }
-          if ($output -match 'has the following vulnerable packages') {
-            Write-Error 'Vulnerable NuGet packages were detected.'
-            exit 1
+          $projects = @(
+            'PD.Mortgages.slnx',
+            'tests/PD.Mortgages.E2E.Tests/PD.Mortgages.E2E.Tests.csproj'
+          )
+          foreach ($project in $projects) {
+            $output = dotnet list $project package --vulnerable --include-transitive 2>&1
+            $output
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+            if ($output -match 'has the following vulnerable packages') {
+              Write-Error "Vulnerable NuGet packages were detected in $project."
+              exit 1
+            }
           }
 
   dependency-review:
