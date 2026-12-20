@@ -3,6 +3,7 @@ extern alias eligibility;
 extern alias mortgageapi;
 extern alias staffweb;
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -26,6 +27,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using PD.Mortgages.Application.Services;
 using PD.Mortgages.Client;
 
 namespace PD.Mortgages.E2E.Tests;
@@ -41,16 +43,25 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
     private string? _documentRoot;
     private string _tenant = null!;
     private string _otherCustomer = null!;
+    private readonly SubmissionResponseLoss _submissionResponseLoss = new();
 
     public Uri CustomerUrl { get; private set; } = null!;
     public Uri StaffUrl { get; private set; } = null!;
 
-    public static async Task<SimulatedJourneyEnvironment> StartAsync(string? sqlConnection = null)
+    public static string CreateIsolatedSqlConnection(string sqlConnection)
+    {
+        var builder = ValidateSqlConnection(sqlConnection);
+        builder.InitialCatalog = $"mortgage_browser_test_{Guid.NewGuid():N}";
+        return builder.ConnectionString;
+    }
+
+    public static async Task<SimulatedJourneyEnvironment> StartAsync(
+        string? sqlConnection = null, bool loseSubmissionResponse = false)
     {
         var environment = new SimulatedJourneyEnvironment();
         try
         {
-            environment.Start(sqlConnection);
+            environment.Start(sqlConnection, loseSubmissionResponse);
             return environment;
         }
         catch
@@ -60,18 +71,14 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         }
     }
 
-    private void Start(string? sqlConnection)
+    private void Start(string? sqlConnection, bool loseSubmissionResponse)
     {
+        if (loseSubmissionResponse && sqlConnection is null)
+            throw new InvalidOperationException("The interrupted submission test requires disposable SQL storage.");
+
         if (sqlConnection is not null)
         {
-            var builder = new SqlConnectionStringBuilder(sqlConnection);
-            if (!Regex.IsMatch(builder.DataSource, @"^127\.0\.0\.1,[0-9]{1,5}$") ||
-                !Regex.IsMatch(builder.InitialCatalog, @"^mortgage_browser_test_[0-9a-f]{32}$") ||
-                !string.IsNullOrEmpty(builder.AttachDBFilename) ||
-                !string.IsNullOrEmpty(builder.FailoverPartner))
-            {
-                throw new InvalidOperationException("The SQL browser journey requires a uniquely named disposable database on IPv4 loopback.");
-            }
+            ValidateSqlConnection(sqlConnection);
             _documentRoot = Directory.CreateTempSubdirectory("mortgage-browser-").FullName;
         }
 
@@ -133,7 +140,13 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
             ["MortgageApi:BaseUrl"] = apiUrl.AbsoluteUri,
             ["MortgageApi:DevelopmentKey"] = developmentKey,
             ["Session:Provider"] = "Memory"
-        }, services => ConfigureSignIn(services, tenant, customer, staff: false, otherCustomer: otherCustomer), useHttps: true);
+        }, services =>
+        {
+            ConfigureSignIn(services, tenant, customer, staff: false, otherCustomer: otherCustomer);
+            if (loseSubmissionResponse)
+                services.AddHttpClient(nameof(IMortgageApplicationService))
+                    .AddHttpMessageHandler(() => new LoseSubmissionResponseHandler(_submissionResponseLoss));
+        }, useHttps: true);
 
         StaffUrl = StartHost<staffweb::Program>(new()
         {
@@ -148,6 +161,19 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
             services.RemoveAll<IMortgageApiCredentials>();
             services.AddScoped<IMortgageApiCredentials>(_ => new SimulatedStaffCredentials(staffKey));
         }, useHttps: true);
+    }
+
+    private static SqlConnectionStringBuilder ValidateSqlConnection(string sqlConnection)
+    {
+        var builder = new SqlConnectionStringBuilder(sqlConnection);
+        if (!Regex.IsMatch(builder.DataSource, @"^127\.0\.0\.1,[0-9]{1,5}$") ||
+            !Regex.IsMatch(builder.InitialCatalog, @"^mortgage_browser_test_[0-9a-f]{32}$") ||
+            !string.IsNullOrEmpty(builder.AttachDBFilename) ||
+            !string.IsNullOrEmpty(builder.FailoverPartner))
+        {
+            throw new InvalidOperationException("The SQL browser journey requires a uniquely named disposable database on IPv4 loopback.");
+        }
+        return builder;
     }
 
     private Uri StartHost<T>(
@@ -250,6 +276,14 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    public void VerifySubmissionWasRetried()
+    {
+        var attempts = _submissionResponseLoss.Attempts.ToArray();
+        Assert.Equal(1, _submissionResponseLoss.LostResponses);
+        Assert.Equal(2, attempts.Length);
+        Assert.Equal(attempts[0], attempts[1]);
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -294,6 +328,37 @@ internal sealed class SimulatedJourneyEnvironment : IAsyncDisposable
     }
 
     private sealed record SimulatedStaffIdentity(string Key, string Tenant, string Subject, string Client);
+
+    private sealed class SubmissionResponseLoss
+    {
+        public ConcurrentQueue<(string Body, string Version)> Attempts { get; } = new();
+        public int LostResponses;
+    }
+
+    private sealed class LoseSubmissionResponseHandler(SubmissionResponseLoss state) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var isSubmission = request.Method == HttpMethod.Post &&
+                request.RequestUri?.AbsolutePath.EndsWith("/customer-submission", StringComparison.Ordinal) == true;
+            if (isSubmission)
+            {
+                var body = request.Content is not null
+                    ? await request.Content.ReadAsStringAsync(cancellationToken)
+                    : throw new InvalidOperationException("The customer submission has no request body.");
+                var version = request.Headers.GetValues("X-Expected-Version").Single();
+                state.Attempts.Enqueue((body, version));
+            }
+
+            var response = await base.SendAsync(request, cancellationToken);
+            if (isSubmission && response.IsSuccessStatusCode && Interlocked.CompareExchange(ref state.LostResponses, 1, 0) == 0)
+            {
+                response.Dispose();
+                throw new HttpRequestException("Simulated loss of the successful submission response.");
+            }
+            return response;
+        }
+    }
 
     private sealed class SimulatedStaffCredentials(string key) : IMortgageApiCredentials
     {

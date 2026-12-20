@@ -320,9 +320,12 @@ disposable SQL Server and temporary local document storage. Both check that
 customer and staff download links return the uploaded fictional PDF unchanged.
 The SQL run also checks the submitted application and outbox event in the
 database, and verifies that a different simulated customer cannot open the
-application or download its document. The tests need no cloud credentials or
-test accounts and discard their fictional data when finished. They do not
-validate real Entra sign-in, MFA, Azure Blob Storage, or other Azure services.
+application or download its document. Another SQL-backed run drops a
+successful API response and checks that retrying produces one submitted
+application, outbox event and submission audit entry. The tests need no cloud
+credentials or test accounts and discard their fictional data when finished.
+They do not validate real Entra sign-in, MFA, Azure Blob Storage, or other Azure
+services.
 
 To run the same test locally after building the E2E project and installing
 Chromium as above:

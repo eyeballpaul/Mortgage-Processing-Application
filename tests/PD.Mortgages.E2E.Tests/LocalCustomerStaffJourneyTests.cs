@@ -58,12 +58,44 @@ public sealed class LocalCustomerStaffJourneyTests
         await environment.VerifyOtherCustomerCannotReadDocumentAsync(application.Id, documentId);
     }
 
+    [Fact(SkipUnless = nameof(SimulatedSqlEnabled), Skip = "Set E2E_SIMULATED_SQL=true to run the disposable SQL browser journey.")]
+    [Trait("Category", "SqlBrowser")]
+    public async Task SqlCustomerRecoversAfterSubmissionResponseIsLost()
+    {
+        var serverConnection = Environment.GetEnvironmentVariable("E2E_SQL_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(serverConnection), "E2E_SQL_CONNECTION must point to a disposable local SQL database.");
+        var connectionString = SimulatedJourneyEnvironment.CreateIsolatedSqlConnection(serverConnection);
+
+        await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString, loseSubmissionResponse: true);
+        Guid? committedApplicationId = null;
+        await RunJourneyAsync(environment.CustomerUrl, environment.StaffUrl, headless: true,
+            afterLostSubmission: async () => committedApplicationId = await AssertSingleSubmissionAsync(connectionString));
+        environment.VerifySubmissionWasRetried();
+        Assert.NotNull(committedApplicationId);
+        Assert.Equal(committedApplicationId, await AssertSingleSubmissionAsync(connectionString));
+    }
+
+    private static async Task<Guid> AssertSingleSubmissionAsync(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<MortgageDbContext>().UseSqlServer(connectionString).Options;
+        await using var database = new MortgageDbContext(options);
+        var application = Assert.Single(await database.Applications.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ApplicationStatus.Submitted, application.Status);
+        var outbox = Assert.Single(await database.SubmissionOutbox.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(application.Id, outbox.ApplicationId);
+        var audit = Assert.Single(await database.AuditEntries.Where(entry => entry.Action == "Application submitted")
+            .ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(application.Id, audit.ApplicationId);
+        return application.Id;
+    }
+
     [Theory]
     [Trait("Category", "SqlBrowser")]
     [InlineData("Server=sql.example.invalid,1433;Database=mortgage_browser_test_0123456789abcdef0123456789abcdef")]
     [InlineData("Server=127.0.0.1,1433;Database=master")]
     public async Task SqlBrowserJourneyRejectsUnsafeDatabases(string connectionString)
     {
+        Assert.Throws<InvalidOperationException>(() => SimulatedJourneyEnvironment.CreateIsolatedSqlConnection(connectionString));
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             await using var environment = await SimulatedJourneyEnvironment.StartAsync(connectionString);
@@ -72,7 +104,8 @@ public sealed class LocalCustomerStaffJourneyTests
 
     private sealed record JourneyResult(string Reference, string DocumentName, string DocumentPath);
 
-    private static async Task<JourneyResult> RunJourneyAsync(Uri customerUrl, Uri staffUrl, bool headless)
+    private static async Task<JourneyResult> RunJourneyAsync(
+        Uri customerUrl, Uri staffUrl, bool headless, Func<Task>? afterLostSubmission = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var documentName = $"fictional-income-{suffix}.pdf";
@@ -115,7 +148,18 @@ public sealed class LocalCustomerStaffJourneyTests
             $"Customer sign-in could not start (HTTP {signInResponse.Status}). Check the customer app logs and local identity configuration.");
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Review your application" }))
             .ToBeVisibleAsync(new() { Timeout = headless ? 30_000 : 600_000 });
+        if (afterLostSubmission is not null)
+            Console.WriteLine("The following simulated submission response loss warning is expected.");
         await customer.GetByRole(AriaRole.Button, new() { Name = "Submit application" }).ClickAsync();
+        if (afterLostSubmission is not null)
+        {
+            await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "We could not confirm your submission" }))
+                .ToBeVisibleAsync();
+            await Assertions.Expect(customer.GetByText("Your application may already have been submitted.", new() { Exact = false }))
+                .ToBeVisibleAsync();
+            await afterLostSubmission();
+            await customer.GetByRole(AriaRole.Button, new() { Name = "Retry submission" }).ClickAsync();
+        }
         await Assertions.Expect(customer.GetByRole(AriaRole.Heading, new() { Name = "Your application has been submitted" })).ToBeVisibleAsync();
 
         var receiptText = await customer.Locator("p").Filter(new() { HasText = "Reference:" }).InnerTextAsync();
